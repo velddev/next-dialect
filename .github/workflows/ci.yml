@@ -27,8 +27,16 @@ jobs:
       - run: npm run test:unit
 
   integration:
-    name: Example app (build + HTTP + e2e)
+    name: Example app (${{ matrix.bundler }} build + HTTP + e2e)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - bundler: turbopack
+            script: test
+          - bundler: webpack
+            script: test:webpack
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -42,14 +50,14 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
-      # Builds both flows, then runs the 22 HTTP/artifact assertions and the
+      # Builds both flows, then runs the 23 HTTP/artifact assertions and the
       # 26 Playwright UX tests against the live servers.
-      - run: npm run test:example
+      - run: npm run ${{ matrix.script }} -w example-app
 
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.bundler }}
           path: |
             examples/app/playwright-report/
             examples/app/test-results/

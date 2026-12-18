@@ -13,8 +13,12 @@ function flatten(obj, prefix, out = {}) {
   return out
 }
 
+function catalogFile(messagesDir, locale) {
+  return path.join(messagesDir, locale + '.json')
+}
+
 function loadLocale(messagesDir, locale) {
-  const file = path.join(messagesDir, locale + '.json')
+  const file = catalogFile(messagesDir, locale)
   return flatten(JSON.parse(fs.readFileSync(file, 'utf8')), '')
 }
 
@@ -63,6 +67,7 @@ function listLocales(messagesDir) {
 }
 
 module.exports = {
+  catalogFile,
   flatten,
   loadLocale,
   loadResolved,

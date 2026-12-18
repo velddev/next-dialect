@@ -24,6 +24,7 @@ const baseDir = flag('--base', null)
 const headDir = flag('--head', null)
 const scales = flag('--scales', '1,10,100').split(',').map(Number)
 const target = flag('--target', 'next-dialect')
+const baselineName = flag('--baseline', 'baseline')
 const threshold = Number(flag('--threshold', 512))
 const markdownOut = flag('--markdown', null)
 
@@ -42,7 +43,7 @@ const load = (dir, scale) => {
 // That also cancels out anything a Next upgrade did to both sides.
 function costs(run) {
   if (!run) return null
-  const base = run.results.find((r) => r.name === 'baseline')
+  const base = run.results.find((r) => r.name === baselineName)
   const row = run.results.find((r) => r.name === target)
   if (!base || !row || base.skipped || row.skipped) return null
   return {
@@ -75,12 +76,19 @@ const say = (s = '') => {
 let regressed = false
 let missing = false
 
-say(`### Benchmark: \`${target}\` vs the no-i18n baseline`)
+say(`### Benchmark: \`${target}\` vs the no-i18n \`${baselineName}\``)
 say()
 
 for (const scale of scales) {
-  const base = costs(load(baseDir, scale))
+  const baseRun = load(baseDir, scale)
+  const base = costs(baseRun)
   const head = costs(load(headDir, scale))
+  const newInThisPr = head && baseRun && !baseRun.results.some((r) => r.name === target)
+  if (newInThisPr) {
+    say(`**${scale}x** — \`${target}\` is new here, nothing to compare against: first visit +${kb(head.firstVisit)}.`)
+    say()
+    continue
+  }
   if (!base || !head) {
     missing = true
     say(`**${scale}x** — no comparable result (a target was skipped or failed to build).`)

@@ -166,6 +166,21 @@ await test('rich messages inline as ASTs with their tag nodes', () => {
   assert.ok(fs.readFileSync(nl, 'utf8').includes('privacyverklaring'), 'nl rich variant missing')
 })
 
+const COMPILED_TOKEN = /(?:\\u0001|\\x01|\u0001)[@A-Za-z0-9_.$-]+(?:\\u0001|\\x01|\u0001)/
+
+await test('bundler split: browser chunks carry tokens, server chunks carry text', () => {
+  const read = (dir) => walk(path.join(root, dir)).filter((f) => f.endsWith('.js'))
+  const client = read('.next/static/chunks')
+  const tokenized = client.filter((f) => COMPILED_TOKEN.test(fs.readFileSync(f, 'utf8')))
+  assert.ok(tokenized.length > 0, 'no browser chunk carries a compile-time token')
+  for (const f of client) {
+    assert.ok(!fs.readFileSync(f, 'utf8').includes('Cycle status'), `message text in browser chunk ${f}`)
+  }
+  for (const f of read('.next/server')) {
+    assert.ok(!COMPILED_TOKEN.test(fs.readFileSync(f, 'utf8')), `token in server output ${f}`)
+  }
+})
+
 await test('no global catalog: server-only strings absent from all client JS', () => {
   for (const locale of ['en', 'nl']) {
     for (const f of walk(path.join(root, `dist/${locale}/_next`))) {

@@ -17,21 +17,35 @@
 // bound before render; t stays a runtime lookup there, so server-rendered
 // HTML always contains real strings (required for streaming, ISR and
 // force-dynamic).
+const fs = require('node:fs')
 const path = require('node:path')
-const { loadResolved } = require('./catalog.cjs')
+const { loadResolved, catalogFile } = require('./catalog.cjs')
 const { analyze } = require('./icu.cjs')
 const { TOK, LOCALE_TOK } = require('./tokens.cjs')
 
 const PKG = 'next-dialect'
 
+function defaultCatalog() {
+  return {
+    dir: process.env.DIALECT_MESSAGES || path.resolve(process.cwd(), 'messages'),
+    locale: process.env.DIALECT_DEFAULT || 'en',
+  }
+}
+
+function defaultCatalogFile() {
+  const { dir, locale } = defaultCatalog()
+  return catalogFile(dir, locale)
+}
+
 let catalogCache = null
 function getCatalog() {
-  if (!catalogCache) {
-    const dir = process.env.DIALECT_MESSAGES || path.resolve(process.cwd(), 'messages')
-    const def = process.env.DIALECT_DEFAULT || 'en'
-    catalogCache = loadResolved(dir, def, def)
+  const { dir, locale } = defaultCatalog()
+  const file = catalogFile(dir, locale)
+  const mtimeMs = fs.statSync(file).mtimeMs
+  if (!catalogCache || catalogCache.file !== file || catalogCache.mtimeMs !== mtimeMs) {
+    catalogCache = { file, mtimeMs, catalog: loadResolved(dir, locale, locale) }
   }
-  return catalogCache
+  return catalogCache.catalog
 }
 
 function escapeRe(s) {
@@ -55,6 +69,7 @@ function isSegmentEntry(filename) {
 
 module.exports = createDialectTransform
 module.exports.isSegmentEntry = isSegmentEntry
+module.exports.defaultCatalogFile = defaultCatalogFile
 
 function createDialectTransform(api, options = {}) {
   const { types: t } = api

@@ -3,12 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev --webpack",
-    "build": "next-dialect build --webpack",
+    "dev": "next dev",
+    "dev:webpack": "next dev --webpack",
+    "build": "next-dialect build",
     "serve": "node scripts/serve.mjs",
-    "build:ssr": "cross-env DIALECT_SSR=1 next-dialect build --webpack",
+    "build:ssr": "cross-env DIALECT_SSR=1 next-dialect build",
     "start:ssr": "cross-env DIALECT_SSR=1 next-dialect start",
     "test": "npm run build && npm run build:ssr && node tests/run.mjs && node tests/proxy.mjs && playwright test",
+    "test:webpack": "npm run build -- --webpack && npm run build:ssr -- --webpack && node tests/run.mjs && node tests/proxy.mjs && playwright test",
     "test:http": "node tests/run.mjs",
     "test:proxy": "node tests/proxy.mjs",
     "test:e2e": "playwright test"
