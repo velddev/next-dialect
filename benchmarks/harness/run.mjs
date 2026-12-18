@@ -9,6 +9,7 @@ import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { freePort, recordTransfer, run, sleep, waitReady } from './transfer.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.join(here, '..')
@@ -17,38 +18,6 @@ const targets = JSON.parse(fs.readFileSync(path.join(here, 'targets.json'), 'utf
 const argv = process.argv.slice(2)
 const only = argv.includes('--only') ? argv[argv.indexOf('--only') + 1].split(',') : null
 const skipBuild = argv.includes('--skip-build')
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-
-async function waitReady(url, tries = 120) {
-  for (let i = 0; i < tries; i++) {
-    try {
-      const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(2000) })
-      await res.text()
-      return true
-    } catch {
-      await sleep(500)
-    }
-  }
-  return false
-}
-
-function run(cmd, args, cwd, timeoutMs = 12 * 60 * 1000) {
-  const r = spawnSync(cmd, args, {
-    cwd,
-    stdio: 'pipe',
-    shell: true,
-    encoding: 'utf8',
-    timeout: timeoutMs,
-    maxBuffer: 64 * 1024 * 1024,
-  })
-  const timedOut = r.error && r.error.code === 'ETIMEDOUT'
-  return {
-    ok: r.status === 0 && !timedOut,
-    timedOut,
-    out: (r.stdout || '') + (r.stderr || '') + (timedOut ? '\n[harness] build exceeded timeout' : ''),
-  }
-}
 
 /** Resident memory of whatever process owns the port (npm spawns a child). */
 function rssForPort(port) {
@@ -113,31 +82,7 @@ async function measure(base) {
   const browser = await chromium.launch()
   const context = await browser.newContext()
   const page = await context.newPage()
-  const cdp = await context.newCDPSession(page)
-  await cdp.send('Network.enable')
-  await cdp.send('Performance.enable')
-
-  let bytes = 0
-  const byType = new Map()
-  const seen = new Map()
-  cdp.on('Network.responseReceived', (e) => seen.set(e.requestId, e.type))
-  cdp.on('Network.loadingFinished', (e) => {
-    bytes += e.encodedDataLength
-    // CDP resource type: Document is the HTML (which for RSC apps carries the
-    // flight payload, i.e. where runtime catalogs actually ride).
-    const kind = (seen.get(e.requestId) || 'Other').toLowerCase()
-    byType.set(kind, (byType.get(kind) || 0) + e.encodedDataLength)
-  })
-
-  const reset = () => {
-    bytes = 0
-    byType.clear()
-  }
-  const snapshot = () => ({
-    total: bytes,
-    js: byType.get('script') || 0,
-    doc: (byType.get('document') || 0) + (byType.get('fetch') || 0) + (byType.get('xhr') || 0),
-  })
+  const { cdp, reset, snapshot } = await recordTransfer(context, page)
 
   // 1. cold first visit
   reset()
@@ -246,22 +191,7 @@ for (const t of targets) {
     console.log(`- ${t.name}: measure failed: ${e.message}`)
   } finally {
     server.kill()
-    // `npm start` spawns a grandchild that outlives the kill above; free the
-    // port directly so the next target can bind (no network round-trip).
-    if (process.platform === 'win32') {
-      spawnSync(
-        'powershell',
-        [
-          '-Command',
-          `Get-NetTCPConnection -State Listen -LocalPort ${t.port} -ErrorAction SilentlyContinue | ` +
-            'Select-Object -ExpandProperty OwningProcess -Unique | ' +
-            'ForEach-Object { Stop-Process -Id $_ -Force }',
-        ],
-        { stdio: 'ignore' }
-      )
-    } else {
-      spawnSync('sh', ['-c', `lsof -ti tcp:${t.port} | xargs -r kill -9`], { stdio: 'ignore' })
-    }
+    freePort(t.port)
     await sleep(800)
   }
 }
