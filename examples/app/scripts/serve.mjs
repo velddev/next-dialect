@@ -75,6 +75,6 @@ http
     res.writeHead(200, headers)
     res.end(fs.readFileSync(file))
   })
-  .listen(port, () =>
-    console.log(`serving ${distDir} on http://localhost:${port}/ (localePrefix: ${prefixMode})`)
-  )
+  .listen(port, function announce() {
+    console.log(`serving ${distDir} on http://localhost:${this.address().port}/ (localePrefix: ${prefixMode})`)
+  })

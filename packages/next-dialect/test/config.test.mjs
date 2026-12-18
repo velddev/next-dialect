@@ -10,7 +10,7 @@ import { withDialect, DIALECT_CONFIG, TURBOPACK_GLOB, turbopackRules } from '../
 const require_ = createRequire(import.meta.url)
 const LOADER = require_.resolve('../src/loader.cjs')
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures')
-const dialect = { locales: ['en', 'nl'], messages: FIXTURES }
+const dialect = { locales: ['en', 'nl'], messages: FIXTURES, types: false }
 
 test('turbopack: one rule per bundle, browser = client, everything else = server', () => {
   const rules = withDialect({}, dialect).turbopack.rules[TURBOPACK_GLOB]

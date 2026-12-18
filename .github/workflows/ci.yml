@@ -26,6 +26,7 @@ jobs:
       - run: npm ci
       - run: npm run test:unit
       - run: node --test benchmarks/harness/compare.test.mjs
+      - run: npm run test:types -w next-dialect
 
   integration:
     name: Example apps (${{ matrix.bundler }} build + HTTP + e2e)
