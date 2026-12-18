@@ -2,6 +2,7 @@
 // The locale is bound per request by the compiler-injected segment wrapper;
 // catalogs are read from disk and precompiled (ICU -> AST) once.
 import { cache } from 'react'
+import fs from 'node:fs'
 import path from 'node:path'
 import catalogs_ from '../compiler/catalog.cjs'
 import icu from '../compiler/icu.cjs'
@@ -21,17 +22,25 @@ function knownLocales() {
   return (process.env.DIALECT_LOCALES || '').split(',').filter(Boolean)
 }
 
+function catalogVersion(locale) {
+  if (process.env.NODE_ENV === 'production') return 'build'
+  return [locale, defaultLocale()]
+    .map((l) => fs.statSync(catalogs_.localeFile(messagesDir(), l), { throwIfNoEntry: false })?.mtimeMs)
+    .join(':')
+}
+
 export function __compiled(locale) {
-  if (!catalogs.has(locale)) {
-    const raw = catalogs_.loadResolved(messagesDir(), locale, defaultLocale())
-    const out = {}
-    for (const [key, msg] of Object.entries(raw)) {
-      const { kind, ast } = icu.analyze(msg)
-      out[key] = kind === 'icu' ? ast : msg
-    }
-    catalogs.set(locale, out)
+  const version = catalogVersion(locale)
+  const cached = catalogs.get(locale)
+  if (cached && cached.version === version) return cached.messages
+  const raw = catalogs_.loadResolved(messagesDir(), locale, defaultLocale())
+  const messages = {}
+  for (const [key, msg] of Object.entries(raw)) {
+    const { kind, ast } = icu.analyze(msg)
+    messages[key] = kind === 'icu' ? ast : msg
   }
-  return catalogs.get(locale)
+  catalogs.set(locale, { version, messages })
+  return messages
 }
 
 export function __bind(locale) {

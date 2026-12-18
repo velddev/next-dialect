@@ -99,9 +99,10 @@ console.log(
   'library'.padEnd(16) + runs.map((r) => `${r.scale}x`.padStart(20)).join('')
 )
 for (const name of names) {
-  if (name === 'baseline') continue
+  const baselineName = (r) => r.results.find((x) => x.name === name)?.baseline || 'baseline'
+  if (runs.every((r) => baselineName(r) === name)) continue
   const cells = runs.map((r) => {
-    const base = r.results.find((x) => x.name === 'baseline')
+    const base = r.results.find((x) => x.name === baselineName(r))
     const row = r.results.find((x) => x.name === name)
     if (!row || !base || row.skipped || base.skipped) {
       return (row && row.skipped ? row.skipped.slice(0, 18) : '—').padStart(20)

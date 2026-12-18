@@ -1,0 +1,253 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import http from 'node:http'
+import path from 'node:path'
+import zlib from 'node:zlib'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const distDir = path.join(root, '.next')
+const staticDir = path.join(distDir, 'static')
+const PORT = 4741
+const NEXT_BIN = createRequire(path.join(root, 'package.json')).resolve('next/dist/bin/next')
+const { chunkId, matchesSegment, segmentTableUrls } = await import('next-dialect/url-locale')
+const { TOKEN_RE } = createRequire(import.meta.url)(
+  '../../../packages/next-dialect/src/compiler/tokens.cjs'
+)
+
+const VARIANTS = {
+  bare: {},
+  cookieEn: { cookie: 'DIALECT_LOCALE=en; NEXT_LOCALE=en' },
+  cookieNl: { cookie: 'DIALECT_LOCALE=nl; NEXT_LOCALE=nl' },
+  acceptEn: { 'accept-language': 'en-US,en;q=0.9' },
+  acceptNl: { 'accept-language': 'nl-NL,nl;q=0.9' },
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+function get(urlPath, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.get(
+      { host: 'localhost', port: PORT, path: urlPath, headers: { 'accept-encoding': 'identity', ...headers } },
+      (res) => {
+        const parts = []
+        res.on('data', (d) => parts.push(d))
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(parts) }))
+      }
+    )
+    req.on('error', reject)
+    req.setTimeout(20_000, () => req.destroy(new Error('timeout ' + urlPath)))
+  })
+}
+
+async function waitReady() {
+  for (let i = 0; i < 80; i++) {
+    try {
+      await get('/en')
+      return
+    } catch {
+      await sleep(250)
+    }
+  }
+  throw new Error('next start did not become ready')
+}
+
+function walk(dir, out = []) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name)
+    e.isDirectory() ? walk(p, out) : out.push(p)
+  }
+  return out
+}
+
+const results = []
+async function test(name, fn) {
+  try {
+    await fn()
+    results.push([name, null])
+    console.log('  ok  ' + name)
+  } catch (e) {
+    results.push([name, e])
+    console.log('  FAIL ' + name + '\n       ' + String(e.message).split('\n')[0])
+  }
+}
+
+assert.ok(fs.existsSync(path.join(distDir, 'dialect-url-locale.json')), 'run npm run build first')
+const manifest = JSON.parse(fs.readFileSync(path.join(distDir, 'dialect-url-locale.json'), 'utf8'))
+
+const server = spawn(process.execPath, [NEXT_BIN, 'start', '-p', String(PORT)], {
+  cwd: root,
+  env: { ...process.env, NODE_ENV: 'production' },
+  stdio: ['ignore', 'ignore', 'inherit'],
+})
+process.on('exit', () => server.kill())
+
+try {
+  await waitReady()
+  console.log('url-locale mode on Next 16 (proxy.js + next-intl)')
+
+  const jsFiles = walk(staticDir).filter((f) => f.endsWith('.js'))
+  const rel = (f) => path.relative(staticDir, f).split(path.sep).join('/')
+  const neutral = jsFiles.filter((f) => fs.readFileSync(f, 'utf8').includes('self.__DIALECT__.g('))
+  const served = (r) => manifest.servedAs[r] || r
+  const withStrings = Object.keys(manifest.chunks).filter((r) => manifest.chunks[r].some((k) => k !== '@locale'))
+  const chunkWith = (key) => Object.keys(manifest.chunks).find((r) => manifest.chunks[r].includes(key))
+  const groupOf = (segment) => Object.keys(manifest.groups).find((entry) => matchesSegment(entry, segment))
+  const homeTables = (locale) => segmentTableUrls(manifest, locale, '[locale]/page')
+  const lazyRel = chunkWith('lazy.title')
+  const lazyTable = (locale) => manifest.bases[locale] + chunkId(lazyRel) + '.js'
+  const tableBody = (url) => fs.readFileSync(path.join(staticDir, url.replace('/_next/static/', '')), 'utf8')
+
+  await test('no build artifact under static/ still carries a sentinel token', () => {
+    for (const f of jsFiles) {
+      TOKEN_RE.lastIndex = 0
+      assert.ok(!TOKEN_RE.test(fs.readFileSync(f, 'utf8')), f)
+    }
+  })
+  await test('string-bearing chunks are locale-neutral: lookups, no message text', () => {
+    assert.ok(neutral.length >= 2, 'expected the page chunk and the lazy chunk')
+    assert.deepEqual(neutral.map(rel).sort(), withStrings.map(served).sort())
+    const all = neutral.map((f) => fs.readFileSync(f, 'utf8')).join('\n')
+    for (const text of ['Hello, {name}!', 'Hallo, {name}!', 'Lazy geladen', 'Lazily loaded']) {
+      assert.ok(!all.includes(text), text)
+    }
+  })
+  await test('tables are per segment and per chunk, never a whole-catalog table', () => {
+    assert.ok(groupOf('[locale]/page') && groupOf('[locale]/shop/page'))
+    assert.ok(!Object.values(manifest.groups).flat().includes(lazyRel), 'lazy chunk is not in a segment table')
+    const [home] = homeTables('nl')
+    const body = tableBody(home)
+    assert.ok(body.includes('"Hallo, {name}!"'))
+    assert.ok(body.includes('"Pending"'))
+    assert.ok(!body.includes('Lazy geladen'))
+    assert.ok(!body.includes('Winkeltoonbank'))
+    assert.ok(tableBody(lazyTable('nl')).includes('Lazy geladen'))
+    assert.ok(!tableBody(lazyTable('nl')).includes('Hallo'))
+  })
+
+  await test('rewritten chunks moved to versioned names; nothing references the tokenized names', () => {
+    const renamed = Object.entries(manifest.servedAs)
+    assert.ok(renamed.length >= 2)
+    for (const [from, to] of renamed) {
+      assert.notEqual(from, to)
+      assert.ok(!fs.existsSync(path.join(staticDir, from)), from)
+      assert.ok(fs.existsSync(path.join(staticDir, to)), to)
+    }
+  })
+
+  const estimate = JSON.parse(fs.readFileSync(path.join(distDir, 'dialect-url-estimate.json'), 'utf8'))
+  await test('the build-time byte estimate matches what the server really sends', async () => {
+    assert.match(estimate.estimate, /modelled from a cookie-mode/)
+    for (const [chunk, predicted] of Object.entries(estimate.files.chunks)) {
+      const url = '/_next/static/' + served(chunk)
+      const plain = await get(url)
+      const gz = await get(url, { 'accept-encoding': 'gzip' })
+      assert.equal(plain.body.length, predicted.raw, `${url} raw`)
+      if (gz.headers['content-encoding'] === 'gzip') {
+        assert.ok(Math.abs(gz.body.length - predicted.gzip) <= Math.max(64, predicted.gzip * 0.1), `${url} gzip ${gz.body.length} vs ${predicted.gzip}`)
+      }
+    }
+    for (const [url, predicted] of Object.entries(estimate.files.tables)) {
+      const plain = await get(url)
+      assert.equal(plain.status, 200, url)
+      assert.equal(crypto.createHash('sha256').update(plain.body).digest('hex'), predicted.sha256, url)
+    }
+  })
+
+  const nlHtml = (await get('/nl')).body.toString()
+  const enHtml = (await get('/en')).body.toString()
+  const scripts = (html) => [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1])
+  const chunkUrls = (html) => scripts(html).filter((u) => u.startsWith('/_next/static/chunks/'))
+  const tableUrls = (html) => scripts(html).filter((u) => u.startsWith('/_next/static/dialect/'))
+
+  await test('each locale page names only its own segment table; chunk URLs are shared by every locale', () => {
+    assert.deepEqual(tableUrls(nlHtml), homeTables('nl'))
+    assert.deepEqual(tableUrls(enHtml), homeTables('en'))
+    assert.ok(!nlHtml.includes(lazyTable('nl')))
+    assert.deepEqual(chunkUrls(nlHtml), chunkUrls(enHtml))
+    assert.ok(nlHtml.includes('Lever elke taal als zijn eigen bundel'))
+    assert.ok(nlHtml.includes('Hallo, Ada!'))
+    for (const from of Object.keys(manifest.servedAs)) assert.ok(!nlHtml.includes(from), from)
+  })
+
+  const lazyChunk = '/_next/static/' + served(lazyRel)
+  const pageChunk = '/_next/static/' + served(chunkWith('home.greeting'))
+  const cacheable = [
+    ['/nl', {}],
+    ['/en', {}],
+    ['/nl/shop', {}],
+    ...homeTables('nl').map((u) => [u, {}]),
+    ...homeTables('en').map((u) => [u, {}]),
+    [lazyTable('nl'), {}],
+    [lazyChunk, {}],
+    ...chunkUrls(nlHtml).map((u) => [decodeURI(u), {}]),
+  ]
+
+  const rscRedirect = await get('/nl', { rsc: '1' })
+  await test('an RSC request is redirected to its own cache-busted URL, without a cookie', () => {
+    assert.equal(rscRedirect.status, 307)
+    assert.match(rscRedirect.headers.location, /^\/nl\?_rsc/)
+    assert.equal(rscRedirect.headers['set-cookie'], undefined)
+  })
+  cacheable.push([rscRedirect.headers.location, { rsc: '1' }])
+
+  for (const [url, extra] of cacheable) {
+    await test(`${url}${extra.rsc ? ' (RSC)' : ''}: same bytes for any cookie / Accept-Language, no Vary: Cookie`, async () => {
+      const responses = []
+      for (const headers of Object.values(VARIANTS)) responses.push(await get(url, { ...extra, ...headers }))
+      for (const r of responses) {
+        assert.equal(r.status, 200)
+        assert.ok(!/cookie/i.test(r.headers.vary || ''), `vary: ${r.headers.vary}`)
+        assert.equal(r.headers['set-cookie'], undefined)
+        assert.ok(r.body.equals(responses[0].body), 'body differs between header variants')
+      }
+    })
+  }
+
+  await test('a force-dynamic page also keys on the URL alone: no cookie, no Vary: Cookie', async () => {
+    for (const headers of Object.values(VARIANTS)) {
+      const r = await get('/nl/dynamic', headers)
+      assert.equal(r.status, 200)
+      assert.ok(!/cookie/i.test(r.headers.vary || ''))
+      assert.equal(r.headers['set-cookie'], undefined)
+      assert.ok(r.body.toString().includes(segmentTableUrls(manifest, 'nl', '[locale]/dynamic/page')[0]))
+      assert.ok(r.body.toString().includes('Per verzoek gerenderd'))
+    }
+  })
+
+  for (const url of ['/nl', homeTables('nl')[0], pageChunk]) {
+    await test(`${url}: Next compresses it, and the decompressed bytes are the identity bytes`, async () => {
+      const gz = await get(url, { 'accept-encoding': 'gzip' })
+      const plain = await get(url)
+      assert.equal(gz.headers['content-encoding'], 'gzip')
+      assert.ok(gz.body.length < plain.body.length)
+      assert.ok(zlib.gunzipSync(gz.body).equals(plain.body))
+    })
+  }
+
+  await test('static chunks and tables are immutable', async () => {
+    for (const url of [homeTables('nl')[0], lazyTable('nl'), lazyChunk]) {
+      assert.match((await get(url)).headers['cache-control'], /immutable/)
+    }
+  })
+
+  await test('composition: next-intl still runs and owns redirects; dialect adds no cookie', async () => {
+    const page = await get('/nl')
+    assert.equal(page.headers['content-language'], 'nl')
+    const rootRes = await get('/', { 'accept-language': 'nl-NL,nl;q=0.9' })
+    assert.equal(rootRes.status, 307)
+    assert.match(rootRes.headers.location, /\/nl$/)
+    assert.equal(rootRes.headers['set-cookie'], undefined)
+    const unknown = await get('/xx')
+    assert.equal(unknown.headers['content-language'], undefined)
+  })
+} finally {
+  server.kill()
+}
+
+const failed = results.filter(([, e]) => e)
+console.log(`\n${results.length - failed.length}/${results.length} passed`)
+process.exit(failed.length ? 1 : 0)

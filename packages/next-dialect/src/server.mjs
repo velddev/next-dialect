@@ -11,7 +11,7 @@ import { createServer } from 'node:http'
 import path from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import zlib from 'node:zlib'
-import next from 'next'
+import { createRequire } from 'node:module'
 import { createBundleProxy } from './proxy.mjs'
 
 // Rewrites /_next/static URLs in a streaming HTML response. A fixed tail is
@@ -166,6 +166,7 @@ export async function createDialectServer({ port = 3000, dialect, dir = process.
     return defaultLocale
   }
 
+  const next = createRequire(path.join(dir, 'package.json'))('next')
   const app = next({ dev: false, dir })
   const handle = app.getRequestHandler()
   await app.prepare()

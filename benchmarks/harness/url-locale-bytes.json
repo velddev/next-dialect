@@ -1,0 +1,441 @@
+{
+  "budget": {
+    "perTableGzip": 288,
+    "perLookupGzip": 3,
+    "runtimeGzip": 1024
+  },
+  "scales": {
+    "1": {
+      "estimate": "url mode modelled from a cookie-mode (tokenized) build, gzip level 9",
+      "pages": {
+        "/[locale]/page": {
+          "en": {
+            "chunks": 1,
+            "tables": 1,
+            "lookups": 179,
+            "cookie": {
+              "raw": 14060,
+              "gzip": 2832
+            },
+            "url": {
+              "raw": 21275,
+              "gzip": 4205
+            }
+          },
+          "nl": {
+            "chunks": 1,
+            "tables": 1,
+            "lookups": 179,
+            "cookie": {
+              "raw": 15090,
+              "gzip": 2913
+            },
+            "url": {
+              "raw": 22305,
+              "gzip": 4266
+            }
+          }
+        }
+      },
+      "total": {
+        "en": {
+          "chunks": 2,
+          "tables": 2,
+          "lookups": 227,
+          "cookie": {
+            "raw": 18640,
+            "gzip": 3802
+          },
+          "url": {
+            "raw": 27342,
+            "gzip": 5528
+          }
+        },
+        "nl": {
+          "chunks": 2,
+          "tables": 2,
+          "lookups": 227,
+          "cookie": {
+            "raw": 19953,
+            "gzip": 3931
+          },
+          "url": {
+            "raw": 28655,
+            "gzip": 5635
+          }
+        }
+      },
+      "runtime": {
+        "raw": 1662,
+        "gzip": 862
+      },
+      "lazy": [
+        "chunks/349.e6e0ec6cf92e9402.js"
+      ],
+      "lazyChunks": {
+        "chunks/349.e6e0ec6cf92e9402.js": {
+          "en": {
+            "chunks": 1,
+            "tables": 1,
+            "lookups": 48,
+            "cookie": {
+              "raw": 4580,
+              "gzip": 970
+            },
+            "url": {
+              "raw": 6067,
+              "gzip": 1323
+            }
+          },
+          "nl": {
+            "chunks": 1,
+            "tables": 1,
+            "lookups": 48,
+            "cookie": {
+              "raw": 4863,
+              "gzip": 1018
+            },
+            "url": {
+              "raw": 6350,
+              "gzip": 1369
+            }
+          }
+        }
+      },
+      "routes": {
+        "/[locale]/page": {
+          "chunks": [
+            "chunks/app/[locale]/page-ff959ff11b1ccdb0.js"
+          ],
+          "tables": [
+            "35492ddb93.js"
+          ]
+        }
+      },
+      "files": {
+        "chunks": {
+          "chunks/349.e6e0ec6cf92e9402.js": {
+            "sha256": "70b9cbd1eae8d099e828c609545ca325b34d013cdd3de137e4054d7791564b84",
+            "raw": 3274,
+            "gzip": 464
+          },
+          "chunks/app/[locale]/page-ff959ff11b1ccdb0.js": {
+            "sha256": "9fb5718c421c8eff6675e9a73f2f3df0a31a1749c35385c648db254dbe9ee628",
+            "raw": 25982,
+            "gzip": 4606
+          }
+        },
+        "tables": {
+          "/_next/static/dialect/en.4ba09c8d54ef/35492ddb93.js": {
+            "sha256": "04454dd507c69327955c6cf0b14455e9cf9a135fe75411efd5ed6432c2458553",
+            "raw": 13728,
+            "gzip": 2677
+          },
+          "/_next/static/dialect/nl.2b0f991b46d9/35492ddb93.js": {
+            "sha256": "714801706744a1612bfc7dd0e94d458ec8522dbf18e33902c707296e71da9751",
+            "raw": 14758,
+            "gzip": 2738
+          },
+          "/_next/static/dialect/en.4ba09c8d54ef/80c61f531e.js": {
+            "sha256": "1d468e9cf623607753633ebcc55a059557632aa064b65aefb43c6e7e123c527f",
+            "raw": 4400,
+            "gzip": 1077
+          },
+          "/_next/static/dialect/nl.2b0f991b46d9/80c61f531e.js": {
+            "sha256": "1076d3cc6a846eb7bfb9e4566be42f31ab5b36a6b24d45132f28f18eb23bdec3",
+            "raw": 4683,
+            "gzip": 1123
+          }
+        }
+      }
+    },
+    "10": {
+      "estimate": "url mode modelled from a cookie-mode (tokenized) build, gzip level 9",
+      "pages": {
+        "/[locale]/page": {
+          "en": {
+            "chunks": 1,
+            "tables": 1,
+            "lookups": 179,
+            "cookie": {
+              "raw": 14060,
+              "gzip": 2832
+            },
+            "url": {
+              "raw": 21275,
+              "gzip": 4205
+            }
+          },
+          "nl": {
+            "chunks": 1,
+            "tables": 1,
+            "lookups": 179,
+            "cookie": {
+              "raw": 15090,
+              "gzip": 2913
+            },
+            "url": {
+              "raw": 22305,
+              "gzip": 4266
+            }
+          }
+        }
+      },
+      "total": {
+        "en": {
+          "chunks": 2,
+          "tables": 2,
+          "lookups": 227,
+          "cookie": {
+            "raw": 18640,
+            "gzip": 3802
+          },
+          "url": {
+            "raw": 27342,
+            "gzip": 5528
+          }
+        },
+        "nl": {
+          "chunks": 2,
+          "tables": 2,
+          "lookups": 227,
+          "cookie": {
+            "raw": 19953,
+            "gzip": 3931
+          },
+          "url": {
+            "raw": 28655,
+            "gzip": 5635
+          }
+        }
+      },
+      "runtime": {
+        "raw": 1662,
+        "gzip": 862
+      },
+      "lazy": [
+        "chunks/349.e6e0ec6cf92e9402.js"
+      ],
+      "lazyChunks": {
+        "chunks/349.e6e0ec6cf92e9402.js": {
+          "en": {
+            "chunks": 1,
+            "tables": 1,
+            "lookups": 48,
+            "cookie": {
+              "raw": 4580,
+              "gzip": 970
+            },
+            "url": {
+              "raw": 6067,
+              "gzip": 1323
+            }
+          },
+          "nl": {
+            "chunks": 1,
+            "tables": 1,
+            "lookups": 48,
+            "cookie": {
+              "raw": 4863,
+              "gzip": 1018
+            },
+            "url": {
+              "raw": 6350,
+              "gzip": 1369
+            }
+          }
+        }
+      },
+      "routes": {
+        "/[locale]/page": {
+          "chunks": [
+            "chunks/app/[locale]/page-ff959ff11b1ccdb0.js"
+          ],
+          "tables": [
+            "35492ddb93.js"
+          ]
+        }
+      },
+      "files": {
+        "chunks": {
+          "chunks/349.e6e0ec6cf92e9402.js": {
+            "sha256": "70b9cbd1eae8d099e828c609545ca325b34d013cdd3de137e4054d7791564b84",
+            "raw": 3274,
+            "gzip": 464
+          },
+          "chunks/app/[locale]/page-ff959ff11b1ccdb0.js": {
+            "sha256": "9fb5718c421c8eff6675e9a73f2f3df0a31a1749c35385c648db254dbe9ee628",
+            "raw": 25982,
+            "gzip": 4606
+          }
+        },
+        "tables": {
+          "/_next/static/dialect/en.4ba09c8d54ef/35492ddb93.js": {
+            "sha256": "04454dd507c69327955c6cf0b14455e9cf9a135fe75411efd5ed6432c2458553",
+            "raw": 13728,
+            "gzip": 2677
+          },
+          "/_next/static/dialect/nl.2b0f991b46d9/35492ddb93.js": {
+            "sha256": "714801706744a1612bfc7dd0e94d458ec8522dbf18e33902c707296e71da9751",
+            "raw": 14758,
+            "gzip": 2738
+          },
+          "/_next/static/dialect/en.4ba09c8d54ef/80c61f531e.js": {
+            "sha256": "1d468e9cf623607753633ebcc55a059557632aa064b65aefb43c6e7e123c527f",
+            "raw": 4400,
+            "gzip": 1077
+          },
+          "/_next/static/dialect/nl.2b0f991b46d9/80c61f531e.js": {
+            "sha256": "1076d3cc6a846eb7bfb9e4566be42f31ab5b36a6b24d45132f28f18eb23bdec3",
+            "raw": 4683,
+            "gzip": 1123
+          }
+        }
+      }
+    },
+    "100": {
+      "estimate": "url mode modelled from a cookie-mode (tokenized) build, gzip level 9",
+      "pages": {
+        "/[locale]/page": {
+          "en": {
+            "chunks": 1,
+            "tables": 1,
+            "lookups": 179,
+            "cookie": {
+              "raw": 14060,
+              "gzip": 2832
+            },
+            "url": {
+              "raw": 21275,
+              "gzip": 4205
+            }
+          },
+          "nl": {
+            "chunks": 1,
+            "tables": 1,
+            "lookups": 179,
+            "cookie": {
+              "raw": 15090,
+              "gzip": 2913
+            },
+            "url": {
+              "raw": 22305,
+              "gzip": 4266
+            }
+          }
+        }
+      },
+      "total": {
+        "en": {
+          "chunks": 2,
+          "tables": 2,
+          "lookups": 227,
+          "cookie": {
+            "raw": 18640,
+            "gzip": 3802
+          },
+          "url": {
+            "raw": 27342,
+            "gzip": 5528
+          }
+        },
+        "nl": {
+          "chunks": 2,
+          "tables": 2,
+          "lookups": 227,
+          "cookie": {
+            "raw": 19953,
+            "gzip": 3931
+          },
+          "url": {
+            "raw": 28655,
+            "gzip": 5635
+          }
+        }
+      },
+      "runtime": {
+        "raw": 1662,
+        "gzip": 862
+      },
+      "lazy": [
+        "chunks/349.e6e0ec6cf92e9402.js"
+      ],
+      "lazyChunks": {
+        "chunks/349.e6e0ec6cf92e9402.js": {
+          "en": {
+            "chunks": 1,
+            "tables": 1,
+            "lookups": 48,
+            "cookie": {
+              "raw": 4580,
+              "gzip": 970
+            },
+            "url": {
+              "raw": 6067,
+              "gzip": 1323
+            }
+          },
+          "nl": {
+            "chunks": 1,
+            "tables": 1,
+            "lookups": 48,
+            "cookie": {
+              "raw": 4863,
+              "gzip": 1018
+            },
+            "url": {
+              "raw": 6350,
+              "gzip": 1369
+            }
+          }
+        }
+      },
+      "routes": {
+        "/[locale]/page": {
+          "chunks": [
+            "chunks/app/[locale]/page-ff959ff11b1ccdb0.js"
+          ],
+          "tables": [
+            "35492ddb93.js"
+          ]
+        }
+      },
+      "files": {
+        "chunks": {
+          "chunks/349.e6e0ec6cf92e9402.js": {
+            "sha256": "70b9cbd1eae8d099e828c609545ca325b34d013cdd3de137e4054d7791564b84",
+            "raw": 3274,
+            "gzip": 464
+          },
+          "chunks/app/[locale]/page-ff959ff11b1ccdb0.js": {
+            "sha256": "9fb5718c421c8eff6675e9a73f2f3df0a31a1749c35385c648db254dbe9ee628",
+            "raw": 25982,
+            "gzip": 4606
+          }
+        },
+        "tables": {
+          "/_next/static/dialect/en.4ba09c8d54ef/35492ddb93.js": {
+            "sha256": "04454dd507c69327955c6cf0b14455e9cf9a135fe75411efd5ed6432c2458553",
+            "raw": 13728,
+            "gzip": 2677
+          },
+          "/_next/static/dialect/nl.2b0f991b46d9/35492ddb93.js": {
+            "sha256": "714801706744a1612bfc7dd0e94d458ec8522dbf18e33902c707296e71da9751",
+            "raw": 14758,
+            "gzip": 2738
+          },
+          "/_next/static/dialect/en.4ba09c8d54ef/80c61f531e.js": {
+            "sha256": "1d468e9cf623607753633ebcc55a059557632aa064b65aefb43c6e7e123c527f",
+            "raw": 4400,
+            "gzip": 1077
+          },
+          "/_next/static/dialect/nl.2b0f991b46d9/80c61f531e.js": {
+            "sha256": "1076d3cc6a846eb7bfb9e4566be42f31ab5b36a6b24d45132f28f18eb23bdec3",
+            "raw": 4683,
+            "gzip": 1123
+          }
+        }
+      }
+    }
+  }
+}

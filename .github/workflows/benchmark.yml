@@ -1,7 +1,8 @@
 name: Benchmark
 
 # Measures what a visitor downloads, on this PR and on its base, and fails if
-# it grew. Only `baseline` and `next-dialect` are built: a change in this
+# it grew. Only `baseline` and `next-dialect` are built, each with Turbopack and
+# with --webpack: a change in this
 # repository cannot move next-intl or Paraglide, so building them would triple
 # the runtime to compare two numbers against themselves. The full field is what
 # benchmarks/README.md is for, run by hand.
@@ -42,7 +43,7 @@ jobs:
     env:
       SCALES: ${{ inputs.scales || '1,10,100' }}
       THRESHOLD: ${{ inputs.threshold || '512' }}
-      TARGETS: baseline,next-dialect
+      TARGETS: baseline,next-dialect,baseline-webpack,next-dialect-webpack
     steps:
       - name: Check out this PR
         uses: actions/checkout@v4
@@ -59,16 +60,18 @@ jobs:
         with:
           node-version: 22
 
-      # The harness drives a real browser and reads transfer sizes off CDP.
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-
       # Each benchmark target installs its own dependencies on first run, but
       # both need next-dialect's own deps present to build against it.
       - name: Install workspace dependencies
         run: |
           npm ci --prefix head
           npm ci --prefix base
+
+      # The harness drives a real browser and reads transfer sizes off CDP.
+      - name: Install Chromium
+        run: |
+          (cd head && npx --no-install playwright install --with-deps chromium)
+          (cd base && npx --no-install playwright install chromium)
 
       - name: Measure this PR
         working-directory: head
@@ -82,19 +85,32 @@ jobs:
           node benchmarks/harness/run-scales.mjs
           --scales "$SCALES" --only "$TARGETS" --out benchmarks/harness/ci
 
-      - name: Compare
+      - name: Compare (Turbopack)
         id: compare
         run: >
           node head/benchmarks/harness/compare.mjs
           --base base/benchmarks/harness/ci
           --head head/benchmarks/harness/ci
           --scales "$SCALES" --threshold "$THRESHOLD"
-          --markdown "$GITHUB_WORKSPACE/bench-comment.md"
+          --markdown "$GITHUB_WORKSPACE/bench-turbopack.md"
+        continue-on-error: true
+
+      - name: Compare (webpack)
+        id: compare_webpack
+        run: >
+          node head/benchmarks/harness/compare.mjs
+          --base base/benchmarks/harness/ci
+          --head head/benchmarks/harness/ci
+          --target next-dialect-webpack --baseline baseline-webpack
+          --scales "$SCALES" --threshold "$THRESHOLD"
+          --markdown "$GITHUB_WORKSPACE/bench-webpack.md"
         continue-on-error: true
 
       - name: Publish the numbers
         if: always()
-        run: cat "$GITHUB_WORKSPACE/bench-comment.md" >> "$GITHUB_STEP_SUMMARY" || true
+        run: |
+          cat "$GITHUB_WORKSPACE"/bench-turbopack.md "$GITHUB_WORKSPACE"/bench-webpack.md > "$GITHUB_WORKSPACE/bench-comment.md" || true
+          cat "$GITHUB_WORKSPACE/bench-comment.md" >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Comment on the pull request
         if: always() && github.event_name == 'pull_request'
@@ -132,7 +148,7 @@ jobs:
 
       # The comment is posted first, so a regression still reports its numbers.
       - name: Fail on a regression
-        if: steps.compare.outcome == 'failure'
+        if: steps.compare.outcome == 'failure' || steps.compare_webpack.outcome == 'failure'
         run: |
           echo "::error::a transfer size grew by more than $THRESHOLD bytes — see the comparison above"
           exit 1
