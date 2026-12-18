@@ -5,9 +5,5 @@ export default defineConfig({
   timeout: 30_000,
   fullyParallel: true,
   reporter: [['list']],
-  webServer: {
-    command: 'next start -p 4740',
-    port: 4740,
-    reuseExistingServer: true,
-  },
+  globalSetup: './tests/e2e-server.mjs',
 })

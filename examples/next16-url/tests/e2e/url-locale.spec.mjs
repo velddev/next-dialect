@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 
-const base = 'http://localhost:4740'
+const base = `http://localhost:${process.env.E2E_PORT}`
 const TABLE = /^\/_next\/static\/dialect\/(en|nl)\.[0-9a-f]+\/[0-9a-f-]+\.js$/
 
 function trackConsole(page) {

@@ -10,18 +10,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
-import { freePort } from './ports.mjs'
+import { startServer } from '../../shared/servers.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CLI = path.join(root, '..', '..', 'node_modules', 'next-dialect', 'bin', 'next-dialect.mjs')
-const STATIC_PORT = await freePort()
-const SSR_PORT = await freePort()
-const STATIC_AN_PORT = await freePort()
-const SSR_AN_PORT = await freePort()
-const STATIC = `http://localhost:${STATIC_PORT}`
-const SSR = `http://localhost:${SSR_PORT}`
-const STATIC_AN = `http://localhost:${STATIC_AN_PORT}`
-const SSR_AN = `http://localhost:${SSR_AN_PORT}`
 const TOKEN_LEAK = /|\\u0001|\\x01/
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -33,19 +25,6 @@ async function get(url, opts = {}) {
     ...opts,
   })
   return { status: res.status, headers: res.headers, body: await res.text() }
-}
-
-async function waitReady(url) {
-  for (let i = 0; i < 60; i++) {
-    try {
-      const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(3000) })
-      await res.text() // must drain: an unread body wedges the keep-alive socket
-      return
-    } catch {
-      await sleep(500)
-    }
-  }
-  throw new Error('server did not become ready: ' + url)
 }
 
 function walk(dir, out = []) {
@@ -82,37 +61,27 @@ async function test(name, fn) {
 }
 
 // ---- start servers -------------------------------------------------------
-const servers = [
-  spawn(process.execPath, ['scripts/serve.mjs', 'dist'], {
+const staticServe = () => ['scripts/serve.mjs', 'dist']
+const ssrStart = () => [CLI, 'start']
+const servers = await Promise.all([
+  startServer({ name: 'static', args: staticServe, cwd: root, readyPath: '/en/' }),
+  startServer({ name: 'ssr', args: ssrStart, cwd: root, env: { DIALECT_SSR: '1' }, readyPath: '/en/' }),
+  startServer({
+    name: 'static as-needed',
+    args: staticServe,
     cwd: root,
-    env: { ...process.env, PORT: String(STATIC_PORT) },
-    stdio: 'ignore',
+    env: { DIALECT_PREFIX: 'as-needed' },
+    readyPath: '/nl/',
   }),
-  spawn(process.execPath, [CLI, 'start'], {
+  startServer({
+    name: 'ssr as-needed',
+    args: ssrStart,
     cwd: root,
-    env: { ...process.env, PORT: String(SSR_PORT), DIALECT_SSR: '1' },
-    stdio: 'ignore',
+    env: { DIALECT_SSR: '1', DIALECT_PREFIX_OVERRIDE: 'as-needed' },
+    readyPath: '/nl/',
   }),
-  spawn(process.execPath, ['scripts/serve.mjs', 'dist'], {
-    cwd: root,
-    env: { ...process.env, PORT: String(STATIC_AN_PORT), DIALECT_PREFIX: 'as-needed' },
-    stdio: 'ignore',
-  }),
-  spawn(process.execPath, [CLI, 'start'], {
-    cwd: root,
-    env: {
-      ...process.env,
-      PORT: String(SSR_AN_PORT),
-      DIALECT_SSR: '1',
-      DIALECT_PREFIX_OVERRIDE: 'as-needed',
-    },
-    stdio: 'ignore',
-  }),
-]
-await waitReady(STATIC + '/en/')
-await waitReady(SSR + '/en/')
-await waitReady(STATIC_AN + '/nl/')
-await waitReady(SSR_AN + '/nl/')
+])
+const [STATIC, SSR, STATIC_AN, SSR_AN] = servers.map((s) => s.url)
 
 // ---- artifact-level: per-bundle constants --------------------------------
 console.log('\nartifacts (static dist/)')
@@ -396,7 +365,7 @@ await test('redirect: negotiation + path preserved + sticky cookie', async () =>
 })
 
 // ---- report --------------------------------------------------------------
-for (const s of servers) s.kill()
+await Promise.all(servers.map((s) => s.stop()))
 const failed = results.filter(([, e]) => e)
 console.log(`\n${results.length - failed.length}/${results.length} passed`)
 if (failed.length) {
