@@ -28,6 +28,7 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 import { createRequire } from 'node:module'
 import { NextResponse } from 'next/server'
+import { createUrlLocaleProxy } from './url-proxy.mjs'
 
 const require_ = createRequire(import.meta.url)
 const catalogs = require_('./compiler/catalog.cjs')
@@ -65,6 +66,9 @@ function walk(dir, out = []) {
  * @param {string} [options.staticDir] Defaults to `.next/static`.
  */
 export function createDialectProxy(options = {}) {
+  if ((options.localeSource || process.env.DIALECT_LOCALE_SOURCE) === 'url') {
+    return createUrlLocaleProxy(options)
+  }
   const locales =
     options.locales || (process.env.DIALECT_LOCALES || '').split(',').filter(Boolean)
   const defaultLocale = options.defaultLocale || process.env.DIALECT_DEFAULT || locales[0]
