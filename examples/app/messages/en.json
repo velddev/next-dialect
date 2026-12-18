@@ -12,7 +12,8 @@
   },
   "nav": {
     "switch": "View in Dutch",
-    "dynamic": "SSR test page"
+    "dynamic": "SSR test page",
+    "shop": "Visit the shop"
   },
   "dynamic": {
     "title": "Rendered per request",
@@ -50,25 +51,14 @@
     "inbox": "{count, plural, =0 {{name} has no messages} one {{name} has # message from {sender}} other {{name} has # messages from {sender}}}",
     "escapes": "He said: \"don't `break` \\ <this> & that\" — 100% $done"
   },
-  "compat": {
-    "metaTitle": "Compat demo",
-    "serverTitle": "next-intl calls, compiled",
-    "title": "Compat widget",
-    "greeting": "Hello, {name}!",
-    "items": "{count, plural, =0 {No items} one {# item} other {# items}}",
-    "add": "Add item",
-    "terms": "Accept the <link>compat terms</link>.",
-    "status": {
-      "active": "Compat active",
-      "closed": "Compat closed"
-    },
-    "cycle": "Cycle compat status",
-    "rawText": "Raw {braces} stay put",
-    "onlyEn": "Only in English",
-    "unused": "Compat string nobody uses"
-  },
-  "wrapped": {
-    "label": "Wrapped hook compiled",
-    "clicks": "{count, plural, one {# click} other {# clicks}}"
+  "shop": {
+    "title": "Shop",
+    "heading": "Shop counter",
+    "greeting": "Welcome to the shop, {name}!",
+    "items": "{count, plural, one {# product} other {# products}}",
+    "toggle": "Toggle stock",
+    "inStock": "In stock",
+    "soldOut": "Sold out",
+    "onlyEn": "Only in English"
   }
 }

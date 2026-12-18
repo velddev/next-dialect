@@ -10,8 +10,8 @@ export default function Page() {
       <Demo />
       <p>
         <a href={`/${other}`}>{t('nav.switch')}</a> <a href={`/${t.locale}/dynamic`}>{t('nav.dynamic')}</a>{' '}
-        <Link href={`/${t.locale}/compat`} data-testid="compat-link">
-          compat
+        <Link href={`/${t.locale}/shop`} data-testid="shop-link">
+          {t('nav.shop')}
         </Link>
       </p>
     </main>
