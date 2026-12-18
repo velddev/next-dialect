@@ -49,11 +49,10 @@ test('neutralize: a whole token literal becomes a lookup, whatever the quote', (
     `b('\\u0001params\\u0001')`,
     'c(`\u0001plural\u0001`)',
     `d("\\x01@locale\\x01")`,
-    `e("\\x01@raw.params\\x01")`,
   ].join(';')
   const { out, keys, errors } = tokens.neutralizeTokens(src, lookup)
-  assert.equal(out, 'a(L["plain"]);b(L["params"]);c(L["plural"]);d(L["@locale"]);e(L["@raw.params"])')
-  assert.deepEqual([...keys].sort(), ['@locale', '@raw.params', 'params', 'plain', 'plural'])
+  assert.equal(out, 'a(L["plain"]);b(L["params"]);c(L["plural"]);d(L["@locale"])')
+  assert.deepEqual([...keys].sort(), ['@locale', 'params', 'plain', 'plural'])
   assert.deepEqual(errors, [])
 })
 
@@ -95,7 +94,7 @@ test('neutralized chunk + its table evaluate to exactly what substitution inline
   const rel = 'chunks/all.js'
   const chunk =
     'module.exports=[' +
-    [...keys, tokens.LOCALE_KEY, tokens.RAW_PREFIX + 'plural'].map((k) => JSON.stringify(TOK(k))).join(',') +
+    [...keys, tokens.LOCALE_KEY].map((k) => JSON.stringify(TOK(k))).join(',') +
     ']'
   const neutral = neutralizeChunk(rel, chunk)
   assert.deepEqual(neutral.errors, [])
@@ -156,7 +155,7 @@ test('tables: a chunk only changes its own locale base when its strings change',
 
 test('tables: an unknown key fails the build', () => {
   const { errors } = buildLocaleTables({
-    chunkKeys: { 'chunks/a.js': ['nope', '@raw.nada'] },
+    chunkKeys: { 'chunks/a.js': ['nope', 'nada'] },
     messages: FIXTURES,
     locales: LOCALES,
   })
@@ -252,13 +251,12 @@ test('a key that is ICU in only some locales gets the same table form and the IC
     DIALECT_MESSAGES: messages,
     DIALECT_DEFAULT: 'en',
     DIALECT_LOCALES: 'en,nl',
-    DIALECT_INTL_SOURCES: JSON.stringify(['next-intl']),
   })
   const babel = require_('next/dist/compiled/babel/core')
   const createDialectTransform = require_('../src/compiler/transform.cjs')
   const filename = path.join(messages, 'Widget.jsx')
   const compiled = babel.transformSync(
-    `import { useTranslations } from 'next-intl'\nexport function W() { const t = useTranslations(); return [t('mixed', { count: 1 }), t('flipped', { n: 2 })] }`,
+    `import { t } from 'next-dialect'\nexport function W() { return [t('mixed', { count: 1 }), t('flipped', { n: 2 })] }`,
     {
       filename,
       configFile: false,

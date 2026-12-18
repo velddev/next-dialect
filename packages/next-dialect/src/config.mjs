@@ -36,7 +36,6 @@ export function withDialect(nextConfig = {}, dialect = {}) {
     defaultLocale: dialect.defaultLocale || (dialect.locales && dialect.locales[0]) || 'en',
     messages: dialect.messages || './messages',
     messagesPattern: dialect.messagesPattern || '{locale}.json',
-    intlSources: dialect.intlSources || ['next-intl', 'next-intl/server'],
     localePrefix: dialect.localePrefix || 'always', // 'always' | 'as-needed'
     localeParam: dialect.localeParam || 'locale',
     // 'loader' keeps Next on SWC (recommended); 'babel' suits projects that
@@ -52,9 +51,6 @@ export function withDialect(nextConfig = {}, dialect = {}) {
 
   process.env.DIALECT_MESSAGES = path.resolve(d.messages)
   process.env.DIALECT_MESSAGES_PATTERN = d.messagesPattern
-  process.env.DIALECT_INTL_SOURCES = JSON.stringify(
-    d.intlSources.map((s) => (s.startsWith('.') ? path.resolve(s) : s))
-  )
   process.env.DIALECT_DEFAULT = d.defaultLocale
   process.env.DIALECT_LOCALES = d.locales.join(',')
   process.env.DIALECT_PARAM = d.localeParam

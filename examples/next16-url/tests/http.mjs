@@ -113,14 +113,14 @@ try {
     }
   })
   await test('tables are per segment and per chunk, never a whole-catalog table', () => {
-    assert.ok(groupOf('[locale]/page') && groupOf('[locale]/compat/page'))
+    assert.ok(groupOf('[locale]/page') && groupOf('[locale]/shop/page'))
     assert.ok(!Object.values(manifest.groups).flat().includes(lazyRel), 'lazy chunk is not in a segment table')
     const [home] = homeTables('nl')
     const body = tableBody(home)
     assert.ok(body.includes('"Hallo, {name}!"'))
     assert.ok(body.includes('"Pending"'))
     assert.ok(!body.includes('Lazy geladen'))
-    assert.ok(!body.includes('Ruwe {braces}'))
+    assert.ok(!body.includes('Winkeltoonbank'))
     assert.ok(tableBody(lazyTable('nl')).includes('Lazy geladen'))
     assert.ok(!tableBody(lazyTable('nl')).includes('Hallo'))
   })
@@ -145,7 +145,7 @@ try {
   const cacheable = [
     ['/nl', {}],
     ['/en', {}],
-    ['/nl/compat', {}],
+    ['/nl/shop', {}],
     ...homeTables('nl').map((u) => [u, {}]),
     ...homeTables('en').map((u) => [u, {}]),
     [lazyTable('nl'), {}],

@@ -29,6 +29,42 @@ test('catalog: fallbacks resolve at load time', () => {
   assert.deepEqual(catalogs.missingKeys(FIXTURES, 'en', 'en'), [])
 })
 
+const LOCALE_FOLDERS = path.join(FIXTURES, 'locale-folders')
+const FOLDER_PATTERN = '{locale}/messages.json'
+
+function withPattern(pattern, fn) {
+  const previous = process.env.DIALECT_MESSAGES_PATTERN
+  process.env.DIALECT_MESSAGES_PATTERN = pattern
+  try {
+    return fn()
+  } finally {
+    if (previous === undefined) delete process.env.DIALECT_MESSAGES_PATTERN
+    else process.env.DIALECT_MESSAGES_PATTERN = previous
+  }
+}
+
+test('locale-folder layout: locales are listed from <locale>/messages.json folders', () => {
+  assert.deepEqual(catalogs.listLocales(LOCALE_FOLDERS, FOLDER_PATTERN).sort(), ['en', 'nl'])
+  assert.equal(
+    catalogs.localeFile(LOCALE_FOLDERS, 'nl', FOLDER_PATTERN),
+    path.join(LOCALE_FOLDERS, 'nl', 'messages.json')
+  )
+})
+
+test('locale-folder layout: default-locale fallback is merged per key', () => {
+  withPattern(FOLDER_PATTERN, () => {
+    const folderNl = catalogs.loadResolved(LOCALE_FOLDERS, 'nl', 'en')
+    assert.equal(folderNl['home.title'], 'Welkom')
+    assert.equal(folderNl['home.onlyEn'], 'English only')
+    assert.equal(folderNl['home.status.closed'], 'Closed')
+    assert.deepEqual(catalogs.missingKeys(LOCALE_FOLDERS, 'nl', 'en'), ['home.onlyEn', 'home.status.closed'])
+  })
+})
+
+test('locale-folder layout: a pattern without {locale} is rejected', () => {
+  assert.throws(() => catalogs.messagesPattern('messages.json'), /must contain \{locale\}/)
+})
+
 // --- escaping --------------------------------------------------------------
 
 test('jsEscape output is safe in all three JS string contexts', () => {
