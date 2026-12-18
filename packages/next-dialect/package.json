@@ -51,9 +51,6 @@
       "config": [
         "./types/config.d.ts"
       ],
-      "intl": [
-        "./types/intl.d.ts"
-      ],
       "proxy": [
         "./types/proxy.d.ts"
       ],
@@ -72,7 +69,7 @@
     }
   },
   "scripts": {
-    "test": "node --test test/compiler.test.mjs test/config.test.mjs test/intl.test.mjs test/url-locale.test.mjs test/types.test.mjs",
+    "test": "node --test test/compiler.test.mjs test/config.test.mjs test/url-locale.test.mjs test/types.test.mjs",
     "test:types": "tsc -p test/types && tsc -p test/types/tsconfig.node10.json && tsc -p test/types/tsconfig.loose.json"
   },
   "exports": {
@@ -86,10 +83,6 @@
       "default": "./src/config.mjs"
     },
     "./internal": "./src/runtime/internal.server.js",
-    "./intl": {
-      "types": "./types/intl.d.ts",
-      "default": "./src/runtime/intl.js"
-    },
     "./format": "./src/runtime/format.js",
     "./rich": "./src/runtime/rich.js",
     "./babel": "./src/babel-plugin.cjs",
@@ -126,7 +119,6 @@
   "devDependencies": {
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "next-intl": "^4.8.3",
     "typescript": "^5.9.3"
   }
 }

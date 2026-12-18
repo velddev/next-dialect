@@ -205,50 +205,6 @@ await test('no global catalog: server-only strings absent from all client JS', (
   }
 })
 
-await test('next-intl compat: client chunk holds exactly the used compat strings', () => {
-  const [en] = findChunk(path.join(root, 'dist/en/_next'), 'Compat widget')
-  const nl = en.replace(path.sep + 'en' + path.sep, path.sep + 'nl' + path.sep)
-  const enSrc = fs.readFileSync(en, 'utf8')
-  const nlSrc = fs.readFileSync(nl, 'utf8')
-  for (const s of ['Compat active', 'Compat closed', 'Cycle compat status', 'Raw {braces} stay put', 'compat terms', 'Only in English']) {
-    assert.ok(enSrc.includes(s), `en compat chunk lacks "${s}"`)
-  }
-  for (const s of ['Compat-widget', 'Compat actief', 'Ruwe {braces} blijven staan', 'compat-voorwaarden', 'Only in English']) {
-    assert.ok(nlSrc.includes(s), `nl compat chunk lacks "${s}"`)
-  }
-  for (const src of [enSrc, nlSrc]) {
-    assert.ok(!src.includes('Compat string nobody uses') && !src.includes('niemand gebruikt'), 'unused compat key shipped')
-    assert.ok(!src.includes('compiled to constants') && !src.includes('Ship every locale'), 'catalog leaked into compat chunk')
-    assert.ok(!src.includes('next-intl calls, compiled') && !src.includes('Compat demo'), 'server-only compat strings shipped')
-    assert.ok(!src.includes('compat.') && !src.includes('useTranslations'), 'uncompiled compat call left in chunk')
-  }
-})
-
-await test('wrapper hook: useTranslations from an app-local module compiles in a client chunk', () => {
-  const component = fs.readFileSync(path.join(root, 'components/WrappedHookBadge.jsx'), 'utf8')
-  assert.ok(!component.includes('next-dialect'), 'fixture must not mention next-dialect, or it proves nothing')
-  const [en] = findChunk(path.join(root, 'dist/en/_next'), 'Wrapped hook compiled')
-  const nl = en.replace(path.sep + 'en' + path.sep, path.sep + 'nl' + path.sep)
-  const enSrc = fs.readFileSync(en, 'utf8')
-  const nlSrc = fs.readFileSync(nl, 'utf8')
-  assert.ok(nlSrc.includes('Ingepakte hook gecompileerd') && nlSrc.includes('klikken'), 'nl wrapper-hook variant not localized')
-  for (const src of [enSrc, nlSrc]) {
-    assert.ok(!src.includes('useTranslations'), 'uncompiled useTranslations left in the chunk')
-    assert.ok(!src.includes('"wrapped.') && !src.includes("'wrapped."), 'wrapped.* key left for a runtime lookup')
-    assert.ok(!src.includes('reached the runtime uncompiled'), 'next-dialect/intl runtime stub shipped')
-  }
-})
-
-await test('next-intl compat: server-only strings absent from all client JS', () => {
-  for (const locale of ['en', 'nl']) {
-    for (const f of walk(path.join(root, `dist/${locale}/_next`))) {
-      if (!f.endsWith('.js')) continue
-      const src = fs.readFileSync(f, 'utf8')
-      assert.ok(!src.includes('Compat string nobody uses') && !src.includes('next-intl-aanroepen'), `compat string leaked into ${f}`)
-    }
-  }
-})
-
 await test('no token leaks anywhere in dist', () => {
   for (const f of walk(path.join(root, 'dist'))) {
     if (!/\.(js|html|txt|css)$/.test(f)) continue
@@ -378,34 +334,6 @@ await test('proxy: un-prefixed localized chunk resolves via cookie (lazy chunks)
   assert.equal(sharedRes.status, 200)
   // Shared chunks must not vary by locale (Accept-Encoding is Next's own).
   assert.ok(!/cookie/i.test(sharedRes.headers.get('vary') || ''))
-})
-
-await test('next-intl compat: server and client forms render per locale with fallback', async () => {
-  for (const base of [STATIC, SSR]) {
-    const nl = await get(base + '/nl/compat')
-    assert.equal(nl.status, 200, base)
-    assert.match(nl.body, /<title>Compat-demo<\/title>/)
-    assert.match(nl.body, /data-testid="compat-server-title">next-intl-aanroepen, gecompileerd</)
-    assert.match(nl.body, /data-testid="compat-server-items">3 items</)
-    assert.match(nl.body, /data-testid="compat-server-raw">Ruwe \{braces\} blijven staan</)
-    assert.match(nl.body, /data-testid="compat-server-fallback">Only in English</)
-    assert.match(nl.body, /data-testid="compat-terms">Accepteer de <a href="#terms">compat-voorwaarden<\/a>\./)
-    assert.match(nl.body, /data-testid="compat-has">has: ok</)
-    assert.ok(!TOKEN_LEAK.test(nl.body), 'token leaked into compat HTML')
-    const en = await get(base + '/en/compat')
-    assert.match(en.body, /<title>Compat demo<\/title>/)
-    assert.match(en.body, /data-testid="compat-greeting">Hello, Ada!</)
-  }
-})
-
-await test('wrapper hook: renders per locale on both servers', async () => {
-  for (const base of [STATIC, SSR]) {
-    const nl = await get(base + '/nl/compat')
-    assert.match(nl.body, /data-testid="wrapped-hook">Ingepakte hook gecompileerd/, base)
-    assert.match(nl.body, /0 klikken/, base)
-    const en = await get(base + '/en/compat')
-    assert.match(en.body, /data-testid="wrapped-hook">Wrapped hook compiled/, base)
-  }
 })
 
 await test('rich text and dynamic keys render server-side', async () => {

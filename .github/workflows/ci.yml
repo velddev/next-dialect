@@ -50,8 +50,8 @@ jobs:
       - name: Install Chromium
         run: npx --no-install playwright install --with-deps chromium
 
-      # Builds both flows, then runs the 28 HTTP/artifact assertions and the
-      # 30 Playwright UX tests against the live servers.
+      # Builds both flows, then runs the 23 HTTP/artifact assertions and the
+      # 26 Playwright UX tests against the live servers.
       - run: npm run ${{ matrix.script }} -w example-app
 
       - name: URL-locale example (proxy.js + next-intl)

@@ -107,7 +107,7 @@ test('loader: turbopack options pick the client bundle and keep TS syntax for SW
   const { code, dependencies } = await runLoader({ getOptions: () => ({ target: 'client' }) }, CLIENT_SOURCE)
   assert.match(code, /\\u0001plain\\u0001|\u0001plain\u0001/)
   assert.match(code, /const n: number = 1/)
-  assert.deepEqual(dependencies, [path.join(FIXTURES, 'en.json'), path.join(FIXTURES, 'nl.json')])
+  assert.deepEqual(dependencies, [path.join(FIXTURES, 'en.json')])
 })
 
 test('loader: turbopack server option leaves t() for the server runtime', async () => {
