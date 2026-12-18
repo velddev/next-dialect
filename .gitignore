@@ -47,3 +47,4 @@ Thumbs.db
 
 # agent/editor local state (the shared .claude/launch.json is tracked)
 .claude/settings.local.json
+.blok/
