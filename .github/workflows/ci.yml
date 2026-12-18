@@ -48,10 +48,10 @@ jobs:
       # The e2e layer runs Chromium only (playwright.config.mjs declares no
       # projects), so there is no reason to download three browsers.
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        run: npx --no-install playwright install --with-deps chromium
 
-      # Builds both flows, then runs the 23 HTTP/artifact assertions and the
-      # 26 Playwright UX tests against the live servers.
+      # Builds both flows, then runs the 28 HTTP/artifact assertions and the
+      # 30 Playwright UX tests against the live servers.
       - run: npm run ${{ matrix.script }} -w example-app
 
       - uses: actions/upload-artifact@v4

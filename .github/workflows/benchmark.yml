@@ -60,16 +60,18 @@ jobs:
         with:
           node-version: 22
 
-      # The harness drives a real browser and reads transfer sizes off CDP.
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-
       # Each benchmark target installs its own dependencies on first run, but
       # both need next-dialect's own deps present to build against it.
       - name: Install workspace dependencies
         run: |
           npm ci --prefix head
           npm ci --prefix base
+
+      # The harness drives a real browser and reads transfer sizes off CDP.
+      - name: Install Chromium
+        run: |
+          (cd head && npx --no-install playwright install --with-deps chromium)
+          (cd base && npx --no-install playwright install chromium)
 
       - name: Measure this PR
         working-directory: head
