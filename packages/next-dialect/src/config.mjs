@@ -7,6 +7,30 @@ import typegen from './compiler/types.cjs'
 
 const LOADER = fileURLToPath(new URL('./loader.cjs', import.meta.url))
 
+export const DIALECT_CONFIG = Symbol.for('next-dialect.config')
+
+export const TURBOPACK_GLOB = '*.{js,jsx,mjs,ts,tsx,mts}'
+
+const APP_SOURCE = { all: [{ not: 'foreign' }, { not: { path: /node_modules/ } }] }
+
+export function turbopackRules() {
+  const rule = (target, bundle) => ({
+    condition: { all: [APP_SOURCE, bundle] },
+    loaders: [{ loader: LOADER, options: { target } }],
+  })
+  return [rule('client', 'browser'), rule('server', { not: 'browser' })]
+}
+
+function withTurbopackRules(userTurbopack = {}) {
+  const userRules = userTurbopack.rules || {}
+  const existing = userRules[TURBOPACK_GLOB]
+  const existingList = existing == null ? [] : Array.isArray(existing) ? existing : [existing]
+  return {
+    ...userTurbopack,
+    rules: { ...userRules, [TURBOPACK_GLOB]: [...turbopackRules(), ...existingList] },
+  }
+}
+
 export function withDialect(nextConfig = {}, dialect = {}) {
   const d = {
     locales: dialect.locales || [],
@@ -20,9 +44,13 @@ export function withDialect(nextConfig = {}, dialect = {}) {
     // already run Babel and want the plugin in their own pipeline.
     compiler: dialect.compiler || 'loader',
     types: dialect.types,
+    localeSource: dialect.localeSource || 'cookie',
     detection: { cookie: 'DIALECT_LOCALE', acceptLanguage: true, ...(dialect.detection || {}) },
   }
   if (!d.locales.length) throw new Error('[next-dialect] withDialect: `locales` is required.')
+  if (!['cookie', 'url'].includes(d.localeSource)) {
+    throw new Error(`[next-dialect] withDialect: localeSource must be 'cookie' or 'url', got "${d.localeSource}".`)
+  }
 
   process.env.DIALECT_MESSAGES = path.resolve(d.messages)
   process.env.DIALECT_MESSAGES_PATTERN = d.messagesPattern
@@ -34,6 +62,9 @@ export function withDialect(nextConfig = {}, dialect = {}) {
   process.env.DIALECT_PARAM = d.localeParam
   process.env.DIALECT_PREFIX = d.localePrefix
   process.env.DIALECT_COOKIE = d.detection.cookie
+  process.env.DIALECT_LOCALE_SOURCE = d.localeSource
+  process.env.DIALECT_DIST_DIR = path.resolve(nextConfig.distDir || '.next')
+  process.env.DIALECT_ASSET_PREFIX = nextConfig.assetPrefix || nextConfig.basePath || ''
   typegen.setupTypes(d)
 
   // Substituting messages changes string lengths after the bundle (and its
@@ -63,9 +94,10 @@ export function withDialect(nextConfig = {}, dialect = {}) {
       })
       return userWebpack ? userWebpack(config, ctx) : config
     }
+    cfg.turbopack = withTurbopackRules(nextConfig.turbopack)
   }
 
   // Non-enumerable so Next's config validation does not warn about it.
-  Object.defineProperty(cfg, '__dialect', { value: d, enumerable: false })
+  Object.defineProperty(cfg, DIALECT_CONFIG, { value: d, enumerable: false })
   return cfg
 }

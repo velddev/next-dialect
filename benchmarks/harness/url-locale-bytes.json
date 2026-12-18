@@ -1,0 +1,209 @@
+{
+  "budget": {
+    "perTableGzip": 256,
+    "perLookupGzip": 3
+  },
+  "scales": {
+    "1": {
+      "pages": {
+        "/[locale]/page": {
+          "en": {
+            "chunks": 1,
+            "tables": 1,
+            "lookups": 179,
+            "cookie": {
+              "raw": 14060,
+              "gzip": 2834
+            },
+            "url": {
+              "raw": 20709,
+              "gzip": 3971
+            }
+          },
+          "nl": {
+            "chunks": 1,
+            "tables": 1,
+            "lookups": 179,
+            "cookie": {
+              "raw": 15090,
+              "gzip": 2904
+            },
+            "url": {
+              "raw": 21739,
+              "gzip": 4034
+            }
+          }
+        }
+      },
+      "total": {
+        "en": {
+          "chunks": 2,
+          "tables": 2,
+          "lookups": 227,
+          "cookie": {
+            "raw": 18640,
+            "gzip": 3804
+          },
+          "url": {
+            "raw": 26733,
+            "gzip": 5260
+          }
+        },
+        "nl": {
+          "chunks": 2,
+          "tables": 2,
+          "lookups": 227,
+          "cookie": {
+            "raw": 19953,
+            "gzip": 3922
+          },
+          "url": {
+            "raw": 28046,
+            "gzip": 5367
+          }
+        }
+      },
+      "runtime": {
+        "raw": 1139,
+        "gzip": 670
+      },
+      "lazy": [
+        "chunks/349.e6e0ec6cf92e9402.js"
+      ]
+    },
+    "10": {
+      "pages": {
+        "/[locale]/page": {
+          "en": {
+            "chunks": 1,
+            "tables": 1,
+            "lookups": 179,
+            "cookie": {
+              "raw": 14060,
+              "gzip": 2834
+            },
+            "url": {
+              "raw": 20709,
+              "gzip": 3971
+            }
+          },
+          "nl": {
+            "chunks": 1,
+            "tables": 1,
+            "lookups": 179,
+            "cookie": {
+              "raw": 15090,
+              "gzip": 2904
+            },
+            "url": {
+              "raw": 21739,
+              "gzip": 4034
+            }
+          }
+        }
+      },
+      "total": {
+        "en": {
+          "chunks": 2,
+          "tables": 2,
+          "lookups": 227,
+          "cookie": {
+            "raw": 18640,
+            "gzip": 3804
+          },
+          "url": {
+            "raw": 26733,
+            "gzip": 5260
+          }
+        },
+        "nl": {
+          "chunks": 2,
+          "tables": 2,
+          "lookups": 227,
+          "cookie": {
+            "raw": 19953,
+            "gzip": 3922
+          },
+          "url": {
+            "raw": 28046,
+            "gzip": 5367
+          }
+        }
+      },
+      "runtime": {
+        "raw": 1139,
+        "gzip": 670
+      },
+      "lazy": [
+        "chunks/349.e6e0ec6cf92e9402.js"
+      ]
+    },
+    "100": {
+      "pages": {
+        "/[locale]/page": {
+          "en": {
+            "chunks": 1,
+            "tables": 1,
+            "lookups": 179,
+            "cookie": {
+              "raw": 14060,
+              "gzip": 2834
+            },
+            "url": {
+              "raw": 20709,
+              "gzip": 3971
+            }
+          },
+          "nl": {
+            "chunks": 1,
+            "tables": 1,
+            "lookups": 179,
+            "cookie": {
+              "raw": 15090,
+              "gzip": 2904
+            },
+            "url": {
+              "raw": 21739,
+              "gzip": 4034
+            }
+          }
+        }
+      },
+      "total": {
+        "en": {
+          "chunks": 2,
+          "tables": 2,
+          "lookups": 227,
+          "cookie": {
+            "raw": 18640,
+            "gzip": 3804
+          },
+          "url": {
+            "raw": 26733,
+            "gzip": 5260
+          }
+        },
+        "nl": {
+          "chunks": 2,
+          "tables": 2,
+          "lookups": 227,
+          "cookie": {
+            "raw": 19953,
+            "gzip": 3922
+          },
+          "url": {
+            "raw": 28046,
+            "gzip": 5367
+          }
+        }
+      },
+      "runtime": {
+        "raw": 1139,
+        "gzip": 670
+      },
+      "lazy": [
+        "chunks/349.e6e0ec6cf92e9402.js"
+      ]
+    }
+  }
+}

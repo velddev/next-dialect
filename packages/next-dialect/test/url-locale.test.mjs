@@ -1,0 +1,427 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import vm from 'node:vm'
+import { createRequire, register } from 'node:module'
+import { fileURLToPath } from 'node:url'
+
+register(
+  'data:text/javascript,' +
+    encodeURIComponent(
+      `export async function resolve(s, c, n) { return n(s === 'next/server' ? 'next/server.js' : s, c) }`
+    )
+)
+
+const require_ = createRequire(import.meta.url)
+const tokens = require_('../src/compiler/tokens.cjs')
+const catalogs = require_('../src/compiler/catalog.cjs')
+const { NextRequest, NextResponse } = await import('next/server')
+const {
+  ancestorEntries,
+  buildLocaleTables,
+  chunkEpilogue,
+  chunkId,
+  neutralizeChunk,
+  readSegmentChunks,
+  segmentGroups,
+  segmentTableUrls,
+  tableFile,
+  urlLocaleState,
+  URL_LOCALE_MANIFEST,
+} = await import('../src/url-locale.mjs')
+const { emitUrlLocaleAssets } = await import('../src/url-locale-build.mjs')
+const { installUrlTables } = await import('../src/runtime/url-tables.js')
+const { createUrlLocaleProxy } = await import('../src/url-proxy.mjs')
+const { createDialectProxy } = await import('../src/next-proxy.mjs')
+
+const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures')
+const TOK = tokens.TOK
+const SCRATCH = path.join(os.homedir(), '.cache', 'next-dialect-tests')
+const LOCALES = ['en', 'nl']
+
+const lookup = (key) => `L[${JSON.stringify(key)}]`
+
+test('neutralize: a whole token literal becomes a lookup, whatever the quote', () => {
+  const src = [
+    `a("\\x01plain\\x01")`,
+    `b('\\u0001params\\u0001')`,
+    'c(`\u0001plural\u0001`)',
+    `d("\\x01@locale\\x01")`,
+    `e("\\x01@raw.params\\x01")`,
+  ].join(';')
+  const { out, keys, errors } = tokens.neutralizeTokens(src, lookup)
+  assert.equal(out, 'a(L["plain"]);b(L["params"]);c(L["plural"]);d(L["@locale"]);e(L["@raw.params"])')
+  assert.deepEqual([...keys].sort(), ['@locale', '@raw.params', 'params', 'plain', 'plural'])
+  assert.deepEqual(errors, [])
+})
+
+test('neutralize: a token inside a larger literal is reported, not rewritten', () => {
+  const src = `a="pre \\x01plain\\x01";b="say \\"\\x01params\\x01"`
+  const { out, keys, errors } = tokens.neutralizeTokens(src, lookup)
+  assert.equal(out, src)
+  assert.equal(keys.size, 0)
+  assert.equal(errors.length, 2)
+  assert.match(errors[0], /"plain" is part of a larger literal/)
+})
+
+test('neutralizeChunk: lookups index the chunk table, @locale reads the document', () => {
+  const rel = 'chunks/a.js'
+  const { out } = neutralizeChunk(rel, `x("\\x01plain\\x01","\\x01@locale\\x01","\\x01hostile\\x01")`)
+  const id = JSON.stringify(chunkId(rel))
+  assert.equal(out, `x(self.__DIALECT__.g(${id},1),self.__DIALECT__.L(),self.__DIALECT__.g(${id},0))`)
+  assert.match(chunkEpilogue(rel), new RegExp(`^\\n;\\(self.__DIALECT__=self.__DIALECT__\\|\\|\\[\\]\\).push\\(${id}\\);\\n$`))
+})
+
+function browser(lang) {
+  const appended = []
+  const ctx = {
+    console: { error: () => {} },
+    document: {
+      documentElement: { lang },
+      head: { appendChild: (s) => appended.push(s) },
+      querySelectorAll: () => [],
+      createElement: () => ({ addEventListener() {} }),
+    },
+  }
+  ctx.self = ctx
+  vm.createContext(ctx)
+  return { ctx, appended }
+}
+
+test('neutralized chunk + its table evaluate to exactly what substitution inlines', () => {
+  const keys = ['plain', 'params', 'hostile', 'script', 'plural', 'select', 'ordinal', 'rich', 'onlyInEn']
+  const rel = 'chunks/all.js'
+  const chunk =
+    'module.exports=[' +
+    [...keys, tokens.LOCALE_KEY, tokens.RAW_PREFIX + 'plural'].map((k) => JSON.stringify(TOK(k))).join(',') +
+    ']'
+  const neutral = neutralizeChunk(rel, chunk)
+  assert.deepEqual(neutral.errors, [])
+  const built = buildLocaleTables({
+    chunkKeys: { [rel]: [...neutral.keys] },
+    messages: FIXTURES,
+    locales: LOCALES,
+    defaultLocale: 'en',
+  })
+  assert.deepEqual(built.errors, [])
+  for (const locale of LOCALES) {
+    const catalog = catalogs.loadResolved(FIXTURES, locale, 'en')
+    const inlined = tokens.replaceTokens(chunk, { catalog, locale }).out
+    const run = (code, table) => {
+      const { ctx } = browser(locale)
+      ctx.module = { exports: null }
+      if (table) {
+        vm.runInContext(`(${installUrlTables.toString()})(undefined, "/b/")`, ctx)
+        vm.runInContext(table, ctx)
+      }
+      vm.runInContext(code, ctx)
+      return ctx.module.exports
+    }
+    const [, table] = built.files.find(([f]) => f.startsWith(`dialect/${locale}.`))
+    const asJson = (v) => JSON.stringify(v)
+    const viaTable = run(neutral.out + chunkEpilogue(rel), table)
+    const viaInline = run(inlined)
+    assert.equal(viaTable.length, viaInline.length)
+    viaTable.forEach((v, i) => {
+      const expected = typeof v === 'string' ? viaInline[i] : JSON.parse(viaInline[i])
+      assert.equal(asJson(v), asJson(expected), `${locale} #${i}`)
+    })
+  }
+})
+
+test('tables: content-hashed per locale, asset prefix applied, no raw "<"', () => {
+  const chunkKeys = { 'chunks/a.js': ['script', 'plain'], 'chunks/b.js': ['params'] }
+  const a = buildLocaleTables({ chunkKeys, messages: FIXTURES, locales: LOCALES, assetPrefix: '/base/' })
+  const b = buildLocaleTables({
+    chunkKeys: { 'chunks/b.js': ['params'], 'chunks/a.js': ['plain', 'script'] },
+    messages: FIXTURES,
+    locales: LOCALES,
+    assetPrefix: '/base/',
+  })
+  assert.deepEqual(a.bases, b.bases)
+  assert.match(a.bases.en, /^\/base\/_next\/static\/dialect\/en\.[0-9a-f]{12}\/$/)
+  assert.notEqual(a.bases.en, a.bases.nl)
+  assert.equal(a.files.length, 4)
+  assert.ok(a.files.every(([, body]) => !body.includes('<') && body.startsWith('(self.__DIALECT__=')))
+})
+
+test('tables: a chunk only changes its own locale base when its strings change', () => {
+  const build = (keys) =>
+    buildLocaleTables({ chunkKeys: { 'chunks/a.js': keys }, messages: FIXTURES, locales: LOCALES }).bases
+  assert.deepEqual(build(['plain']), build(['plain', '@locale']))
+  assert.notDeepEqual(build(['plain']), build(['params']))
+})
+
+test('tables: an unknown key fails the build', () => {
+  const { errors } = buildLocaleTables({
+    chunkKeys: { 'chunks/a.js': ['nope', '@raw.nada'] },
+    messages: FIXTURES,
+    locales: LOCALES,
+  })
+  assert.equal(errors.length, 4)
+  assert.match(errors[0], /^en chunks\/a\.js: unknown message key "nada"/)
+})
+
+test('segment groups: a segment ships its own string chunks, minus what its layouts ship', () => {
+  const segments = {
+    '/[locale]/layout': ['chunks/main.js', 'chunks/nav.js'],
+    '/[locale]/page': ['chunks/main.js', 'chunks/nav.js', 'chunks/home.js', 'chunks/plain.js'],
+    '/[locale]/shop/page': ['chunks/main.js', 'chunks/nav.js', 'chunks/shop.js', 'chunks/home.js'],
+    '/_not-found/page': ['chunks/main.js'],
+  }
+  const chunkKeys = {
+    'chunks/nav.js': ['plain'],
+    'chunks/home.js': ['params'],
+    'chunks/shop.js': ['plural'],
+    'chunks/plain.js': ['@locale'],
+  }
+  assert.deepEqual(ancestorEntries(Object.keys(segments), '/[locale]/shop/page'), ['/[locale]/layout'])
+  const groups = segmentGroups(segments, chunkKeys)
+  assert.deepEqual(groups, {
+    '/[locale]/layout': ['chunks/nav.js'],
+    '/[locale]/page': ['chunks/home.js'],
+    '/[locale]/shop/page': ['chunks/home.js', 'chunks/shop.js'],
+  })
+  const state = { bases: { en: '/_next/static/dialect/en.x/' }, groups }
+  assert.deepEqual(segmentTableUrls(state, 'en', '[locale]/shop/page'), [
+    '/_next/static/dialect/en.x/' + tableFile(groups['/[locale]/shop/page']),
+  ])
+  assert.deepEqual(segmentTableUrls(state, 'fr', '[locale]/page'), [])
+})
+
+function readError(ctx, code) {
+  try {
+    vm.runInContext(code, ctx)
+  } catch (e) {
+    return e
+  }
+  assert.fail('expected the read to throw')
+}
+
+test('runtime: a lookup before its table arrives is a loud error React can suspend on, then resolves', async () => {
+  const { ctx, appended } = browser('nl')
+  vm.runInContext(`self.__DIALECT__=["abc"]`, ctx)
+  vm.runInContext(`(${installUrlTables.toString()})("nl", "/t/nl.1/")`, ctx)
+  assert.equal(appended.length, 1)
+  assert.equal(appended[0].src, '/t/nl.1/abc.js')
+  const early = readError(ctx, `self.__DIALECT__.g("abc",0)`)
+  assert.equal(typeof early.then, 'function')
+  assert.match(early.message, /still loading\. Read translations while rendering/)
+  assert.equal(String(early).startsWith('Error: [next-dialect]'), true)
+  vm.runInContext(`(self.__DIALECT__=self.__DIALECT__||[]).push(["abc",["Hallo"]])`, ctx)
+  await early
+  assert.equal(vm.runInContext(`self.__DIALECT__.g("abc",0)`, ctx), 'Hallo')
+  assert.equal(vm.runInContext(`self.__DIALECT__.L()`, ctx), 'nl')
+})
+
+test('runtime: a lookup for a chunk nobody announced fetches its table instead of returning ""', () => {
+  const { ctx, appended } = browser('en')
+  vm.runInContext(`(${installUrlTables.toString()})("en", "/t/en.1/")`, ctx)
+  assert.equal(typeof readError(ctx, `self.__DIALECT__.g("def",3)`).then, 'function')
+  assert.deepEqual(appended.map((s) => s.src), ['/t/en.1/def.js'])
+})
+
+test('runtime: a table that fails to load is an error, not a retry loop or an empty string', async () => {
+  const { ctx, appended } = browser('en')
+  let fail
+  ctx.document.createElement = () => ({ addEventListener: (type, fn) => type === 'error' && (fail = fn) })
+  vm.runInContext(`(${installUrlTables.toString()})("en", "/t/en.1/")`, ctx)
+  const pending = readError(ctx, `self.__DIALECT__.g("abc",0)`)
+  fail()
+  await pending
+  const failure = readError(ctx, `self.__DIALECT__.g("abc",0)`)
+  assert.equal(failure.then, undefined)
+  assert.match(failure.message, /messages failed to load: \/t\/en\.1\/abc\.js/)
+  assert.equal(appended.length, 1)
+})
+
+test('a key that is ICU in only some locales gets the same table form and the ICU runtime in every locale', async () => {
+  fs.mkdirSync(SCRATCH, { recursive: true })
+  const messages = fs.mkdtempSync(path.join(SCRATCH, 'mixed-'))
+  fs.writeFileSync(
+    path.join(messages, 'en.json'),
+    JSON.stringify({ mixed: 'You have {count} items', flipped: '{n, plural, one {# day} other {# days}}' })
+  )
+  fs.writeFileSync(
+    path.join(messages, 'nl.json'),
+    JSON.stringify({ mixed: '{count, plural, one {# ding} other {# dingen}}', flipped: 'Dagen: {n}' })
+  )
+  Object.assign(process.env, {
+    DIALECT_MESSAGES: messages,
+    DIALECT_DEFAULT: 'en',
+    DIALECT_LOCALES: 'en,nl',
+    DIALECT_INTL_SOURCES: JSON.stringify(['next-intl']),
+  })
+  const babel = require_('next/dist/compiled/babel/core')
+  const createDialectTransform = require_('../src/compiler/transform.cjs')
+  const filename = path.join(messages, 'Widget.jsx')
+  const compiled = babel.transformSync(
+    `import { useTranslations } from 'next-intl'\nexport function W() { const t = useTranslations(); return [t('mixed', { count: 1 }), t('flipped', { n: 2 })] }`,
+    {
+      filename,
+      configFile: false,
+      babelrc: false,
+      parserOpts: { sourceType: 'module', plugins: ['jsx'] },
+      plugins: [(api) => createDialectTransform(api, { isServer: false, isProduction: true, filename })],
+    }
+  ).code
+  assert.equal(compiled.match(/__dialect_icu\(/g).length, 2, compiled)
+  assert.ok(!compiled.includes('__dialect_fmt'), compiled)
+
+  const { __icu } = await import('../src/runtime/format.js')
+  const built = buildLocaleTables({
+    chunkKeys: { 'chunks/w.js': ['flipped', 'mixed'] },
+    messages,
+    locales: LOCALES,
+    defaultLocale: 'en',
+  })
+  assert.deepEqual(built.errors, [])
+  const values = Object.fromEntries(
+    LOCALES.map((locale) => [locale, JSON.parse(built.entries[locale]['chunks/w.js'])[1]])
+  )
+  for (const locale of LOCALES) assert.ok(values[locale].every(Array.isArray), `${locale}: ${JSON.stringify(values[locale])}`)
+  assert.equal(__icu(values.en[1], { count: 1 }, 'en'), 'You have 1 items')
+  assert.equal(__icu(values.nl[1], { count: 1 }, 'nl'), '1 ding')
+  assert.equal(__icu(values.en[0], { n: 2 }, 'en'), '2 days')
+  assert.equal(__icu(values.nl[0], { n: 2 }, 'nl'), 'Dagen: 2')
+  fs.rmSync(messages, { recursive: true })
+})
+
+function fakeBuild(files) {
+  fs.mkdirSync(SCRATCH, { recursive: true })
+  const distDir = fs.mkdtempSync(path.join(SCRATCH, 'dist-'))
+  for (const [rel, content] of Object.entries(files)) {
+    const file = path.join(distDir, rel)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, content)
+  }
+  return distDir
+}
+
+const rscManifest = (entry, value) =>
+  `globalThis.__RSC_MANIFEST=(globalThis.__RSC_MANIFEST||{});globalThis.__RSC_MANIFEST[${JSON.stringify(entry)}]=${JSON.stringify(value)}`
+
+test('segment chunks come from Turbopack entryJSFiles and from webpack client-module chunk groups', () => {
+  const page = 'static/chunks/app/%5Blocale%5D/page-c10ab252d53ca2da.js'
+  const compat = 'static/chunks/app/%5Blocale%5D/compat/page-f45d6771a24d2afb.js'
+  const webpack = fakeBuild({
+    'server/app/[locale]/compat/page_client-reference-manifest.js': rscManifest('/[locale]/compat/page', {
+      clientModules: {
+        '/app/components/Demo.jsx': { chunks: ['980', 'static/chunks/980-94e8.js', '465', page] },
+        '/app/components/Compat.jsx': { chunks: ['276', compat] },
+        '/node_modules/next/client-page.js': { chunks: [] },
+      },
+    }),
+  })
+  assert.deepEqual(readSegmentChunks(webpack), {
+    '/[locale]/page': ['chunks/980-94e8.js', 'chunks/app/[locale]/page-c10ab252d53ca2da.js'],
+    '/[locale]/compat/page': ['chunks/app/[locale]/compat/page-f45d6771a24d2afb.js'],
+  })
+  const turbopack = fakeBuild({
+    'server/app/[locale]/page_client-reference-manifest.js': rscManifest('/[locale]/page', {
+      entryJSFiles: { '[project]/app/[locale]/page': ['static/chunks/0ab.js', '/_next/static/chunks/1cd.js'] },
+    }),
+  })
+  assert.deepEqual(readSegmentChunks(turbopack), { '[project]/app/[locale]/page': ['chunks/0ab.js', 'chunks/1cd.js'] })
+  fs.rmSync(webpack, { recursive: true })
+  fs.rmSync(turbopack, { recursive: true })
+})
+
+const settings = (distDir) => ({ distDir, messages: FIXTURES, locales: LOCALES, defaultLocale: 'en' })
+
+test('emit: neutralizes in place, writes per-chunk and segment tables + manifest, idempotent', () => {
+  const distDir = fakeBuild({
+    'static/chunks/a.js': `x("\\x01plain\\x01","\\x01@locale\\x01")`,
+    'static/chunks/b.js': `y("\\x01plural\\x01")`,
+    'static/chunks/shared.js': 'z()',
+    'server/app/[locale]/page_client-reference-manifest.js': rscManifest('/[locale]/page', {
+      entryJSFiles: { '[project]/app/[locale]/page': ['static/chunks/shared.js', 'static/chunks/a.js', 'static/chunks/b.js'] },
+    }),
+  })
+  const before = urlLocaleState(settings(distDir))
+  const report = emitUrlLocaleAssets(settings(distDir))
+  assert.deepEqual(report.bases, before.bases)
+  assert.equal(report.neutralized, 2)
+  assert.equal(report.tables, 6)
+  const a = fs.readFileSync(path.join(distDir, 'static/chunks/a.js'), 'utf8')
+  assert.equal(a, neutralizeChunk('chunks/a.js', `x("\\x01plain\\x01","\\x01@locale\\x01")`).out + chunkEpilogue('chunks/a.js'))
+  assert.equal(fs.readFileSync(path.join(distDir, 'static/chunks/shared.js'), 'utf8'), 'z()')
+  const after = urlLocaleState(settings(distDir))
+  assert.deepEqual(after, JSON.parse(fs.readFileSync(path.join(distDir, URL_LOCALE_MANIFEST), 'utf8')))
+  assert.deepEqual(after.bases, before.bases)
+  assert.deepEqual(after.groups, { '[project]/app/[locale]/page': ['chunks/a.js', 'chunks/b.js'] })
+  for (const url of segmentTableUrls(after, 'nl', '[locale]/page')) {
+    assert.ok(fs.existsSync(path.join(distDir, url.replace('/_next/', ''))), url)
+  }
+  assert.deepEqual(emitUrlLocaleAssets(settings(distDir)).bases, before.bases)
+  assert.equal(fs.readFileSync(path.join(distDir, 'static/chunks/a.js'), 'utf8'), a)
+  fs.rmSync(distDir, { recursive: true })
+})
+
+test('emit: refuses tokens it cannot turn into lookups and leaves the build untouched', () => {
+  const chunk = `x("pre \\x01plain\\x01")`
+  const distDir = fakeBuild({ 'static/chunks/a.js': chunk, 'static/css/a.css': `a{content:"\\x01plain\\x01"}` })
+  assert.throws(() => emitUrlLocaleAssets(settings(distDir)), /larger literal[\s\S]*CSS|CSS[\s\S]*larger literal/)
+  assert.equal(fs.readFileSync(path.join(distDir, 'static/chunks/a.js'), 'utf8'), chunk)
+  assert.ok(!fs.existsSync(path.join(distDir, URL_LOCALE_MANIFEST)))
+  fs.rmSync(distDir, { recursive: true })
+})
+
+const req = (url, headers = {}) =>
+  new NextRequest(new URL(url, 'http://localhost:3000'), { headers: new Headers(headers) })
+
+const snapshot = (res) => ({
+  status: res.status,
+  headers: [...res.headers.entries()].sort(),
+})
+
+test('proxy: locale comes from the URL segment only', () => {
+  const dialect = createUrlLocaleProxy({ locales: LOCALES })
+  const plain = dialect(req('/nl/dynamic'))
+  const noisy = dialect(
+    req('/nl/dynamic', { cookie: 'DIALECT_LOCALE=en; NEXT_LOCALE=en', 'accept-language': 'en-US,en' })
+  )
+  assert.equal(plain.headers.get('content-language'), 'nl')
+  assert.deepEqual(snapshot(noisy), snapshot(plain))
+  assert.equal(plain.headers.get('x-middleware-next'), '1')
+  assert.equal(plain.headers.get('set-cookie'), null)
+  assert.equal(plain.headers.get('vary'), null)
+})
+
+test('proxy: never redirects or negotiates on its own', () => {
+  const dialect = createUrlLocaleProxy({ locales: LOCALES })
+  const root = dialect(req('/', { 'accept-language': 'nl' }))
+  assert.equal(root.headers.get('location'), null)
+  assert.equal(root.headers.get('content-language'), null)
+  assert.equal(root.headers.get('set-cookie'), null)
+})
+
+test('proxy: composes with an upstream middleware, keeping its response', async () => {
+  const dialect = createUrlLocaleProxy({ locales: LOCALES })
+  const upstream = NextResponse.next()
+  upstream.headers.set('x-upstream', '1')
+  const out = dialect(req('/en'), upstream)
+  assert.equal(out, upstream)
+  assert.equal(out.headers.get('x-upstream'), '1')
+  assert.equal(out.headers.get('content-language'), 'en')
+
+  const redirect = NextResponse.redirect(new URL('http://localhost:3000/nl'))
+  assert.equal(dialect(req('/'), redirect), redirect)
+  assert.equal(redirect.headers.get('content-language'), null)
+
+  const rewrite = NextResponse.rewrite(new URL('http://localhost:3000/nl/about'))
+  assert.equal(dialect(req('/about'), rewrite).headers.get('content-language'), 'nl')
+
+  const later = await dialect(req('/nl'), Promise.resolve(NextResponse.next()))
+  assert.equal(later.headers.get('content-language'), 'nl')
+})
+
+test('createDialectProxy({ localeSource: "url" }) is the URL-segment proxy', () => {
+  const proxy = createDialectProxy({ locales: LOCALES, localeSource: 'url' })
+  const root = proxy(req('/', { cookie: 'DIALECT_LOCALE=nl' }))
+  assert.equal(root.headers.get('location'), null)
+  assert.equal(root.headers.get('set-cookie'), null)
+  assert.equal(proxy(req('/_next/static/chunks/a.js')).headers.get('content-language'), null)
+})

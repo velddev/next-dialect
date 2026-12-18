@@ -62,11 +62,17 @@
       ],
       "server": [
         "./types/server.d.ts"
+      ],
+      "url-proxy": [
+        "./types/url-proxy.d.ts"
+      ],
+      "url-locale": [
+        "./types/url-locale.d.ts"
       ]
     }
   },
   "scripts": {
-    "test": "node --test test/compiler.test.mjs test/intl.test.mjs test/types.test.mjs",
+    "test": "node --test test/compiler.test.mjs test/config.test.mjs test/intl.test.mjs test/url-locale.test.mjs test/types.test.mjs",
     "test:types": "tsc -p test/types && tsc -p test/types/tsconfig.node10.json && tsc -p test/types/tsconfig.loose.json"
   },
   "exports": {
@@ -92,6 +98,14 @@
       "types": "./types/proxy.d.ts",
       "default": "./src/next-proxy.mjs"
     },
+    "./url-proxy": {
+      "types": "./types/url-proxy.d.ts",
+      "default": "./src/url-proxy.mjs"
+    },
+    "./url-locale": {
+      "types": "./types/url-locale.d.ts",
+      "default": "./src/url-locale.mjs"
+    },
     "./bundle-proxy": {
       "types": "./types/bundle-proxy.d.ts",
       "default": "./src/proxy.mjs"
@@ -106,7 +120,7 @@
     "@formatjs/icu-messageformat-parser": "^2.9.0"
   },
   "peerDependencies": {
-    "next": ">=15",
+    "next": ">=16",
     "react": ">=19"
   },
   "devDependencies": {

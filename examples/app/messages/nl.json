@@ -62,5 +62,9 @@
     "cycle": "Wissel compat-status",
     "rawText": "Ruwe {braces} blijven staan",
     "unused": "Compat-tekst die niemand gebruikt"
+  },
+  "wrapped": {
+    "label": "Ingepakte hook gecompileerd",
+    "clicks": "{count, plural, one {# klik} other {# klikken}}"
   }
 }

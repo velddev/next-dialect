@@ -27,8 +27,16 @@ jobs:
       - run: npm run test:unit
 
   integration:
-    name: Example app (build + HTTP + e2e)
+    name: Example apps (${{ matrix.bundler }} build + HTTP + e2e)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - bundler: turbopack
+            script: test
+          - bundler: webpack
+            script: test:webpack
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,19 +48,24 @@ jobs:
       # The e2e layer runs Chromium only (playwright.config.mjs declares no
       # projects), so there is no reason to download three browsers.
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        run: npx --no-install playwright install --with-deps chromium
 
-      # Builds both flows, then runs the 22 HTTP/artifact assertions and the
-      # 26 Playwright UX tests against the live servers.
-      - run: npm run test:example
+      # Builds both flows, then runs the 28 HTTP/artifact assertions and the
+      # 30 Playwright UX tests against the live servers.
+      - run: npm run ${{ matrix.script }} -w example-app
+
+      - name: URL-locale example (proxy.js + next-intl)
+        run: npm run ${{ matrix.script }} -w example-next16-url
 
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.bundler }}
           path: |
             examples/app/playwright-report/
             examples/app/test-results/
+            examples/next16-url/playwright-report/
+            examples/next16-url/test-results/
           retention-days: 7
 
   website:
