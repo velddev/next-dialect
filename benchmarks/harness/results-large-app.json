@@ -1,0 +1,805 @@
+{
+  "measuredAt": "2026-12-18T14:48:53.458Z",
+  "locales": 20,
+  "bound": {
+    "cookie": 10240,
+    "url": 12288
+  },
+  "catalog": {
+    "en": {
+      "raw": 115702,
+      "gzip": 34187,
+      "keys": 1659
+    },
+    "ar": {
+      "raw": 195448,
+      "gzip": 44585,
+      "keys": 1659
+    },
+    "ownKeys": {
+      "en": 1659,
+      "ar": 1659,
+      "de": 1659,
+      "es": 1659,
+      "fr": 1659,
+      "pt": 1659,
+      "it": 1659,
+      "nl": 1659,
+      "pl": 1659,
+      "tr": 1659,
+      "ru": 1659,
+      "uk": 1465,
+      "ja": 1659,
+      "ko": 1581,
+      "zh": 1659,
+      "vi": 850,
+      "th": 604,
+      "cs": 697,
+      "sv": 1244,
+      "he": 360
+    }
+  },
+  "targets": {
+    "next-intl": {
+      "note": "large next-intl app, full catalog in NextIntlClientProvider",
+      "buildMs": 7550,
+      "output": {
+        "next": {
+          "bytes": 90126895,
+          "files": 966
+        },
+        "static": {
+          "bytes": 656638,
+          "files": 15
+        },
+        "dialectTables": {
+          "bytes": 0,
+          "files": 0
+        },
+        "server": {
+          "bytes": 89236650,
+          "files": 928
+        }
+      },
+      "bootMs": 767,
+      "pages": {
+        "home": {
+          "en": {
+            "transfer": {
+              "total": 196314,
+              "js": 153187,
+              "doc": 43127,
+              "tables": 0
+            },
+            "providers": 1,
+            "translation": {
+              "raw": 115702,
+              "gzip": 34187
+            },
+            "translationInHtml": {
+              "raw": 125772,
+              "gzip": 33670
+            }
+          },
+          "ar": {
+            "transfer": {
+              "total": 208878,
+              "js": 153187,
+              "doc": 55691,
+              "tables": 0
+            },
+            "providers": 1,
+            "translation": {
+              "raw": 195448,
+              "gzip": 44585
+            },
+            "translationInHtml": {
+              "raw": 205518,
+              "gzip": 44298
+            }
+          }
+        },
+        "product": {
+          "en": {
+            "transfer": {
+              "total": 197629,
+              "js": 153755,
+              "doc": 43874,
+              "tables": 0
+            },
+            "providers": 1,
+            "translation": {
+              "raw": 115702,
+              "gzip": 34187
+            },
+            "translationInHtml": {
+              "raw": 125772,
+              "gzip": 33830
+            }
+          },
+          "ar": {
+            "transfer": {
+              "total": 210460,
+              "js": 153755,
+              "doc": 56705,
+              "tables": 0
+            },
+            "providers": 1,
+            "translation": {
+              "raw": 195448,
+              "gzip": 44585
+            },
+            "translationInHtml": {
+              "raw": 205518,
+              "gzip": 44795
+            }
+          }
+        },
+        "search": {
+          "en": {
+            "transfer": {
+              "total": 195888,
+              "js": 153462,
+              "doc": 42426,
+              "tables": 0
+            },
+            "providers": 1,
+            "translation": {
+              "raw": 115702,
+              "gzip": 34187
+            },
+            "translationInHtml": {
+              "raw": 125772,
+              "gzip": 33358
+            }
+          },
+          "ar": {
+            "transfer": {
+              "total": 208214,
+              "js": 153462,
+              "doc": 54752,
+              "tables": 0
+            },
+            "providers": 1,
+            "translation": {
+              "raw": 195448,
+              "gzip": 44585
+            },
+            "translationInHtml": {
+              "raw": 205518,
+              "gzip": 43964
+            }
+          }
+        },
+        "settings": {
+          "en": {
+            "transfer": {
+              "total": 198128,
+              "js": 154001,
+              "doc": 44127,
+              "tables": 0
+            },
+            "providers": 1,
+            "translation": {
+              "raw": 115702,
+              "gzip": 34187
+            },
+            "translationInHtml": {
+              "raw": 125772,
+              "gzip": 34067
+            }
+          },
+          "ar": {
+            "transfer": {
+              "total": 210722,
+              "js": 154001,
+              "doc": 56721,
+              "tables": 0
+            },
+            "providers": 1,
+            "translation": {
+              "raw": 195448,
+              "gzip": 44585
+            },
+            "translationInHtml": {
+              "raw": 205518,
+              "gzip": 44721
+            }
+          }
+        }
+      }
+    },
+    "next-intl-pick": {
+      "note": "per-route message pick: each layout/page provider gets only its client keys",
+      "buildMs": 4248,
+      "output": {
+        "next": {
+          "bytes": 30292191,
+          "files": 966
+        },
+        "static": {
+          "bytes": 656638,
+          "files": 15
+        },
+        "dialectTables": {
+          "bytes": 0,
+          "files": 0
+        },
+        "server": {
+          "bytes": 29402021,
+          "files": 928
+        }
+      },
+      "bootMs": 548,
+      "pages": {
+        "home": {
+          "en": {
+            "transfer": {
+              "total": 165425,
+              "js": 153186,
+              "doc": 12239,
+              "tables": 0
+            },
+            "providers": 2,
+            "translation": {
+              "raw": 12914,
+              "gzip": 5443
+            },
+            "translationInHtml": {
+              "raw": 13932,
+              "gzip": 3424
+            }
+          },
+          "ar": {
+            "transfer": {
+              "total": 168693,
+              "js": 153186,
+              "doc": 15507,
+              "tables": 0
+            },
+            "providers": 2,
+            "translation": {
+              "raw": 21665,
+              "gzip": 6817
+            },
+            "translationInHtml": {
+              "raw": 22683,
+              "gzip": 5478
+            }
+          }
+        },
+        "product": {
+          "en": {
+            "transfer": {
+              "total": 168119,
+              "js": 153751,
+              "doc": 14368,
+              "tables": 0
+            },
+            "providers": 2,
+            "translation": {
+              "raw": 17729,
+              "gzip": 7068
+            },
+            "translationInHtml": {
+              "raw": 19127,
+              "gzip": 4957
+            }
+          },
+          "ar": {
+            "transfer": {
+              "total": 171877,
+              "js": 153751,
+              "doc": 18126,
+              "tables": 0
+            },
+            "providers": 2,
+            "translation": {
+              "raw": 29482,
+              "gzip": 8792
+            },
+            "translationInHtml": {
+              "raw": 30880,
+              "gzip": 7530
+            }
+          }
+        },
+        "search": {
+          "en": {
+            "transfer": {
+              "total": 165394,
+              "js": 153460,
+              "doc": 11934,
+              "tables": 0
+            },
+            "providers": 2,
+            "translation": {
+              "raw": 14332,
+              "gzip": 5948
+            },
+            "translationInHtml": {
+              "raw": 15610,
+              "gzip": 3511
+            }
+          },
+          "ar": {
+            "transfer": {
+              "total": 167727,
+              "js": 153460,
+              "doc": 14267,
+              "tables": 0
+            },
+            "providers": 2,
+            "translation": {
+              "raw": 23452,
+              "gzip": 7303
+            },
+            "translationInHtml": {
+              "raw": 24730,
+              "gzip": 4806
+            }
+          }
+        },
+        "settings": {
+          "en": {
+            "transfer": {
+              "total": 168467,
+              "js": 154001,
+              "doc": 14466,
+              "tables": 0
+            },
+            "providers": 2,
+            "translation": {
+              "raw": 19220,
+              "gzip": 7510
+            },
+            "translationInHtml": {
+              "raw": 20918,
+              "gzip": 5015
+            }
+          },
+          "ar": {
+            "transfer": {
+              "total": 172548,
+              "js": 154001,
+              "doc": 18547,
+              "tables": 0
+            },
+            "providers": 2,
+            "translation": {
+              "raw": 31843,
+              "gzip": 9310
+            },
+            "translationInHtml": {
+              "raw": 33541,
+              "gzip": 7832
+            }
+          }
+        }
+      }
+    },
+    "dialect-cookie": {
+      "note": "next-dialect, cookie locale, proxy.js substitutes chunks",
+      "buildMs": 4936,
+      "output": {
+        "next": {
+          "bytes": 13455542,
+          "files": 832
+        },
+        "static": {
+          "bytes": 637487,
+          "files": 14
+        },
+        "dialectTables": {
+          "bytes": 0,
+          "files": 0
+        },
+        "server": {
+          "bytes": 12343980,
+          "files": 784
+        }
+      },
+      "bootMs": 550,
+      "pages": {
+        "home": {
+          "en": {
+            "transfer": {
+              "total": 153130,
+              "js": 145635,
+              "doc": 7495,
+              "tables": 0
+            },
+            "providers": 0,
+            "translation": {
+              "raw": 15843,
+              "gzip": 4957
+            }
+          },
+          "ar": {
+            "transfer": {
+              "total": 155704,
+              "js": 147097,
+              "doc": 8607,
+              "tables": 0
+            },
+            "providers": 0,
+            "translation": {
+              "raw": 27234,
+              "gzip": 6422
+            }
+          }
+        },
+        "product": {
+          "en": {
+            "transfer": {
+              "total": 155216,
+              "js": 147423,
+              "doc": 7793,
+              "tables": 0
+            },
+            "providers": 0,
+            "translation": {
+              "raw": 21893,
+              "gzip": 6466
+            }
+          },
+          "ar": {
+            "transfer": {
+              "total": 158030,
+              "js": 149150,
+              "doc": 8880,
+              "tables": 0
+            },
+            "providers": 0,
+            "translation": {
+              "raw": 36506,
+              "gzip": 8199
+            }
+          }
+        },
+        "search": {
+          "en": {
+            "transfer": {
+              "total": 153219,
+              "js": 146278,
+              "doc": 6941,
+              "tables": 0
+            },
+            "providers": 0,
+            "translation": {
+              "raw": 18814,
+              "gzip": 5422
+            }
+          },
+          "ar": {
+            "transfer": {
+              "total": 155537,
+              "js": 147676,
+              "doc": 7861,
+              "tables": 0
+            },
+            "providers": 0,
+            "translation": {
+              "raw": 30574,
+              "gzip": 6835
+            }
+          }
+        },
+        "settings": {
+          "en": {
+            "transfer": {
+              "total": 155528,
+              "js": 147798,
+              "doc": 7730,
+              "tables": 0
+            },
+            "providers": 0,
+            "translation": {
+              "raw": 23168,
+              "gzip": 6743
+            }
+          },
+          "ar": {
+            "transfer": {
+              "total": 158441,
+              "js": 149573,
+              "doc": 8868,
+              "tables": 0
+            },
+            "providers": 0,
+            "translation": {
+              "raw": 38431,
+              "gzip": 8546
+            }
+          }
+        }
+      }
+    },
+    "dialect-url": {
+      "note": "next-dialect localeSource: 'url', per-segment locale tables",
+      "buildMs": 5844,
+      "output": {
+        "next": {
+          "bytes": 15368948,
+          "files": 933
+        },
+        "static": {
+          "bytes": 2282891,
+          "files": 114
+        },
+        "dialectTables": {
+          "bytes": 1645314,
+          "files": 100
+        },
+        "server": {
+          "bytes": 12585088,
+          "files": 784
+        }
+      },
+      "bootMs": 550,
+      "pages": {
+        "home": {
+          "en": {
+            "transfer": {
+              "total": 156095,
+              "js": 147303,
+              "doc": 8792,
+              "tables": 5822
+            },
+            "providers": 0,
+            "translation": {
+              "raw": 22706,
+              "gzip": 6459
+            }
+          },
+          "ar": {
+            "transfer": {
+              "total": 158472,
+              "js": 148568,
+              "doc": 9904,
+              "tables": 7087
+            },
+            "providers": 0,
+            "translation": {
+              "raw": 33521,
+              "gzip": 7709
+            }
+          }
+        },
+        "product": {
+          "en": {
+            "transfer": {
+              "total": 158586,
+              "js": 149204,
+              "doc": 9382,
+              "tables": 7225
+            },
+            "providers": 0,
+            "translation": {
+              "raw": 31086,
+              "gzip": 8083
+            }
+          },
+          "ar": {
+            "transfer": {
+              "total": 161214,
+              "js": 150744,
+              "doc": 10470,
+              "tables": 8765
+            },
+            "providers": 0,
+            "translation": {
+              "raw": 45075,
+              "gzip": 9617
+            }
+          }
+        },
+        "search": {
+          "en": {
+            "transfer": {
+              "total": 156407,
+              "js": 148023,
+              "doc": 8384,
+              "tables": 6265
+            },
+            "providers": 0,
+            "translation": {
+              "raw": 26433,
+              "gzip": 7000
+            }
+          },
+          "ar": {
+            "transfer": {
+              "total": 158496,
+              "js": 149190,
+              "doc": 9306,
+              "tables": 7432
+            },
+            "providers": 0,
+            "translation": {
+              "raw": 37617,
+              "gzip": 8164
+            }
+          }
+        },
+        "settings": {
+          "en": {
+            "transfer": {
+              "total": 159078,
+              "js": 149691,
+              "doc": 9387,
+              "tables": 7525
+            },
+            "providers": 0,
+            "translation": {
+              "raw": 33793,
+              "gzip": 8483
+            }
+          },
+          "ar": {
+            "transfer": {
+              "total": 161808,
+              "js": 151280,
+              "doc": 10528,
+              "tables": 9114
+            },
+            "providers": 0,
+            "translation": {
+              "raw": 48480,
+              "gzip": 10062
+            }
+          }
+        }
+      }
+    }
+  },
+  "dialectArtifacts": {
+    "pages": {
+      "[project]/benchmarks/large-app/dialect-cookie/app/[locale]/account/settings/page": {
+        "en": {
+          "chunks": 2,
+          "tables": 2,
+          "lookups": 327,
+          "cookie": {
+            "raw": 23168,
+            "gzip": 6743
+          },
+          "url": {
+            "raw": 33793,
+            "gzip": 8483
+          }
+        },
+        "ar": {
+          "chunks": 2,
+          "tables": 2,
+          "lookups": 327,
+          "cookie": {
+            "raw": 38431,
+            "gzip": 8546
+          },
+          "url": {
+            "raw": 48480,
+            "gzip": 10062
+          }
+        }
+      },
+      "[project]/benchmarks/large-app/dialect-cookie/app/[locale]/page": {
+        "en": {
+          "chunks": 2,
+          "tables": 2,
+          "lookups": 197,
+          "cookie": {
+            "raw": 15843,
+            "gzip": 4957
+          },
+          "url": {
+            "raw": 22706,
+            "gzip": 6459
+          }
+        },
+        "ar": {
+          "chunks": 2,
+          "tables": 2,
+          "lookups": 197,
+          "cookie": {
+            "raw": 27234,
+            "gzip": 6422
+          },
+          "url": {
+            "raw": 33521,
+            "gzip": 7709
+          }
+        }
+      },
+      "[project]/benchmarks/large-app/dialect-cookie/app/[locale]/product/[id]/page": {
+        "en": {
+          "chunks": 2,
+          "tables": 2,
+          "lookups": 283,
+          "cookie": {
+            "raw": 21893,
+            "gzip": 6466
+          },
+          "url": {
+            "raw": 31086,
+            "gzip": 8083
+          }
+        },
+        "ar": {
+          "chunks": 2,
+          "tables": 2,
+          "lookups": 283,
+          "cookie": {
+            "raw": 36506,
+            "gzip": 8199
+          },
+          "url": {
+            "raw": 45075,
+            "gzip": 9617
+          }
+        }
+      },
+      "[project]/benchmarks/large-app/dialect-cookie/app/[locale]/search/page": {
+        "en": {
+          "chunks": 2,
+          "tables": 2,
+          "lookups": 237,
+          "cookie": {
+            "raw": 18814,
+            "gzip": 5422
+          },
+          "url": {
+            "raw": 26433,
+            "gzip": 7000
+          }
+        },
+        "ar": {
+          "chunks": 2,
+          "tables": 2,
+          "lookups": 237,
+          "cookie": {
+            "raw": 30574,
+            "gzip": 6835
+          },
+          "url": {
+            "raw": 37617,
+            "gzip": 8164
+          }
+        }
+      }
+    },
+    "total": {
+      "en": {
+        "chunks": 5,
+        "tables": 5,
+        "lookups": 807,
+        "cookie": {
+          "raw": 59864,
+          "gzip": 17831
+        },
+        "url": {
+          "raw": 84333,
+          "gzip": 21064
+        }
+      },
+      "ar": {
+        "chunks": 5,
+        "tables": 5,
+        "lookups": 807,
+        "cookie": {
+          "raw": 99394,
+          "gzip": 22277
+        },
+        "url": {
+          "raw": 122375,
+          "gzip": 25061
+        }
+      }
+    },
+    "runtime": {
+      "raw": 1139,
+      "gzip": 670
+    },
+    "lazy": []
+  }
+}
