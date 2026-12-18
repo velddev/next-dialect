@@ -1,5 +1,14 @@
 import { test, expect } from '@playwright/test'
 
+async function hydrated(locator) {
+  await expect
+    .poll(() => locator.evaluate((el) => Object.keys(el).some((key) => key.startsWith('__reactProps'))), {
+      message: 'element was never hydrated',
+    })
+    .toBe(true)
+  return locator
+}
+
 const SERVERS = [
   { name: 'next-dialect start', base: 'http://localhost:4620', entryChunksByCookie: false },
   { name: 'next start + createDialectProxy', base: 'http://localhost:4631', entryChunksByCookie: true },
@@ -13,18 +22,18 @@ for (const { name, base } of SERVERS) {
 
     await page.goto(base + '/en')
     await expect(page.getByTestId('greeting')).toHaveText('Hello, Ada!')
-    await page.getByRole('button', { name: 'Load lazy panel' }).click()
+    await (await hydrated(page.getByRole('button', { name: 'Load lazy panel' }))).click()
     await expect(page.getByTestId('lazy-panel')).toContainText('Lazily loaded')
 
     await page.goto(base + '/nl')
     await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
-    await page.getByLabel('name').fill('Grace')
+    await (await hydrated(page.getByLabel('name'))).fill('Grace')
     await expect(page.getByTestId('greeting')).toHaveText('Hallo, Grace!')
-    await page.getByRole('button', { name: 'Laad lazy paneel' }).click()
+    await (await hydrated(page.getByRole('button', { name: 'Laad lazy paneel' }))).click()
     await expect(page.getByTestId('lazy-panel')).toContainText('Lazy geladen')
 
     await page.goto(base + '/en')
-    await page.getByLabel('name').fill('Ada')
+    await (await hydrated(page.getByLabel('name'))).fill('Ada')
     await expect(page.getByTestId('greeting')).toHaveText('Hello, Ada!')
     expect(errors).toEqual([])
   })
