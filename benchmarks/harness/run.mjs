@@ -6,10 +6,10 @@
 // so they are real over-the-wire bytes and a cache hit correctly counts as 0.
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawn, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
-import { freePort, recordTransfer, run, sleep, waitReady } from './transfer.mjs'
+import { allocatePort, recordTransfer, run, startServer, waitReady } from './transfer.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.join(here, '..')
@@ -155,20 +155,20 @@ for (const t of targets) {
     }
   }
 
-  console.log(`  ${t.name}: serving on ${t.port}…`)
+  const port = await allocatePort()
+  console.log(`  ${t.name}: serving on ${port}…`)
   const bootStart = Date.now()
-  const server = spawn('npm', ['start'], {
+  const server = startServer('npm', ['start'], {
     cwd: dir,
-    env: { ...process.env, PORT: String(t.port) },
+    env: { ...process.env, PORT: String(port) },
     stdio: 'ignore',
     shell: true,
-    detached: false,
   })
-  const base = `http://localhost:${t.port}`
+  const base = `http://localhost:${port}`
   const up = await waitReady(base + '/en')
   const bootMs = Date.now() - bootStart
   if (!up) {
-    server.kill()
+    await server.stop()
     results.push({ ...t, skipped: 'server did not start' })
     console.log(`- ${t.name}: server did not start`)
     continue
@@ -176,7 +176,7 @@ for (const t of targets) {
 
   try {
     // Server-side first: the chunk fetch must be cold for the proxy.
-    const s = await measureServer(base, t.port)
+    const s = await measureServer(base, port)
     const m = await measure(base)
     results.push({ ...t, ...m, server: s, buildMs, bootMs })
     console.log(
@@ -190,9 +190,7 @@ for (const t of targets) {
     results.push({ ...t, skipped: 'measure failed: ' + e.message })
     console.log(`- ${t.name}: measure failed: ${e.message}`)
   } finally {
-    server.kill()
-    freePort(t.port)
-    await sleep(800)
+    await server.stop()
   }
 }
 

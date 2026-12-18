@@ -13,6 +13,8 @@ export const TARGETS = {
   'dialect-url': { provider: null },
 }
 
+const isNative = (provider) => provider === null
+
 const PARAM_VALUES = {
   name: "'Ada'",
   user: "'Ada'",
@@ -44,12 +46,14 @@ function callFor(meta, key) {
   return params.length ? `t('${key}', { ${params.join(', ')} })` : `t('${key}')`
 }
 
-function componentSource(c, meta) {
-  const line = (key, tag = 'p') => `      <${tag}>{${callFor(meta[`${c.group}.${key}`], key)}}</${tag}>`
+function componentSource(c, meta, native) {
+  const keyFor = (key) => (native ? `${c.group}.${key}` : key)
+  const line = (key, tag = 'p') => `      <${tag}>{${callFor(meta[`${c.group}.${key}`], keyFor(key))}}</${tag}>`
+  const statusPrefix = native ? `${c.group}.status` : 'status'
   const status = c.dynamicStatus
     ? `      <ul>
         {STATUSES.map((s) => (
-          <li key={s}>{t(\`status.\${s}\`)}</li>
+          <li key={s}>{t(\`${statusPrefix}.\${s}\`)}</li>
         ))}
       </ul>\n`
     : ''
@@ -57,7 +61,9 @@ function componentSource(c, meta) {
   const testId = c.group.replace('.', '-')
 
   if (c.scope === 'server') {
-    const head = c.sync
+    const head = native
+      ? `import { t } from 'next-dialect'\n${statuses}\nexport default function ${c.name}() {`
+      : c.sync
       ? `import { useTranslations } from 'next-intl'\n${statuses}\nexport default function ${c.name}() {\n  const t = useTranslations('${c.group}')`
       : `import { getTranslations } from 'next-intl/server'\n${statuses}\nexport default async function ${c.name}() {\n  const t = await getTranslations('${c.group}')`
     return `${head}
@@ -81,11 +87,10 @@ ${c.hidden.map((k) => '  ' + line(k)).join('\n')}
       )}\n`
     : ''
   return `'use client'
-${c.hidden.length ? "import { useState } from 'react'\n" : ''}import { useTranslations } from 'next-intl'
+${c.hidden.length ? "import { useState } from 'react'\n" : ''}${native ? "import { t } from 'next-dialect'" : "import { useTranslations } from 'next-intl'"}
 ${statuses}
 export default function ${c.name}() {
-  const t = useTranslations('${c.group}')
-${c.hidden.length ? '  const [open, setOpen] = useState(false)\n' : ''}  return (
+${native ? '' : `  const t = useTranslations('${c.group}')\n`}${c.hidden.length ? '  const [open, setOpen] = useState(false)\n' : ''}  return (
     <section data-testid="${testId}">
 ${c.visible.map((k) => line(k)).join('\n')}
 ${status}${hidden}    </section>
@@ -158,7 +163,29 @@ ${body}
 `
 }
 
+function nativePageSource(plan, page) {
+  const depth = 2 + (page.route ? page.route.split('/').length : 0)
+  const rel = Array(depth).fill('..').join('/')
+  const head = [`import { t } from 'next-dialect'`, imports([...page.server, ...page.client], rel)]
+  const params = page.route.includes('[id]')
+    ? `\nexport function generateStaticParams() {\n  return ${JSON.stringify(PRODUCT_IDS.map((id) => ({ id })))}\n}\nexport const dynamicParams = false\n`
+    : ''
+  return `${head.join('\n')}
+${params}
+export default function Page() {
+  return (
+    <main data-page="${page.name}">
+      <title>{t('meta.pages.${page.titleKey}')}</title>
+${elements(page.server, '      ')}
+${elements(page.client, '      ')}
+    </main>
+  )
+}
+`
+}
+
 function pageSource(plan, page, provider) {
+  if (isNative(provider)) return nativePageSource(plan, page)
   const depth = 2 + (page.route ? page.route.split('/').length : 0)
   const rel = Array(depth).fill('..').join('/')
   const intl = provider !== null
@@ -237,7 +264,9 @@ export function generate() {
     const root = path.join(here, target)
     fs.rmSync(path.join(root, 'app'), { recursive: true, force: true })
     fs.rmSync(path.join(root, 'components'), { recursive: true, force: true })
-    for (const c of plan.components) write(path.join(root, 'components', c.name + '.jsx'), componentSource(c, plan.catalog.meta))
+    for (const c of plan.components) {
+      write(path.join(root, 'components', c.name + '.jsx'), componentSource(c, plan.catalog.meta, isNative(provider)))
+    }
     if (provider === 'pick') write(path.join(root, 'components', 'picks.js'), picksSource(plan))
     write(path.join(root, 'app', '[locale]', 'layout.jsx'), layoutSource(plan, provider))
     for (const page of plan.pages) {

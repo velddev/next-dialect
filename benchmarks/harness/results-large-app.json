@@ -1,9 +1,30 @@
 {
-  "measuredAt": "2026-12-18T14:48:53.458Z",
+  "measuredAt": "2026-12-18T15:31:05.721Z",
+  "environment": {
+    "node": "v26.15.0",
+    "zlib": "1.4",
+    "next": "16.4.6",
+    "platform": "linux-x64",
+    "chromium": "151.0.7922.34"
+  },
+  "scope": {
+    "localesBuilt": 20,
+    "localesMeasured": [
+      "en",
+      "ar"
+    ],
+    "visits": "cold first visit per measured locale; in one context: en first visit, reload, switch to ar"
+  },
   "locales": 20,
   "bound": {
     "cookie": 10240,
     "url": 12288
+  },
+  "incrementalMethod": {
+    "next-intl": "measured: gzip(HTML) - gzip(HTML without the provider JSON)",
+    "next-intl-pick": "measured: gzip(HTML) - gzip(HTML without the provider JSON)",
+    "dialect-cookie": "measured from the cookie build: gzip(substituted chunks) - gzip(chunks with message tokens removed)",
+    "dialect-url": "modeled from the cookie build: locale-neutral lookups + locale table files + table runtime, gzip"
   },
   "catalog": {
     "en": {
@@ -42,10 +63,10 @@
   "targets": {
     "next-intl": {
       "note": "large next-intl app, full catalog in NextIntlClientProvider",
-      "buildMs": 7550,
+      "buildMs": 7221,
       "output": {
         "next": {
-          "bytes": 90126895,
+          "bytes": 90126912,
           "files": 966
         },
         "static": {
@@ -61,149 +82,349 @@
           "files": 928
         }
       },
-      "bootMs": 767,
+      "bootMs": 628,
       "pages": {
         "home": {
-          "en": {
-            "transfer": {
-              "total": 196314,
-              "js": 153187,
-              "doc": 43127,
-              "tables": 0
+          "first": {
+            "en": {
+              "transfer": {
+                "total": 196337,
+                "js": 153187,
+                "doc": 43150,
+                "tables": 0,
+                "responses": 9,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 8
+                }
+              },
+              "providers": 1,
+              "providerJsonStandalone": {
+                "raw": 115702,
+                "gzip": 34187
+              },
+              "incremental": {
+                "raw": 125772,
+                "gzip": 33671
+              }
             },
-            "providers": 1,
-            "translation": {
-              "raw": 115702,
-              "gzip": 34187
-            },
-            "translationInHtml": {
-              "raw": 125772,
-              "gzip": 33670
+            "ar": {
+              "transfer": {
+                "total": 208902,
+                "js": 153187,
+                "doc": 55715,
+                "tables": 0,
+                "responses": 9,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 8
+                }
+              },
+              "providers": 1,
+              "providerJsonStandalone": {
+                "raw": 195448,
+                "gzip": 44585
+              },
+              "incremental": {
+                "raw": 205518,
+                "gzip": 44299
+              }
             }
           },
-          "ar": {
+          "warmReload": {
+            "locale": "en",
             "transfer": {
-              "total": 208878,
-              "js": 153187,
-              "doc": 55691,
-              "tables": 0
+              "total": 1666,
+              "js": 0,
+              "doc": 1666,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 8,
+              "encodings": {
+                "document:gzip": 1
+              }
+            }
+          },
+          "localeSwitch": {
+            "from": "en",
+            "to": "ar",
+            "correct": true,
+            "clientRendered": {
+              "ar": 21,
+              "en": 0,
+              "probes": 21
             },
-            "providers": 1,
-            "translation": {
-              "raw": 195448,
-              "gzip": 44585
-            },
-            "translationInHtml": {
-              "raw": 205518,
-              "gzip": 44298
+            "pageErrors": [],
+            "transfer": {
+              "total": 55715,
+              "js": 0,
+              "doc": 55715,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 8,
+              "encodings": {
+                "document:gzip": 1
+              }
             }
           }
         },
         "product": {
-          "en": {
-            "transfer": {
-              "total": 197629,
-              "js": 153755,
-              "doc": 43874,
-              "tables": 0
+          "first": {
+            "en": {
+              "transfer": {
+                "total": 197650,
+                "js": 153755,
+                "doc": 43895,
+                "tables": 0,
+                "responses": 9,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 8
+                }
+              },
+              "providers": 1,
+              "providerJsonStandalone": {
+                "raw": 115702,
+                "gzip": 34187
+              },
+              "incremental": {
+                "raw": 125772,
+                "gzip": 33830
+              }
             },
-            "providers": 1,
-            "translation": {
-              "raw": 115702,
-              "gzip": 34187
-            },
-            "translationInHtml": {
-              "raw": 125772,
-              "gzip": 33830
+            "ar": {
+              "transfer": {
+                "total": 210481,
+                "js": 153755,
+                "doc": 56726,
+                "tables": 0,
+                "responses": 9,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 8
+                }
+              },
+              "providers": 1,
+              "providerJsonStandalone": {
+                "raw": 195448,
+                "gzip": 44585
+              },
+              "incremental": {
+                "raw": 205518,
+                "gzip": 44797
+              }
             }
           },
-          "ar": {
+          "warmReload": {
+            "locale": "en",
             "transfer": {
-              "total": 210460,
-              "js": 153755,
-              "doc": 56705,
-              "tables": 0
+              "total": 1959,
+              "js": 0,
+              "doc": 1959,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 8,
+              "encodings": {
+                "document:gzip": 1
+              }
+            }
+          },
+          "localeSwitch": {
+            "from": "en",
+            "to": "ar",
+            "correct": true,
+            "clientRendered": {
+              "ar": 40,
+              "en": 0,
+              "probes": 40
             },
-            "providers": 1,
-            "translation": {
-              "raw": 195448,
-              "gzip": 44585
-            },
-            "translationInHtml": {
-              "raw": 205518,
-              "gzip": 44795
+            "pageErrors": [],
+            "transfer": {
+              "total": 56726,
+              "js": 0,
+              "doc": 56726,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 8,
+              "encodings": {
+                "document:gzip": 1
+              }
             }
           }
         },
         "search": {
-          "en": {
-            "transfer": {
-              "total": 195888,
-              "js": 153462,
-              "doc": 42426,
-              "tables": 0
+          "first": {
+            "en": {
+              "transfer": {
+                "total": 195912,
+                "js": 153462,
+                "doc": 42450,
+                "tables": 0,
+                "responses": 9,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 8
+                }
+              },
+              "providers": 1,
+              "providerJsonStandalone": {
+                "raw": 115702,
+                "gzip": 34187
+              },
+              "incremental": {
+                "raw": 125772,
+                "gzip": 33361
+              }
             },
-            "providers": 1,
-            "translation": {
-              "raw": 115702,
-              "gzip": 34187
-            },
-            "translationInHtml": {
-              "raw": 125772,
-              "gzip": 33358
+            "ar": {
+              "transfer": {
+                "total": 208236,
+                "js": 153462,
+                "doc": 54774,
+                "tables": 0,
+                "responses": 9,
+                "fromCache": 0,
+                "encodings": {
+                  "script:gzip": 8,
+                  "document:gzip": 1
+                }
+              },
+              "providers": 1,
+              "providerJsonStandalone": {
+                "raw": 195448,
+                "gzip": 44585
+              },
+              "incremental": {
+                "raw": 205518,
+                "gzip": 43965
+              }
             }
           },
-          "ar": {
+          "warmReload": {
+            "locale": "en",
             "transfer": {
-              "total": 208214,
-              "js": 153462,
-              "doc": 54752,
-              "tables": 0
+              "total": 1813,
+              "js": 0,
+              "doc": 1813,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 8,
+              "encodings": {
+                "document:gzip": 1
+              }
+            }
+          },
+          "localeSwitch": {
+            "from": "en",
+            "to": "ar",
+            "correct": true,
+            "clientRendered": {
+              "ar": 21,
+              "en": 0,
+              "probes": 21
             },
-            "providers": 1,
-            "translation": {
-              "raw": 195448,
-              "gzip": 44585
-            },
-            "translationInHtml": {
-              "raw": 205518,
-              "gzip": 43964
+            "pageErrors": [],
+            "transfer": {
+              "total": 54774,
+              "js": 0,
+              "doc": 54774,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 8,
+              "encodings": {
+                "document:gzip": 1
+              }
             }
           }
         },
         "settings": {
-          "en": {
-            "transfer": {
-              "total": 198128,
-              "js": 154001,
-              "doc": 44127,
-              "tables": 0
+          "first": {
+            "en": {
+              "transfer": {
+                "total": 198151,
+                "js": 154001,
+                "doc": 44150,
+                "tables": 0,
+                "responses": 9,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 8
+                }
+              },
+              "providers": 1,
+              "providerJsonStandalone": {
+                "raw": 115702,
+                "gzip": 34187
+              },
+              "incremental": {
+                "raw": 125772,
+                "gzip": 34068
+              }
             },
-            "providers": 1,
-            "translation": {
-              "raw": 115702,
-              "gzip": 34187
-            },
-            "translationInHtml": {
-              "raw": 125772,
-              "gzip": 34067
+            "ar": {
+              "transfer": {
+                "total": 210745,
+                "js": 154001,
+                "doc": 56744,
+                "tables": 0,
+                "responses": 9,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 8
+                }
+              },
+              "providers": 1,
+              "providerJsonStandalone": {
+                "raw": 195448,
+                "gzip": 44585
+              },
+              "incremental": {
+                "raw": 205518,
+                "gzip": 44721
+              }
             }
           },
-          "ar": {
+          "warmReload": {
+            "locale": "en",
             "transfer": {
-              "total": 210722,
-              "js": 154001,
-              "doc": 56721,
-              "tables": 0
+              "total": 2023,
+              "js": 0,
+              "doc": 2023,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 8,
+              "encodings": {
+                "document:gzip": 1
+              }
+            }
+          },
+          "localeSwitch": {
+            "from": "en",
+            "to": "ar",
+            "correct": true,
+            "clientRendered": {
+              "ar": 36,
+              "en": 0,
+              "probes": 36
             },
-            "providers": 1,
-            "translation": {
-              "raw": 195448,
-              "gzip": 44585
-            },
-            "translationInHtml": {
-              "raw": 205518,
-              "gzip": 44721
+            "pageErrors": [],
+            "transfer": {
+              "total": 56744,
+              "js": 0,
+              "doc": 56744,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 8,
+              "encodings": {
+                "document:gzip": 1
+              }
             }
           }
         }
@@ -211,10 +432,10 @@
     },
     "next-intl-pick": {
       "note": "per-route message pick: each layout/page provider gets only its client keys",
-      "buildMs": 4248,
+      "buildMs": 6064,
       "output": {
         "next": {
-          "bytes": 30292191,
+          "bytes": 30292205,
           "files": 966
         },
         "static": {
@@ -230,164 +451,364 @@
           "files": 928
         }
       },
-      "bootMs": 548,
+      "bootMs": 668,
       "pages": {
         "home": {
-          "en": {
-            "transfer": {
-              "total": 165425,
-              "js": 153186,
-              "doc": 12239,
-              "tables": 0
+          "first": {
+            "en": {
+              "transfer": {
+                "total": 165448,
+                "js": 153186,
+                "doc": 12262,
+                "tables": 0,
+                "responses": 9,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 8
+                }
+              },
+              "providers": 2,
+              "providerJsonStandalone": {
+                "raw": 12914,
+                "gzip": 5443
+              },
+              "incremental": {
+                "raw": 13932,
+                "gzip": 3424
+              }
             },
-            "providers": 2,
-            "translation": {
-              "raw": 12914,
-              "gzip": 5443
-            },
-            "translationInHtml": {
-              "raw": 13932,
-              "gzip": 3424
+            "ar": {
+              "transfer": {
+                "total": 168717,
+                "js": 153186,
+                "doc": 15531,
+                "tables": 0,
+                "responses": 9,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 8
+                }
+              },
+              "providers": 2,
+              "providerJsonStandalone": {
+                "raw": 21665,
+                "gzip": 6817
+              },
+              "incremental": {
+                "raw": 22683,
+                "gzip": 5479
+              }
             }
           },
-          "ar": {
+          "warmReload": {
+            "locale": "en",
             "transfer": {
-              "total": 168693,
-              "js": 153186,
-              "doc": 15507,
-              "tables": 0
+              "total": 1665,
+              "js": 0,
+              "doc": 1665,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 8,
+              "encodings": {
+                "document:gzip": 1
+              }
+            }
+          },
+          "localeSwitch": {
+            "from": "en",
+            "to": "ar",
+            "correct": true,
+            "clientRendered": {
+              "ar": 21,
+              "en": 0,
+              "probes": 21
             },
-            "providers": 2,
-            "translation": {
-              "raw": 21665,
-              "gzip": 6817
-            },
-            "translationInHtml": {
-              "raw": 22683,
-              "gzip": 5478
+            "pageErrors": [],
+            "transfer": {
+              "total": 15531,
+              "js": 0,
+              "doc": 15531,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 8,
+              "encodings": {
+                "document:gzip": 1
+              }
             }
           }
         },
         "product": {
-          "en": {
-            "transfer": {
-              "total": 168119,
-              "js": 153751,
-              "doc": 14368,
-              "tables": 0
+          "first": {
+            "en": {
+              "transfer": {
+                "total": 168142,
+                "js": 153751,
+                "doc": 14391,
+                "tables": 0,
+                "responses": 9,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 8
+                }
+              },
+              "providers": 2,
+              "providerJsonStandalone": {
+                "raw": 17729,
+                "gzip": 7068
+              },
+              "incremental": {
+                "raw": 19127,
+                "gzip": 4957
+              }
             },
-            "providers": 2,
-            "translation": {
-              "raw": 17729,
-              "gzip": 7068
-            },
-            "translationInHtml": {
-              "raw": 19127,
-              "gzip": 4957
+            "ar": {
+              "transfer": {
+                "total": 171901,
+                "js": 153751,
+                "doc": 18150,
+                "tables": 0,
+                "responses": 9,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 8
+                }
+              },
+              "providers": 2,
+              "providerJsonStandalone": {
+                "raw": 29482,
+                "gzip": 8792
+              },
+              "incremental": {
+                "raw": 30880,
+                "gzip": 7529
+              }
             }
           },
-          "ar": {
+          "warmReload": {
+            "locale": "en",
             "transfer": {
-              "total": 171877,
-              "js": 153751,
-              "doc": 18126,
-              "tables": 0
+              "total": 1958,
+              "js": 0,
+              "doc": 1958,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 8,
+              "encodings": {
+                "document:gzip": 1
+              }
+            }
+          },
+          "localeSwitch": {
+            "from": "en",
+            "to": "ar",
+            "correct": true,
+            "clientRendered": {
+              "ar": 40,
+              "en": 0,
+              "probes": 40
             },
-            "providers": 2,
-            "translation": {
-              "raw": 29482,
-              "gzip": 8792
-            },
-            "translationInHtml": {
-              "raw": 30880,
-              "gzip": 7530
+            "pageErrors": [],
+            "transfer": {
+              "total": 18150,
+              "js": 0,
+              "doc": 18150,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 8,
+              "encodings": {
+                "document:gzip": 1
+              }
             }
           }
         },
         "search": {
-          "en": {
-            "transfer": {
-              "total": 165394,
-              "js": 153460,
-              "doc": 11934,
-              "tables": 0
+          "first": {
+            "en": {
+              "transfer": {
+                "total": 165418,
+                "js": 153460,
+                "doc": 11958,
+                "tables": 0,
+                "responses": 9,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 8
+                }
+              },
+              "providers": 2,
+              "providerJsonStandalone": {
+                "raw": 14332,
+                "gzip": 5948
+              },
+              "incremental": {
+                "raw": 15610,
+                "gzip": 3511
+              }
             },
-            "providers": 2,
-            "translation": {
-              "raw": 14332,
-              "gzip": 5948
-            },
-            "translationInHtml": {
-              "raw": 15610,
-              "gzip": 3511
+            "ar": {
+              "transfer": {
+                "total": 167749,
+                "js": 153460,
+                "doc": 14289,
+                "tables": 0,
+                "responses": 9,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 8
+                }
+              },
+              "providers": 2,
+              "providerJsonStandalone": {
+                "raw": 23452,
+                "gzip": 7303
+              },
+              "incremental": {
+                "raw": 24730,
+                "gzip": 4808
+              }
             }
           },
-          "ar": {
+          "warmReload": {
+            "locale": "en",
             "transfer": {
-              "total": 167727,
-              "js": 153460,
-              "doc": 14267,
-              "tables": 0
+              "total": 1812,
+              "js": 0,
+              "doc": 1812,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 8,
+              "encodings": {
+                "document:gzip": 1
+              }
+            }
+          },
+          "localeSwitch": {
+            "from": "en",
+            "to": "ar",
+            "correct": true,
+            "clientRendered": {
+              "ar": 21,
+              "en": 0,
+              "probes": 21
             },
-            "providers": 2,
-            "translation": {
-              "raw": 23452,
-              "gzip": 7303
-            },
-            "translationInHtml": {
-              "raw": 24730,
-              "gzip": 4806
+            "pageErrors": [],
+            "transfer": {
+              "total": 14289,
+              "js": 0,
+              "doc": 14289,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 8,
+              "encodings": {
+                "document:gzip": 1
+              }
             }
           }
         },
         "settings": {
-          "en": {
-            "transfer": {
-              "total": 168467,
-              "js": 154001,
-              "doc": 14466,
-              "tables": 0
+          "first": {
+            "en": {
+              "transfer": {
+                "total": 168488,
+                "js": 154001,
+                "doc": 14487,
+                "tables": 0,
+                "responses": 9,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 8
+                }
+              },
+              "providers": 2,
+              "providerJsonStandalone": {
+                "raw": 19220,
+                "gzip": 7510
+              },
+              "incremental": {
+                "raw": 20918,
+                "gzip": 5017
+              }
             },
-            "providers": 2,
-            "translation": {
-              "raw": 19220,
-              "gzip": 7510
-            },
-            "translationInHtml": {
-              "raw": 20918,
-              "gzip": 5015
+            "ar": {
+              "transfer": {
+                "total": 172571,
+                "js": 154001,
+                "doc": 18570,
+                "tables": 0,
+                "responses": 9,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 8
+                }
+              },
+              "providers": 2,
+              "providerJsonStandalone": {
+                "raw": 31843,
+                "gzip": 9310
+              },
+              "incremental": {
+                "raw": 33541,
+                "gzip": 7831
+              }
             }
           },
-          "ar": {
+          "warmReload": {
+            "locale": "en",
             "transfer": {
-              "total": 172548,
-              "js": 154001,
-              "doc": 18547,
-              "tables": 0
+              "total": 2021,
+              "js": 0,
+              "doc": 2021,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 8,
+              "encodings": {
+                "document:gzip": 1
+              }
+            }
+          },
+          "localeSwitch": {
+            "from": "en",
+            "to": "ar",
+            "correct": true,
+            "clientRendered": {
+              "ar": 36,
+              "en": 0,
+              "probes": 36
             },
-            "providers": 2,
-            "translation": {
-              "raw": 31843,
-              "gzip": 9310
-            },
-            "translationInHtml": {
-              "raw": 33541,
-              "gzip": 7832
+            "pageErrors": [],
+            "transfer": {
+              "total": 18570,
+              "js": 0,
+              "doc": 18570,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 8,
+              "encodings": {
+                "document:gzip": 1
+              }
             }
           }
         }
       }
     },
     "dialect-cookie": {
-      "note": "next-dialect, cookie locale, proxy.js substitutes chunks",
-      "buildMs": 4936,
+      "note": "next-dialect native t(), cookie locale, proxy.js substitutes chunks",
+      "buildMs": 5770,
       "output": {
         "next": {
-          "bytes": 13455542,
+          "bytes": 13429123,
           "files": 832
         },
         "static": {
-          "bytes": 637487,
+          "bytes": 637415,
           "files": 14
         },
         "dialectTables": {
@@ -395,136 +816,344 @@
           "files": 0
         },
         "server": {
-          "bytes": 12343980,
+          "bytes": 12317630,
           "files": 784
         }
       },
-      "bootMs": 550,
+      "bootMs": 608,
       "pages": {
         "home": {
-          "en": {
-            "transfer": {
-              "total": 153130,
-              "js": 145635,
-              "doc": 7495,
-              "tables": 0
+          "first": {
+            "en": {
+              "transfer": {
+                "total": 153080,
+                "js": 145623,
+                "doc": 7457,
+                "tables": 0,
+                "responses": 8,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 7
+                }
+              },
+              "providers": 0,
+              "incremental": {
+                "raw": 15843,
+                "gzip": 4955
+              }
             },
-            "providers": 0,
-            "translation": {
-              "raw": 15843,
-              "gzip": 4957
+            "ar": {
+              "transfer": {
+                "total": 155659,
+                "js": 147085,
+                "doc": 8574,
+                "tables": 0,
+                "responses": 8,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 7
+                }
+              },
+              "providers": 0,
+              "incremental": {
+                "raw": 27234,
+                "gzip": 6420
+              }
             }
           },
-          "ar": {
+          "warmReload": {
+            "locale": "en",
             "transfer": {
-              "total": 155704,
-              "js": 147097,
-              "doc": 8607,
-              "tables": 0
+              "total": 483,
+              "js": 0,
+              "doc": 483,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 7,
+              "encodings": {
+                "document:gzip": 1
+              }
+            }
+          },
+          "localeSwitch": {
+            "from": "en",
+            "to": "ar",
+            "correct": false,
+            "clientRendered": {
+              "ar": 0,
+              "en": 22,
+              "probes": 21
             },
-            "providers": 0,
-            "translation": {
-              "raw": 27234,
-              "gzip": 6422
+            "pageErrors": [
+              "Minified React error #418; visit https://react.dev/errors/418?args[]=text&args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings."
+            ],
+            "transfer": {
+              "total": 8574,
+              "js": 0,
+              "doc": 8574,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 7,
+              "encodings": {
+                "document:gzip": 1
+              }
             }
           }
         },
         "product": {
-          "en": {
-            "transfer": {
-              "total": 155216,
-              "js": 147423,
-              "doc": 7793,
-              "tables": 0
+          "first": {
+            "en": {
+              "transfer": {
+                "total": 155177,
+                "js": 147414,
+                "doc": 7763,
+                "tables": 0,
+                "responses": 8,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 7
+                }
+              },
+              "providers": 0,
+              "incremental": {
+                "raw": 21893,
+                "gzip": 6466
+              }
             },
-            "providers": 0,
-            "translation": {
-              "raw": 21893,
-              "gzip": 6466
+            "ar": {
+              "transfer": {
+                "total": 157955,
+                "js": 149141,
+                "doc": 8814,
+                "tables": 0,
+                "responses": 8,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 7
+                }
+              },
+              "providers": 0,
+              "incremental": {
+                "raw": 36506,
+                "gzip": 8200
+              }
             }
           },
-          "ar": {
+          "warmReload": {
+            "locale": "en",
             "transfer": {
-              "total": 158030,
-              "js": 149150,
-              "doc": 8880,
-              "tables": 0
+              "total": 483,
+              "js": 0,
+              "doc": 483,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 7,
+              "encodings": {
+                "document:gzip": 1
+              }
+            }
+          },
+          "localeSwitch": {
+            "from": "en",
+            "to": "ar",
+            "correct": false,
+            "clientRendered": {
+              "ar": 0,
+              "en": 38,
+              "probes": 40
             },
-            "providers": 0,
-            "translation": {
-              "raw": 36506,
-              "gzip": 8199
+            "pageErrors": [
+              "Minified React error #418; visit https://react.dev/errors/418?args[]=text&args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings."
+            ],
+            "transfer": {
+              "total": 8814,
+              "js": 0,
+              "doc": 8814,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 7,
+              "encodings": {
+                "document:gzip": 1
+              }
             }
           }
         },
         "search": {
-          "en": {
-            "transfer": {
-              "total": 153219,
-              "js": 146278,
-              "doc": 6941,
-              "tables": 0
+          "first": {
+            "en": {
+              "transfer": {
+                "total": 153193,
+                "js": 146270,
+                "doc": 6923,
+                "tables": 0,
+                "responses": 8,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 7
+                }
+              },
+              "providers": 0,
+              "incremental": {
+                "raw": 18814,
+                "gzip": 5420
+              }
             },
-            "providers": 0,
-            "translation": {
-              "raw": 18814,
-              "gzip": 5422
+            "ar": {
+              "transfer": {
+                "total": 155513,
+                "js": 147667,
+                "doc": 7846,
+                "tables": 0,
+                "responses": 8,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 7
+                }
+              },
+              "providers": 0,
+              "incremental": {
+                "raw": 30574,
+                "gzip": 6836
+              }
             }
           },
-          "ar": {
+          "warmReload": {
+            "locale": "en",
             "transfer": {
-              "total": 155537,
-              "js": 147676,
-              "doc": 7861,
-              "tables": 0
+              "total": 483,
+              "js": 0,
+              "doc": 483,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 7,
+              "encodings": {
+                "document:gzip": 1
+              }
+            }
+          },
+          "localeSwitch": {
+            "from": "en",
+            "to": "ar",
+            "correct": false,
+            "clientRendered": {
+              "ar": 0,
+              "en": 21,
+              "probes": 21
             },
-            "providers": 0,
-            "translation": {
-              "raw": 30574,
-              "gzip": 6835
+            "pageErrors": [
+              "Minified React error #418; visit https://react.dev/errors/418?args[]=text&args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings."
+            ],
+            "transfer": {
+              "total": 7846,
+              "js": 0,
+              "doc": 7846,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 7,
+              "encodings": {
+                "document:gzip": 1
+              }
             }
           }
         },
         "settings": {
-          "en": {
-            "transfer": {
-              "total": 155528,
-              "js": 147798,
-              "doc": 7730,
-              "tables": 0
+          "first": {
+            "en": {
+              "transfer": {
+                "total": 155495,
+                "js": 147792,
+                "doc": 7703,
+                "tables": 0,
+                "responses": 8,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 7
+                }
+              },
+              "providers": 0,
+              "incremental": {
+                "raw": 23168,
+                "gzip": 6744
+              }
             },
-            "providers": 0,
-            "translation": {
-              "raw": 23168,
-              "gzip": 6743
+            "ar": {
+              "transfer": {
+                "total": 158400,
+                "js": 149568,
+                "doc": 8832,
+                "tables": 0,
+                "responses": 8,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 7
+                }
+              },
+              "providers": 0,
+              "incremental": {
+                "raw": 38431,
+                "gzip": 8546
+              }
             }
           },
-          "ar": {
+          "warmReload": {
+            "locale": "en",
             "transfer": {
-              "total": 158441,
-              "js": 149573,
-              "doc": 8868,
-              "tables": 0
+              "total": 483,
+              "js": 0,
+              "doc": 483,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 7,
+              "encodings": {
+                "document:gzip": 1
+              }
+            }
+          },
+          "localeSwitch": {
+            "from": "en",
+            "to": "ar",
+            "correct": false,
+            "clientRendered": {
+              "ar": 0,
+              "en": 35,
+              "probes": 36
             },
-            "providers": 0,
-            "translation": {
-              "raw": 38431,
-              "gzip": 8546
+            "pageErrors": [
+              "Minified React error #418; visit https://react.dev/errors/418?args[]=text&args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings."
+            ],
+            "transfer": {
+              "total": 8832,
+              "js": 0,
+              "doc": 8832,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 7,
+              "encodings": {
+                "document:gzip": 1
+              }
             }
           }
         }
       }
     },
     "dialect-url": {
-      "note": "next-dialect localeSource: 'url', per-segment locale tables",
-      "buildMs": 5844,
+      "note": "next-dialect native t(), localeSource: 'url', per-segment locale tables",
+      "buildMs": 10152,
       "output": {
         "next": {
-          "bytes": 15368948,
+          "bytes": 15348891,
           "files": 933
         },
         "static": {
-          "bytes": 2282891,
+          "bytes": 2282819,
           "files": 114
         },
         "dialectTables": {
@@ -532,127 +1161,332 @@
           "files": 100
         },
         "server": {
-          "bytes": 12585088,
+          "bytes": 12565092,
           "files": 784
         }
       },
-      "bootMs": 550,
+      "bootMs": 633,
       "pages": {
         "home": {
-          "en": {
-            "transfer": {
-              "total": 156095,
-              "js": 147303,
-              "doc": 8792,
-              "tables": 5822
+          "first": {
+            "en": {
+              "transfer": {
+                "total": 156069,
+                "js": 147293,
+                "doc": 8776,
+                "tables": 5823,
+                "responses": 10,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 9
+                }
+              },
+              "providers": 0,
+              "incremental": {
+                "raw": 22706,
+                "gzip": 6462
+              }
             },
-            "providers": 0,
-            "translation": {
-              "raw": 22706,
-              "gzip": 6459
+            "ar": {
+              "transfer": {
+                "total": 158449,
+                "js": 148558,
+                "doc": 9891,
+                "tables": 7088,
+                "responses": 10,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 9
+                }
+              },
+              "providers": 0,
+              "incremental": {
+                "raw": 33521,
+                "gzip": 7712
+              }
             }
           },
-          "ar": {
+          "warmReload": {
+            "locale": "en",
             "transfer": {
-              "total": 158472,
-              "js": 148568,
-              "doc": 9904,
-              "tables": 7087
+              "total": 1687,
+              "js": 0,
+              "doc": 1687,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 9,
+              "encodings": {
+                "document:gzip": 1
+              }
+            }
+          },
+          "localeSwitch": {
+            "from": "en",
+            "to": "ar",
+            "correct": true,
+            "clientRendered": {
+              "ar": 21,
+              "en": 0,
+              "probes": 21
             },
-            "providers": 0,
-            "translation": {
-              "raw": 33521,
-              "gzip": 7709
+            "pageErrors": [],
+            "transfer": {
+              "total": 16979,
+              "js": 7088,
+              "doc": 9891,
+              "tables": 7088,
+              "responses": 3,
+              "fromCache": 7,
+              "encodings": {
+                "document:gzip": 1,
+                "script:gzip": 2
+              }
             }
           }
         },
         "product": {
-          "en": {
-            "transfer": {
-              "total": 158586,
-              "js": 149204,
-              "doc": 9382,
-              "tables": 7225
+          "first": {
+            "en": {
+              "transfer": {
+                "total": 158580,
+                "js": 149202,
+                "doc": 9378,
+                "tables": 7230,
+                "responses": 10,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 9
+                }
+              },
+              "providers": 0,
+              "incremental": {
+                "raw": 31086,
+                "gzip": 8086
+              }
             },
-            "providers": 0,
-            "translation": {
-              "raw": 31086,
-              "gzip": 8083
+            "ar": {
+              "transfer": {
+                "total": 161168,
+                "js": 150740,
+                "doc": 10428,
+                "tables": 8768,
+                "responses": 10,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 9
+                }
+              },
+              "providers": 0,
+              "incremental": {
+                "raw": 45075,
+                "gzip": 9618
+              }
             }
           },
-          "ar": {
+          "warmReload": {
+            "locale": "en",
             "transfer": {
-              "total": 161214,
-              "js": 150744,
-              "doc": 10470,
-              "tables": 8765
+              "total": 1980,
+              "js": 0,
+              "doc": 1980,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 9,
+              "encodings": {
+                "document:gzip": 1
+              }
+            }
+          },
+          "localeSwitch": {
+            "from": "en",
+            "to": "ar",
+            "correct": true,
+            "clientRendered": {
+              "ar": 40,
+              "en": 0,
+              "probes": 40
             },
-            "providers": 0,
-            "translation": {
-              "raw": 45075,
-              "gzip": 9617
+            "pageErrors": [],
+            "transfer": {
+              "total": 19196,
+              "js": 8768,
+              "doc": 10428,
+              "tables": 8768,
+              "responses": 3,
+              "fromCache": 7,
+              "encodings": {
+                "document:gzip": 1,
+                "script:gzip": 2
+              }
             }
           }
         },
         "search": {
-          "en": {
-            "transfer": {
-              "total": 156407,
-              "js": 148023,
-              "doc": 8384,
-              "tables": 6265
+          "first": {
+            "en": {
+              "transfer": {
+                "total": 156398,
+                "js": 148016,
+                "doc": 8382,
+                "tables": 6268,
+                "responses": 10,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 9
+                }
+              },
+              "providers": 0,
+              "incremental": {
+                "raw": 26433,
+                "gzip": 6999
+              }
             },
-            "providers": 0,
-            "translation": {
-              "raw": 26433,
-              "gzip": 7000
+            "ar": {
+              "transfer": {
+                "total": 158487,
+                "js": 149181,
+                "doc": 9306,
+                "tables": 7433,
+                "responses": 10,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 9
+                }
+              },
+              "providers": 0,
+              "incremental": {
+                "raw": 37617,
+                "gzip": 8164
+              }
             }
           },
-          "ar": {
+          "warmReload": {
+            "locale": "en",
             "transfer": {
-              "total": 158496,
-              "js": 149190,
-              "doc": 9306,
-              "tables": 7432
+              "total": 1833,
+              "js": 0,
+              "doc": 1833,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 9,
+              "encodings": {
+                "document:gzip": 1
+              }
+            }
+          },
+          "localeSwitch": {
+            "from": "en",
+            "to": "ar",
+            "correct": true,
+            "clientRendered": {
+              "ar": 21,
+              "en": 0,
+              "probes": 21
             },
-            "providers": 0,
-            "translation": {
-              "raw": 37617,
-              "gzip": 8164
+            "pageErrors": [],
+            "transfer": {
+              "total": 16739,
+              "js": 7433,
+              "doc": 9306,
+              "tables": 7433,
+              "responses": 3,
+              "fromCache": 7,
+              "encodings": {
+                "document:gzip": 1,
+                "script:gzip": 2
+              }
             }
           }
         },
         "settings": {
-          "en": {
-            "transfer": {
-              "total": 159078,
-              "js": 149691,
-              "doc": 9387,
-              "tables": 7525
+          "first": {
+            "en": {
+              "transfer": {
+                "total": 159066,
+                "js": 149686,
+                "doc": 9380,
+                "tables": 7526,
+                "responses": 10,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 9
+                }
+              },
+              "providers": 0,
+              "incremental": {
+                "raw": 33793,
+                "gzip": 8486
+              }
             },
-            "providers": 0,
-            "translation": {
-              "raw": 33793,
-              "gzip": 8483
+            "ar": {
+              "transfer": {
+                "total": 161786,
+                "js": 151273,
+                "doc": 10513,
+                "tables": 9113,
+                "responses": 10,
+                "fromCache": 0,
+                "encodings": {
+                  "document:gzip": 1,
+                  "script:gzip": 9
+                }
+              },
+              "providers": 0,
+              "incremental": {
+                "raw": 48480,
+                "gzip": 10061
+              }
             }
           },
-          "ar": {
+          "warmReload": {
+            "locale": "en",
             "transfer": {
-              "total": 161808,
-              "js": 151280,
-              "doc": 10528,
-              "tables": 9114
+              "total": 2043,
+              "js": 0,
+              "doc": 2043,
+              "tables": 0,
+              "responses": 1,
+              "fromCache": 9,
+              "encodings": {
+                "document:gzip": 1
+              }
+            }
+          },
+          "localeSwitch": {
+            "from": "en",
+            "to": "ar",
+            "correct": true,
+            "clientRendered": {
+              "ar": 36,
+              "en": 0,
+              "probes": 36
             },
-            "providers": 0,
-            "translation": {
-              "raw": 48480,
-              "gzip": 10062
+            "pageErrors": [],
+            "transfer": {
+              "total": 19626,
+              "js": 9113,
+              "doc": 10513,
+              "tables": 9113,
+              "responses": 3,
+              "fromCache": 7,
+              "encodings": {
+                "document:gzip": 1,
+                "script:gzip": 2
+              }
             }
           }
         }
       }
     }
   },
+  "artifactBuilds": {},
   "dialectArtifacts": {
     "pages": {
       "[project]/benchmarks/large-app/dialect-cookie/app/[locale]/account/settings/page": {
@@ -662,11 +1496,11 @@
           "lookups": 327,
           "cookie": {
             "raw": 23168,
-            "gzip": 6743
+            "gzip": 6744
           },
           "url": {
             "raw": 33793,
-            "gzip": 8483
+            "gzip": 8486
           }
         },
         "ar": {
@@ -679,7 +1513,7 @@
           },
           "url": {
             "raw": 48480,
-            "gzip": 10062
+            "gzip": 10061
           }
         }
       },
@@ -690,11 +1524,11 @@
           "lookups": 197,
           "cookie": {
             "raw": 15843,
-            "gzip": 4957
+            "gzip": 4955
           },
           "url": {
             "raw": 22706,
-            "gzip": 6459
+            "gzip": 6462
           }
         },
         "ar": {
@@ -703,11 +1537,11 @@
           "lookups": 197,
           "cookie": {
             "raw": 27234,
-            "gzip": 6422
+            "gzip": 6420
           },
           "url": {
             "raw": 33521,
-            "gzip": 7709
+            "gzip": 7712
           }
         }
       },
@@ -722,7 +1556,7 @@
           },
           "url": {
             "raw": 31086,
-            "gzip": 8083
+            "gzip": 8086
           }
         },
         "ar": {
@@ -731,11 +1565,11 @@
           "lookups": 283,
           "cookie": {
             "raw": 36506,
-            "gzip": 8199
+            "gzip": 8200
           },
           "url": {
             "raw": 45075,
-            "gzip": 9617
+            "gzip": 9618
           }
         }
       },
@@ -746,11 +1580,11 @@
           "lookups": 237,
           "cookie": {
             "raw": 18814,
-            "gzip": 5422
+            "gzip": 5420
           },
           "url": {
             "raw": 26433,
-            "gzip": 7000
+            "gzip": 6999
           }
         },
         "ar": {
@@ -759,7 +1593,7 @@
           "lookups": 237,
           "cookie": {
             "raw": 30574,
-            "gzip": 6835
+            "gzip": 6836
           },
           "url": {
             "raw": 37617,
@@ -779,7 +1613,7 @@
         },
         "url": {
           "raw": 84333,
-          "gzip": 21064
+          "gzip": 21072
         }
       },
       "ar": {
@@ -788,11 +1622,11 @@
         "lookups": 807,
         "cookie": {
           "raw": 99394,
-          "gzip": 22277
+          "gzip": 22280
         },
         "url": {
           "raw": 122375,
-          "gzip": 25061
+          "gzip": 25064
         }
       }
     },
@@ -801,5 +1635,59 @@
       "gzip": 670
     },
     "lazy": []
-  }
+  },
+  "knownFailures": [
+    {
+      "target": "dialect-cookie",
+      "page": "home",
+      "check": "locale switch en->ar in one browser context",
+      "clientRendered": {
+        "ar": 0,
+        "en": 22,
+        "probes": 21
+      },
+      "pageErrors": [
+        "Minified React error #418; visit https://react.dev/errors/418?args[]=text&args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings."
+      ]
+    },
+    {
+      "target": "dialect-cookie",
+      "page": "product",
+      "check": "locale switch en->ar in one browser context",
+      "clientRendered": {
+        "ar": 0,
+        "en": 38,
+        "probes": 40
+      },
+      "pageErrors": [
+        "Minified React error #418; visit https://react.dev/errors/418?args[]=text&args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings."
+      ]
+    },
+    {
+      "target": "dialect-cookie",
+      "page": "search",
+      "check": "locale switch en->ar in one browser context",
+      "clientRendered": {
+        "ar": 0,
+        "en": 21,
+        "probes": 21
+      },
+      "pageErrors": [
+        "Minified React error #418; visit https://react.dev/errors/418?args[]=text&args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings."
+      ]
+    },
+    {
+      "target": "dialect-cookie",
+      "page": "settings",
+      "check": "locale switch en->ar in one browser context",
+      "clientRendered": {
+        "ar": 0,
+        "en": 35,
+        "probes": 36
+      },
+      "pageErrors": [
+        "Minified React error #418; visit https://react.dev/errors/418?args[]=text&args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings."
+      ]
+    }
+  ]
 }
