@@ -3,13 +3,15 @@
     "name": "baseline",
     "dir": "baseline",
     "port": 4800,
-    "note": "no i18n library — the floor every other number is measured against"
+    "note": "no i18n library — the floor every other number is measured against",
+    "bundler": "turbopack"
   },
   {
     "name": "next-dialect",
     "dir": "dialect",
     "port": 4801,
-    "note": "compile-time inlining + bundle proxy"
+    "note": "compile-time inlining + bundle proxy",
+    "bundler": "turbopack"
   },
   {
     "name": "baseline-webpack",
@@ -17,7 +19,8 @@
     "port": 4808,
     "build": "build:webpack",
     "baseline": "baseline-webpack",
-    "note": "the no-i18n floor built with --webpack"
+    "note": "the no-i18n floor built with --webpack",
+    "bundler": "webpack"
   },
   {
     "name": "next-dialect-webpack",
@@ -25,42 +28,49 @@
     "port": 4809,
     "build": "build:webpack",
     "baseline": "baseline-webpack",
-    "note": "next-dialect built with --webpack, measured against baseline-webpack"
+    "note": "next-dialect built with --webpack, measured against baseline-webpack",
+    "bundler": "webpack"
   },
   {
     "name": "next-intl",
     "dir": "next-intl",
     "port": 4802,
-    "note": "runtime catalog per locale"
+    "note": "runtime catalog per locale",
+    "bundler": "turbopack"
   },
   {
     "name": "next-intl-tuned",
     "dir": "next-intl-tuned",
     "port": 4806,
-    "note": "next-intl shipping only the client namespaces (best practice)"
+    "note": "next-intl shipping only the client namespaces (best practice)",
+    "bundler": "turbopack"
   },
   {
     "name": "next-intl-exact",
     "dir": "next-intl-exact",
     "port": 4807,
-    "note": "next-intl shipping only the exact keys used (theoretical floor)"
+    "note": "next-intl shipping only the exact keys used (theoretical floor)",
+    "bundler": "turbopack"
   },
   {
     "name": "paraglide",
     "dir": "paraglide",
     "port": 4803,
-    "note": "compile-time per-message modules"
+    "note": "compile-time per-message modules",
+    "bundler": "turbopack"
   },
   {
     "name": "react-intl",
     "dir": "react-intl",
     "port": 4804,
-    "note": "runtime catalog + runtime ICU parser"
+    "note": "runtime catalog + runtime ICU parser",
+    "bundler": "turbopack"
   },
   {
     "name": "i18next",
     "dir": "i18next",
     "port": 4805,
-    "note": "runtime catalog, namespaces"
+    "note": "runtime catalog, namespaces",
+    "bundler": "turbopack"
   }
 ]

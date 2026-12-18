@@ -109,8 +109,14 @@ jobs:
       - name: Publish the numbers
         if: always()
         run: |
-          cat "$GITHUB_WORKSPACE"/bench-turbopack.md "$GITHUB_WORKSPACE"/bench-webpack.md > "$GITHUB_WORKSPACE/bench-comment.md" || true
-          cat "$GITHUB_WORKSPACE/bench-comment.md" >> "$GITHUB_STEP_SUMMARY" || true
+          reports=()
+          for f in "$GITHUB_WORKSPACE"/bench-turbopack.md "$GITHUB_WORKSPACE"/bench-webpack.md; do
+            [ -s "$f" ] && reports+=("$f")
+          done
+          if [ ${#reports[@]} -gt 0 ]; then
+            cat "${reports[@]}" > "$GITHUB_WORKSPACE/bench-comment.md"
+            cat "$GITHUB_WORKSPACE/bench-comment.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Comment on the pull request
         if: always() && github.event_name == 'pull_request'

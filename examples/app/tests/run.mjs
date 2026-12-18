@@ -5,7 +5,7 @@
 // SSR per-request rendering, ISR revalidation, and locale redirects
 // (Accept-Language + sticky cookie) on both servers.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -99,8 +99,9 @@ await test('the build generated message declarations from the default-locale cat
   const compiler = path.join(path.dirname(CLI), '..', 'src', 'compiler')
   const typegen = createRequire(import.meta.url)(path.join(compiler, 'types.cjs'))
   const { loadResolved } = createRequire(import.meta.url)(path.join(compiler, 'catalog.cjs'))
+  const { messages, messagesPattern } = dialectSettings(false)
   const generated = fs.readFileSync(path.join(root, typegen.DEFAULT_OUTPUT), 'utf8')
-  assert.equal(generated, typegen.renderDeclarations(loadResolved(path.join(root, 'messages'), 'en', 'en')))
+  assert.equal(generated, typegen.renderDeclarations(loadResolved(path.join(root, messages), 'en', 'en', messagesPattern)))
   assert.ok(generated.includes('"cart.items": { params: { "count": number }; tags: never };'))
   assert.ok(generated.includes('"legal.terms": { params: { "name": string | number }; tags: "link" | "em" };'))
 })
@@ -312,6 +313,36 @@ await test('proxy: un-prefixed localized chunk resolves via cookie (lazy chunks)
   assert.ok(!/cookie/i.test(sharedRes.headers.get('vary') || ''))
 })
 
+function dialectSettings(ssr) {
+  const script =
+    "const c = (await import('./next.config.mjs')).default[Symbol.for('next-dialect.config')];" +
+    'console.log(JSON.stringify({ messages: c.messages, messagesPattern: c.messagesPattern }))'
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: root,
+    env: { ...process.env, DIALECT_SSR: ssr ? '1' : '' },
+    encoding: 'utf8',
+  })
+  return JSON.parse(run.stdout.trim().split('\n').pop())
+}
+
+await test('catalog layouts: static reads <locale>/messages.json, SSR reads flat <locale>.json, both fall back per key', async () => {
+  assert.deepEqual(dialectSettings(false), { messages: './messages', messagesPattern: '{locale}/messages.json' })
+  assert.deepEqual(dialectSettings(true), { messages: './.dialect/flat-messages', messagesPattern: '{locale}.json' })
+  for (const locale of ['en', 'nl']) {
+    const folder = path.join(root, 'messages', locale, 'messages.json')
+    const flat = path.join(root, '.dialect', 'flat-messages', locale + '.json')
+    assert.ok(fs.lstatSync(folder).isFile() && fs.lstatSync(flat).isFile())
+    assert.equal(fs.readFileSync(flat, 'utf8'), fs.readFileSync(folder, 'utf8'), `${locale}: flat catalog is not the folder catalog`)
+  }
+  const nl = JSON.parse(fs.readFileSync(path.join(root, 'messages', 'nl', 'messages.json'), 'utf8'))
+  assert.equal(nl.complex?.escapes, undefined, 'fixture key must stay missing from nl')
+  for (const base of [STATIC, SSR]) {
+    const page = await get(base + '/nl')
+    assert.match(page.body, /data-testid="greeting">Hallo, /, base)
+    assert.match(page.body, /data-testid="escapes">He said: &quot;don&#x27;t/, base)
+  }
+})
+
 await test('rich text and dynamic keys render server-side', async () => {
   const nl = await get(SSR + '/nl')
   assert.match(nl.body, /Lees de <a href="\/terms">voorwaarden<\/a> en de <em>/)
@@ -330,16 +361,12 @@ await test('ISR: revalidate=5 caches then regenerates', async () => {
   // Asserting on wall-clock luck is what made this flaky in CI.
   const WINDOW_MS = 5000
   let baseline = null
-  let settledAt = 0
   let prev = await stamp()
   assert.ok(prev, 'no ISR timestamp found')
   for (let i = 0; i < 30 && baseline === null; i++) {
     await sleep(100)
     const next = await stamp()
-    if (next && next === prev) {
-      baseline = next
-      settledAt = Date.now()
-    }
+    if (next && next === prev) baseline = next
     prev = next
   }
   assert.ok(baseline, 'ISR never served the same render twice — the page is not being cached at all')
@@ -347,7 +374,7 @@ await test('ISR: revalidate=5 caches then regenerates', async () => {
   // Inside the window the entry must hold. Skip the check if settling ate the
   // window, rather than assert on where the clock happened to land.
   const again = await stamp()
-  if (Date.now() - settledAt < WINDOW_MS - 1500) {
+  if (Date.now() < Date.parse(baseline) + WINDOW_MS - 1500) {
     assert.equal(again, baseline, 'ISR page changed inside its revalidate window')
   }
 

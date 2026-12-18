@@ -27,10 +27,11 @@ const PKG = 'next-dialect'
 
 function catalogSettings() {
   const defaultLocale = process.env.DIALECT_DEFAULT || 'en'
+  const configured = (process.env.DIALECT_LOCALES || '').split(',').filter(Boolean)
   return {
     dir: process.env.DIALECT_MESSAGES || path.resolve(process.cwd(), 'messages'),
     defaultLocale,
-    locales: [...new Set([defaultLocale, ...(process.env.DIALECT_LOCALES || '').split(',')])].filter(Boolean),
+    locales: [...new Set([defaultLocale, ...configured])],
   }
 }
 
@@ -45,6 +46,7 @@ function catalogVersion(files) {
 
 let catalogCache = { version: null }
 function catalogsForVersion() {
+  if (process.env.NODE_ENV === 'production' && catalogCache.version !== null) return catalogCache
   const version = catalogVersion(catalogFiles())
   if (catalogCache.version !== version) catalogCache = { version }
   return catalogCache
@@ -114,6 +116,7 @@ module.exports = createDialectTransform
 module.exports.isSegmentEntry = isSegmentEntry
 module.exports.segmentId = segmentId
 module.exports.catalogFiles = catalogFiles
+module.exports.catalogStamp = () => catalogVersion(catalogFiles())
 module.exports.mayNeedTransform = mayNeedTransform
 
 function createDialectTransform(api, options = {}) {
@@ -357,7 +360,7 @@ function createDialectTransform(api, options = {}) {
         }
         if (!mode) return
 
-        const catalog = getCatalog()
+        const catalog = state.__dialectCatalog || (state.__dialectCatalog = getCatalog())
         const [keyArg, paramsArg] = node.arguments
         if (!keyArg) return
         const params = paramsArg || t.unaryExpression('void', t.numericLiteral(0))

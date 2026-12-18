@@ -109,8 +109,8 @@ function writeIfChanged(file, content) {
   return true
 }
 
-function generateTypes({ messagesDir, defaultLocale, output }) {
-  const catalog = loadResolved(messagesDir, defaultLocale, defaultLocale)
+function generateTypes({ messagesDir, defaultLocale, messagesPattern, output }) {
+  const catalog = loadResolved(messagesDir, defaultLocale, defaultLocale, messagesPattern)
   const changed = writeIfChanged(output, renderDeclarations(catalog))
   return { output, changed, keys: Object.keys(catalog).length }
 }
