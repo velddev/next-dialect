@@ -56,10 +56,10 @@ function assertNoSentinel(catalog, locale) {
   return catalog
 }
 
-function loadResolved(messagesDir, locale, defaultLocale) {
-  const base = loadLocale(messagesDir, defaultLocale)
+function loadResolved(messagesDir, locale, defaultLocale, pattern) {
+  const base = loadLocale(messagesDir, defaultLocale, pattern)
   if (locale === defaultLocale) return assertNoSentinel(base, locale)
-  return assertNoSentinel({ ...base, ...loadLocale(messagesDir, locale) }, locale)
+  return assertNoSentinel({ ...base, ...loadLocale(messagesDir, locale, pattern) }, locale)
 }
 
 // Keys that fell back to the default locale — surfaced as a build report so

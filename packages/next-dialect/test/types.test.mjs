@@ -93,6 +93,16 @@ test('the committed type-test declarations match the fixture catalog', () => {
   assert.equal(fs.readFileSync(COMMITTED, 'utf8'), typegen.renderDeclarations(catalog))
 })
 
+test('generateTypes reads the catalog through the configured messagesPattern', () => {
+  const flat = path.join(SCRATCH, 'flat-messages')
+  fs.mkdirSync(flat, { recursive: true })
+  fs.copyFileSync(path.join(FIXTURE, 'en', 'messages.json'), path.join(flat, 'en.json'))
+  const output = path.join(SCRATCH, 'flat', 'dialect-messages.d.ts')
+  const result = typegen.generateTypes({ messagesDir: flat, defaultLocale: 'en', messagesPattern: '{locale}.json', output })
+  assert.equal(result.keys, 11)
+  assert.equal(fs.readFileSync(output, 'utf8'), fs.readFileSync(COMMITTED, 'utf8'))
+})
+
 test('generateTypes writes only when the content changes', () => {
   const output = path.join(SCRATCH, 'nested', 'dialect-messages.d.ts')
   const options = { messagesDir: FIXTURE, defaultLocale: 'en', output }
