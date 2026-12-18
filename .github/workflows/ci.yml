@@ -28,7 +28,7 @@ jobs:
       - run: node --test benchmarks/harness/compare.test.mjs
 
   integration:
-    name: Example app (${{ matrix.bundler }} build + HTTP + e2e)
+    name: Example apps (${{ matrix.bundler }} build + HTTP + e2e)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -55,6 +55,9 @@ jobs:
       # 26 Playwright UX tests against the live servers.
       - run: npm run ${{ matrix.script }} -w example-app
 
+      - name: URL-locale example (proxy.js + next-intl)
+        run: npm run ${{ matrix.script }} -w example-next16-url
+
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -62,6 +65,8 @@ jobs:
           path: |
             examples/app/playwright-report/
             examples/app/test-results/
+            examples/next16-url/playwright-report/
+            examples/next16-url/test-results/
           retention-days: 7
 
   website:

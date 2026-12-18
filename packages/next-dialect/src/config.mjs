@@ -41,9 +41,13 @@ export function withDialect(nextConfig = {}, dialect = {}) {
     // 'loader' keeps Next on SWC (recommended); 'babel' suits projects that
     // already run Babel and want the plugin in their own pipeline.
     compiler: dialect.compiler || 'loader',
+    localeSource: dialect.localeSource || 'cookie',
     detection: { cookie: 'DIALECT_LOCALE', acceptLanguage: true, ...(dialect.detection || {}) },
   }
   if (!d.locales.length) throw new Error('[next-dialect] withDialect: `locales` is required.')
+  if (!['cookie', 'url'].includes(d.localeSource)) {
+    throw new Error(`[next-dialect] withDialect: localeSource must be 'cookie' or 'url', got "${d.localeSource}".`)
+  }
 
   process.env.DIALECT_MESSAGES = path.resolve(d.messages)
   process.env.DIALECT_MESSAGES_PATTERN = d.messagesPattern
@@ -52,6 +56,9 @@ export function withDialect(nextConfig = {}, dialect = {}) {
   process.env.DIALECT_PARAM = d.localeParam
   process.env.DIALECT_PREFIX = d.localePrefix
   process.env.DIALECT_COOKIE = d.detection.cookie
+  process.env.DIALECT_LOCALE_SOURCE = d.localeSource
+  process.env.DIALECT_DIST_DIR = path.resolve(nextConfig.distDir || '.next')
+  process.env.DIALECT_ASSET_PREFIX = nextConfig.assetPrefix || nextConfig.basePath || ''
 
   // Substituting messages changes string lengths after the bundle (and its
   // map) were generated, so any client source map is stale for localized

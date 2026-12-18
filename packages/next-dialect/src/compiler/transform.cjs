@@ -61,6 +61,29 @@ function getCatalog() {
   return cache.defaultCatalog
 }
 
+function getLocaleCatalogs() {
+  const cache = catalogsForVersion()
+  if (!cache.localeCatalogs) {
+    const { dir, defaultLocale, locales } = catalogSettings()
+    cache.localeCatalogs = Object.fromEntries(
+      locales.map((locale) => [locale, loadResolved(dir, locale, defaultLocale)])
+    )
+  }
+  return cache.localeCatalogs
+}
+
+const KIND_RANK = { static: 0, params: 1, icu: 2 }
+
+function kindInAnyLocale(key, defaultCatalog) {
+  let kind = analyze(defaultCatalog[key]).kind
+  for (const catalog of Object.values(getLocaleCatalogs())) {
+    if (catalog[key] === undefined) continue
+    const other = analyze(catalog[key]).kind
+    if (KIND_RANK[other] > KIND_RANK[kind]) kind = other
+  }
+  return kind
+}
+
 function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
@@ -76,6 +99,11 @@ function segmentEntryRe() {
   )
 }
 
+function segmentId(file, param) {
+  const segment = file.indexOf('/[' + param + ']')
+  return file.slice(file.lastIndexOf('/app/', segment) + '/app/'.length).replace(/\.[cm]?[jt]sx?$/, '')
+}
+
 function isSegmentEntry(filename) {
   return segmentEntryRe().test((filename || '').split('\\').join('/'))
 }
@@ -86,6 +114,7 @@ function mayNeedTransform(source, filename) {
 
 module.exports = createDialectTransform
 module.exports.isSegmentEntry = isSegmentEntry
+module.exports.segmentId = segmentId
 module.exports.catalogFiles = catalogFiles
 module.exports.catalogStamp = () => catalogVersion(catalogFiles())
 module.exports.mayNeedTransform = mayNeedTransform
@@ -165,6 +194,12 @@ function createDialectTransform(api, options = {}) {
                       ])
                     ),
                   ]),
+                  t.expressionStatement(
+                    t.callExpression(member('assets'), [
+                      t.cloneNode(loc),
+                      t.stringLiteral(segmentId(file, param)),
+                    ])
+                  ),
                   t.returnStatement(
                     isLayout
                       ? t.callExpression(member('el'), [
@@ -174,6 +209,10 @@ function createDialectTransform(api, options = {}) {
                             t.objectProperty(
                               t.identifier('messages'),
                               t.callExpression(member('dev'), [t.cloneNode(loc)])
+                            ),
+                            t.objectProperty(
+                              t.identifier('base'),
+                              t.callExpression(member('base'), [t.cloneNode(loc)])
                             ),
                           ]),
                           t.callExpression(member('el'), [t.cloneNode(orig), t.cloneNode(props)]),
@@ -250,7 +289,7 @@ function createDialectTransform(api, options = {}) {
           `[next-dialect] Unknown message key "${keyArg.value}" (checked the default-locale catalog with fallbacks resolved).`
         )
       }
-      return { expr: t.stringLiteral(TOK(keyArg.value)), kinds: [analyze(msg).kind] }
+      return { expr: t.stringLiteral(TOK(keyArg.value)), kinds: [kindInAnyLocale(keyArg.value, catalog)] }
     }
 
     if (t.isTemplateLiteral(keyArg)) {
@@ -280,7 +319,7 @@ function createDialectTransform(api, options = {}) {
           keyArg.expressions[0],
           true
         ),
-        kinds: entries.map((k) => analyze(catalog[k]).kind),
+        kinds: entries.map((k) => kindInAnyLocale(k, catalog)),
       }
     }
 
