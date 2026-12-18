@@ -1,0 +1,12 @@
+{
+  "top": "Bovenaan",
+  "home": {
+    "title": "Welkom",
+    "greeting": "Hallo, {name}!",
+    "items": "{count, plural, one {# ding} other {# dingen}}",
+    "terms": "Lees de <link>voorwaarden</link>, {name}.",
+    "quoted": "Het is {name}",
+    "status": { "active": "Actief" },
+    "list": ["een", "twee"]
+  }
+}
