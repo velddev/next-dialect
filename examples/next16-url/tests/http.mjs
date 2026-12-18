@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -7,11 +6,11 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { startServer } from '../../shared/servers.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const distDir = path.join(root, '.next')
 const staticDir = path.join(distDir, 'static')
-const PORT = 4741
 const NEXT_BIN = createRequire(path.join(root, 'package.json')).resolve('next/dist/bin/next')
 const { chunkId, matchesSegment, segmentTableUrls } = await import('next-dialect/url-locale')
 const { TOKEN_RE } = createRequire(import.meta.url)(
@@ -31,7 +30,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 function get(urlPath, headers = {}) {
   return new Promise((resolve, reject) => {
     const req = http.get(
-      { host: 'localhost', port: PORT, path: urlPath, headers: { 'accept-encoding': 'identity', ...headers } },
+      { host: 'localhost', port: server.port, path: urlPath, headers: { 'accept-encoding': 'identity', ...headers } },
       (res) => {
         const parts = []
         res.on('data', (d) => parts.push(d))
@@ -41,18 +40,6 @@ function get(urlPath, headers = {}) {
     req.on('error', reject)
     req.setTimeout(20_000, () => req.destroy(new Error('timeout ' + urlPath)))
   })
-}
-
-async function waitReady() {
-  for (let i = 0; i < 80; i++) {
-    try {
-      await get('/en')
-      return
-    } catch {
-      await sleep(250)
-    }
-  }
-  throw new Error('next start did not become ready')
 }
 
 function walk(dir, out = []) {
@@ -78,15 +65,15 @@ async function test(name, fn) {
 assert.ok(fs.existsSync(path.join(distDir, 'dialect-url-locale.json')), 'run npm run build first')
 const manifest = JSON.parse(fs.readFileSync(path.join(distDir, 'dialect-url-locale.json'), 'utf8'))
 
-const server = spawn(process.execPath, [NEXT_BIN, 'start', '-p', String(PORT)], {
+const server = await startServer({
+  name: 'next16-url next start',
+  args: (port) => [NEXT_BIN, 'start', '-p', String(port)],
   cwd: root,
-  env: { ...process.env, NODE_ENV: 'production' },
-  stdio: ['ignore', 'ignore', 'inherit'],
+  env: { NODE_ENV: 'production' },
+  readyPath: '/en',
 })
-process.on('exit', () => server.kill())
 
 try {
-  await waitReady()
   console.log('url-locale mode on Next 16 (proxy.js + next-intl)')
 
   const jsFiles = walk(staticDir).filter((f) => f.endsWith('.js'))
@@ -245,7 +232,7 @@ try {
     assert.equal(unknown.headers['content-language'], undefined)
   })
 } finally {
-  server.kill()
+  await server.stop()
 }
 
 const failed = results.filter(([, e]) => e)

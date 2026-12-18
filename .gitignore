@@ -50,4 +50,7 @@ Thumbs.db
 
 # agent/editor local state (the shared .claude/launch.json is tracked)
 .claude/settings.local.json
+
+examples/*/dialect-messages.d.ts
+benchmarks/*/dialect-messages.d.ts
 .blok/

@@ -1,0 +1,21 @@
+{
+  "title": "Welcome",
+  "home": {
+    "greeting": "Hello, {name}!",
+    "cart": {
+      "items": "{count, plural, =0 {Your cart is empty} one {# item} other {# items}}",
+      "total": "{amount, number, ::currency/USD} due {due, date, medium} at {due, time, short}"
+    },
+    "rank": "{place, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}"
+  },
+  "plan": {
+    "current": "{tier, select, pro {Pro plan} team {Team plan} other {Free plan}}",
+    "strict": "{tier, select, pro {Pro plan} team {Team plan}}",
+    "count": "{n, plural, one {one} other {{n} things}}"
+  },
+  "legal": {
+    "terms": "Read the <link>terms</link>, {name}.",
+    "plain": "<b>Bold</b> move",
+    "nested": "{count, plural, one {<b>One <i>{name}</i></b>} other {<b># from <link>{sender, select, me {me} other {{name}}}</link></b>}}"
+  }
+}

@@ -102,7 +102,16 @@ if (cmd === 'build') {
 } else if (cmd === 'start') {
   const { createDialectServer } = await import(new URL('../src/server.mjs', import.meta.url).href)
   await createDialectServer({ port: Number(process.env.PORT || 3000), dialect, dir: cwd })
+} else if (cmd === 'types') {
+  const typegen = createRequire(import.meta.url)('../src/compiler/types.cjs')
+  const options = typegen.resolveTypesOptions(dialect)
+  if (!options) {
+    console.error('[next-dialect] types are disabled (withDialect types: false).')
+    process.exit(1)
+  }
+  const { output, keys } = typegen.generateTypes(options)
+  console.log(`next-dialect: ${path.relative(cwd, output)} matches the ${dialect.defaultLocale} catalog (${keys} keys)`)
 } else {
-  console.error('usage: next-dialect <build|start>')
+  console.error('usage: next-dialect <build|start|types>')
   process.exit(1)
 }
