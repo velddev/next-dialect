@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
@@ -91,6 +92,8 @@ try {
   const jsFiles = walk(staticDir).filter((f) => f.endsWith('.js'))
   const rel = (f) => path.relative(staticDir, f).split(path.sep).join('/')
   const neutral = jsFiles.filter((f) => fs.readFileSync(f, 'utf8').includes('self.__DIALECT__.g('))
+  const served = (r) => manifest.servedAs[r] || r
+  const withStrings = Object.keys(manifest.chunks).filter((r) => manifest.chunks[r].some((k) => k !== '@locale'))
   const chunkWith = (key) => Object.keys(manifest.chunks).find((r) => manifest.chunks[r].includes(key))
   const groupOf = (segment) => Object.keys(manifest.groups).find((entry) => matchesSegment(entry, segment))
   const homeTables = (locale) => segmentTableUrls(manifest, locale, '[locale]/page')
@@ -106,7 +109,7 @@ try {
   })
   await test('string-bearing chunks are locale-neutral: lookups, no message text', () => {
     assert.ok(neutral.length >= 2, 'expected the page chunk and the lazy chunk')
-    assert.deepEqual(neutral.map(rel).sort(), Object.keys(manifest.chunks).sort())
+    assert.deepEqual(neutral.map(rel).sort(), withStrings.map(served).sort())
     const all = neutral.map((f) => fs.readFileSync(f, 'utf8')).join('\n')
     for (const text of ['Hello, {name}!', 'Hallo, {name}!', 'Lazy geladen', 'Lazily loaded']) {
       assert.ok(!all.includes(text), text)
@@ -125,6 +128,35 @@ try {
     assert.ok(!tableBody(lazyTable('nl')).includes('Hallo'))
   })
 
+  await test('rewritten chunks moved to versioned names; nothing references the tokenized names', () => {
+    const renamed = Object.entries(manifest.servedAs)
+    assert.ok(renamed.length >= 2)
+    for (const [from, to] of renamed) {
+      assert.notEqual(from, to)
+      assert.ok(!fs.existsSync(path.join(staticDir, from)), from)
+      assert.ok(fs.existsSync(path.join(staticDir, to)), to)
+    }
+  })
+
+  const estimate = JSON.parse(fs.readFileSync(path.join(distDir, 'dialect-url-estimate.json'), 'utf8'))
+  await test('the build-time byte estimate matches what the server really sends', async () => {
+    assert.match(estimate.estimate, /modelled from a cookie-mode/)
+    for (const [chunk, predicted] of Object.entries(estimate.files.chunks)) {
+      const url = '/_next/static/' + served(chunk)
+      const plain = await get(url)
+      const gz = await get(url, { 'accept-encoding': 'gzip' })
+      assert.equal(plain.body.length, predicted.raw, `${url} raw`)
+      if (gz.headers['content-encoding'] === 'gzip') {
+        assert.ok(Math.abs(gz.body.length - predicted.gzip) <= Math.max(64, predicted.gzip * 0.1), `${url} gzip ${gz.body.length} vs ${predicted.gzip}`)
+      }
+    }
+    for (const [url, predicted] of Object.entries(estimate.files.tables)) {
+      const plain = await get(url)
+      assert.equal(plain.status, 200, url)
+      assert.equal(crypto.createHash('sha256').update(plain.body).digest('hex'), predicted.sha256, url)
+    }
+  })
+
   const nlHtml = (await get('/nl')).body.toString()
   const enHtml = (await get('/en')).body.toString()
   const scripts = (html) => [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1])
@@ -138,10 +170,11 @@ try {
     assert.deepEqual(chunkUrls(nlHtml), chunkUrls(enHtml))
     assert.ok(nlHtml.includes('Lever elke taal als zijn eigen bundel'))
     assert.ok(nlHtml.includes('Hallo, Ada!'))
+    for (const from of Object.keys(manifest.servedAs)) assert.ok(!nlHtml.includes(from), from)
   })
 
-  const lazyChunk = '/_next/static/' + lazyRel
-  const pageChunk = '/_next/static/' + chunkWith('home.greeting')
+  const lazyChunk = '/_next/static/' + served(lazyRel)
+  const pageChunk = '/_next/static/' + served(chunkWith('home.greeting'))
   const cacheable = [
     ['/nl', {}],
     ['/en', {}],

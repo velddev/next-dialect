@@ -32,11 +32,11 @@ for (const scale of scales) {
     locales: ['en', 'nl'],
   })
   results.scales[scale] = measured
-  console.log(`\nscale ${scale}x (runtime ${measured.runtime.raw} B raw, ${measured.runtime.gzip} B gzip)`)
+  console.log(`\nscale ${scale}x (runtime ${measured.runtime.raw} B raw, ${measured.runtime.gzip} B gzip; url figures are estimates: ${measured.estimate})`)
   for (const [page, byLocale] of Object.entries({ ...measured.pages, total: measured.total })) {
     for (const [locale, m] of Object.entries(byLocale)) {
       console.log(
-        `  ${page.padEnd(28)} ${locale} chunks ${m.chunks} tables ${m.tables}  cookie ${m.cookie.raw}/${m.cookie.gzip}  url ${m.url.raw}/${m.url.gzip}  (raw/gzip B)`
+        `  ${page.padEnd(28)} ${locale} chunks ${m.chunks} tables ${m.tables}  cookie ${m.cookie.raw}/${m.cookie.gzip}  url ~${m.url.raw}/~${m.url.gzip}  (raw/gzip B, url estimated)`
       )
     }
   }
