@@ -4,24 +4,24 @@ finish = "human-assisted"
 [[checks]]
 id = "unit"
 rung = "unit_tests"
-command = "npm install --prefer-offline --no-audit --no-fund && npm run test:unit"
+command = 'mkdir -p "$HOME/.cache/nsi-bin" && ln -sf "$HOME/.local/lib/corepack-0.36.0/dist/npm.js" "$HOME/.cache/nsi-bin/npm" && ln -sf "$HOME/.local/lib/corepack-0.36.0/dist/npx.js" "$HOME/.cache/nsi-bin/npx" && export PATH="$HOME/.cache/nsi-bin:$PATH" && npm install --prefer-offline --no-audit --no-fund && npm run test:unit'
 repo = "next-static-intl"
 timeout_s = 600
 light = true
 
 [[checks]]
-id = "example"
-rung = "end_to_end_tests"
-command = "npm install --prefer-offline --no-audit --no-fund && npx playwright install chromium && npm run test:example"
-repo = "next-static-intl"
-timeout_s = 2400
-
-[[checks]]
 id = "website"
 rung = "integration_tests"
-command = "npm install --prefer-offline --no-audit --no-fund && npm run website:build"
+command = 'mkdir -p "$HOME/.cache/nsi-bin" && ln -sf "$HOME/.local/lib/corepack-0.36.0/dist/npm.js" "$HOME/.cache/nsi-bin/npm" && ln -sf "$HOME/.local/lib/corepack-0.36.0/dist/npx.js" "$HOME/.cache/nsi-bin/npx" && export PATH="$HOME/.cache/nsi-bin:$PATH" && npm install --prefer-offline --no-audit --no-fund && npm run website:build'
 repo = "next-static-intl"
 timeout_s = 1200
+
+[[checks]]
+id = "example"
+rung = "end_to_end_tests"
+command = 'mkdir -p "$HOME/.cache/nsi-bin" && ln -sf "$HOME/.local/lib/corepack-0.36.0/dist/npm.js" "$HOME/.cache/nsi-bin/npm" && ln -sf "$HOME/.local/lib/corepack-0.36.0/dist/npx.js" "$HOME/.cache/nsi-bin/npx" && export PATH="$HOME/.cache/nsi-bin:$PATH" && npm install --prefer-offline --no-audit --no-fund && npx playwright install chromium && npm run test:example'
+repo = "next-static-intl"
+timeout_s = 2400
 
 [triggers.base]
 plugin = "blok"
