@@ -337,12 +337,12 @@ function dialectSettings(ssr) {
 
 await test('catalog layouts: static reads <locale>/messages.json, SSR reads flat <locale>.json, both fall back per key', async () => {
   assert.deepEqual(dialectSettings(false), { messages: './messages', messagesPattern: '{locale}/messages.json' })
-  assert.deepEqual(dialectSettings(true), { messages: './messages-flat', messagesPattern: '{locale}.json' })
+  assert.deepEqual(dialectSettings(true), { messages: './.dialect/flat-messages', messagesPattern: '{locale}.json' })
   for (const locale of ['en', 'nl']) {
     const folder = path.join(root, 'messages', locale, 'messages.json')
-    const flat = path.join(root, 'messages-flat', locale + '.json')
-    assert.ok(fs.statSync(folder).isFile() && fs.lstatSync(flat).isSymbolicLink())
-    assert.equal(fs.realpathSync(flat), fs.realpathSync(folder), `${locale}: flat and folder catalogs diverged`)
+    const flat = path.join(root, '.dialect', 'flat-messages', locale + '.json')
+    assert.ok(fs.lstatSync(folder).isFile() && fs.lstatSync(flat).isFile())
+    assert.equal(fs.readFileSync(flat, 'utf8'), fs.readFileSync(folder, 'utf8'), `${locale}: flat catalog is not the folder catalog`)
   }
   const nl = JSON.parse(fs.readFileSync(path.join(root, 'messages', 'nl', 'messages.json'), 'utf8'))
   assert.equal(nl.complex?.escapes, undefined, 'fixture key must stay missing from nl')
