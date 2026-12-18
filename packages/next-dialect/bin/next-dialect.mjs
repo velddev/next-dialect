@@ -5,6 +5,7 @@ import path from 'node:path'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
+import { DIALECT_CONFIG } from '../src/config.mjs'
 
 const cmd = process.argv[2]
 const cwd = process.cwd()
@@ -18,14 +19,14 @@ async function loadConfig() {
 }
 
 const cfg = await loadConfig()
-const dialect = cfg.__dialect
+const dialect = cfg[DIALECT_CONFIG]
 if (!dialect) {
   throw new Error('[next-dialect] next.config must use withDialect(...) from next-dialect/config')
 }
 
 if (cmd === 'build') {
   const req = createRequire(path.join(cwd, 'package.json'))
-  const build = spawnSync(process.execPath, [req.resolve('next/dist/bin/next'), 'build'], {
+  const build = spawnSync(process.execPath, [req.resolve('next/dist/bin/next'), 'build', ...process.argv.slice(3)], {
     stdio: 'inherit',
     cwd,
   })

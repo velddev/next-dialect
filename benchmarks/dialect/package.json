@@ -4,13 +4,13 @@
   "type": "module",
   "scripts": {
     "gen": "node gen.mjs",
-    "build": "node gen.mjs && next-dialect build",
+    "build": "node gen.mjs && next-dialect build --webpack",
     "start": "next-dialect start"
   },
   "dependencies": {
-    "next": "15.1.6",
+    "next": "16.4.6",
     "next-dialect": "file:../../packages/next-dialect",
-    "react": "19.0.0",
-    "react-dom": "19.0.0"
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
   }
 }

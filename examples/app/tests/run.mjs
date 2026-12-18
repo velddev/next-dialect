@@ -62,6 +62,11 @@ function findChunk(dir, needle) {
   return hits
 }
 
+const rootMainFiles = JSON.parse(
+  fs.readFileSync(path.join(root, '.next', 'build-manifest.json'), 'utf8')
+).rootMainFiles.map((f) => '/_next/' + f)
+const isFrameworkChunk = (url) => rootMainFiles.some((f) => url.endsWith(f))
+
 const results = []
 async function test(name, fn) {
   try {
@@ -257,7 +262,8 @@ await test('asset URLs: localized chunks prefixed, shared chunks left shared', a
   assert.match(body, /\/nl\/_next\/static\/chunks\//)
   // ... while framework chunks keep a single URL (one cache entry for all
   // locales). That asymmetry is the point of the proxy.
-  assert.match(body, /"\/_next\/static\/chunks\/main-app/)
+  const shared = [...body.matchAll(/"(\/_next\/static\/chunks\/[^"\\]+)/g)].map((m) => m[1])
+  assert.ok(shared.some(isFrameworkChunk), 'framework chunks lost their shared URL')
   assert.ok(!TOKEN_LEAK.test(body), 'token leaked into HTML')
 })
 
@@ -268,7 +274,7 @@ await test('proxy: only string-bearing chunks get locale-specific URLs', async (
   assert.ok(prefixed.length > 0, 'no localized chunk was locale-prefixed')
   assert.ok(shared.length > 0, 'framework chunks should keep one shared URL')
   // The big vendor/framework chunks must not be duplicated per locale.
-  assert.ok(shared.some((u) => /chunks\/main-app|chunks\/\d+-/.test(u)))
+  assert.ok(shared.some((u) => isFrameworkChunk(u.slice(1))))
 })
 
 await test('proxy: rewrites the same chunk per locale on demand', async () => {
@@ -293,7 +299,9 @@ await test('proxy: un-prefixed localized chunk resolves via cookie (lazy chunks)
   assert.ok(viaCookie.body.includes('Wissel status'))
   assert.match(viaCookie.headers.get('vary') || '', /Cookie/)
   // A shared chunk is passed through to Next, not the proxy.
-  const shared = /"(\/_next\/static\/chunks\/main-app[^"]+)/.exec(body)[1]
+  const shared = [...body.matchAll(/"(\/_next\/static\/chunks\/[^"\\]+)/g)]
+    .map((m) => m[1])
+    .find(isFrameworkChunk)
   const sharedRes = await get(SSR + shared)
   assert.equal(sharedRes.status, 200)
   // Shared chunks must not vary by locale (Accept-Encoding is Next's own).
