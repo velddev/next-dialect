@@ -182,3 +182,71 @@ test('no sentinel tokens or raw keys in the rendered DOM', async ({ page }) => {
   expect(body).not.toContain('home.')
   expect(body).not.toContain('status.')
 })
+
+const HOME_TABLE = /\/_next\/static\/dialect\/nl\.[0-9a-f]+\/[0-9a-f-]+\.js$/
+
+async function homeTableUrl(request) {
+  const html = await (await request.get(base + '/nl')).text()
+  return [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]).find((src) => HOME_TABLE.test(src))
+}
+
+test('nl: a table that 404s before hydration is fetched again and the page still works', async ({ page, request }) => {
+  const table = await homeTableUrl(request)
+  let served = 0
+  await page.route('**' + table, (route) => (served++ === 0 ? route.fulfill({ status: 404, body: '' }) : route.continue()))
+  const errors = trackConsole(page)
+  await page.goto(base + '/nl')
+  await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
+  await page.getByRole('button', { name: 'Wissel status' }).click()
+  await expect(page.getByTestId('status-template')).toHaveText('Pending')
+  expect(served).toBe(2)
+  await expect(page.getByTestId('dialect-error')).toHaveCount(0)
+  expect(errors.filter((e) => !/404/.test(e))).toEqual([])
+})
+
+test('nl: a malformed table ends in a visible error instead of suspending forever', async ({ page, request }) => {
+  const table = await homeTableUrl(request)
+  let served = 0
+  await page.route('**' + table, (route) => {
+    served++
+    return route.fulfill({ status: 200, contentType: 'text/javascript', body: 'void "not a table"' })
+  })
+  const started = Date.now()
+  await page.goto(base + '/nl')
+  await expect(page.getByTestId('dialect-error')).toContainText('registered no messages', { timeout: 15_000 })
+  expect(Date.now() - started).toBeLessThan(15_000)
+  expect(served).toBeGreaterThanOrEqual(1)
+  const file = table.slice(table.lastIndexOf('/'))
+  expect(await page.evaluate((f) => document.querySelectorAll(`script[src$="${f}"]`).length, file)).toBe(2)
+})
+
+test('nl: what the browser really downloads matches the build-time byte estimate', async ({ page }) => {
+  const fs = await import('node:fs')
+  const path = await import('node:path')
+  const dist = path.join(process.cwd(), '.next')
+  const estimate = JSON.parse(fs.readFileSync(path.join(dist, 'dialect-url-estimate.json'), 'utf8'))
+  const { servedAs } = JSON.parse(fs.readFileSync(path.join(dist, 'dialect-url-locale.json'), 'utf8'))
+  const predicted = {
+    ...Object.fromEntries(Object.entries(estimate.files.chunks).map(([rel, p]) => ['/_next/static/' + (servedAs[rel] || rel), p])),
+    ...estimate.files.tables,
+  }
+  const seen = []
+  page.on('requestfinished', async (req) => {
+    const { pathname } = new URL(req.url())
+    if (!predicted[pathname]) return
+    const res = await req.response()
+    const sizes = await req.sizes()
+    seen.push({ pathname, raw: (await res.body()).length, wire: sizes.responseBodySize, encoding: res.headers()['content-encoding'] })
+  })
+  await page.goto(base + '/nl')
+  await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
+  await page.getByRole('button', { name: 'Laad lazy paneel' }).click()
+  await expect(page.getByTestId('lazy-panel')).toContainText('Lazy geladen')
+  await expect.poll(() => seen.filter((s) => HOME_TABLE.test(s.pathname)).length).toBeGreaterThanOrEqual(2)
+  for (const s of seen) {
+    const p = predicted[s.pathname]
+    expect(s.raw, s.pathname).toBe(p.raw)
+    if (s.encoding === 'gzip') expect(Math.abs(s.wire - p.gzip), `${s.pathname} ${s.wire} vs ${p.gzip}`).toBeLessThanOrEqual(Math.max(64, p.gzip * 0.1))
+  }
+  expect(seen.some((s) => !HOME_TABLE.test(s.pathname))).toBe(true)
+})

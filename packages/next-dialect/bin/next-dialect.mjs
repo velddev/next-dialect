@@ -77,13 +77,21 @@ if (cmd === 'build') {
     const { emitUrlLocaleAssets } = await import(
       new URL('../src/url-locale-build.mjs', import.meta.url).href
     )
-    const report = emitUrlLocaleAssets({
+    const { measureTranslationBytes } = await import(
+      new URL('../src/url-locale-measure.mjs', import.meta.url).href
+    )
+    const settings = {
       distDir: path.resolve(cwd, cfg.distDir || '.next'),
       messages: process.env.DIALECT_MESSAGES,
       locales: dialect.locales,
       defaultLocale: dialect.defaultLocale,
       assetPrefix: process.env.DIALECT_ASSET_PREFIX,
-    })
+    }
+    const estimate = measureTranslationBytes(settings)
+    if (Object.keys(estimate.files.chunks).length) {
+      fs.writeFileSync(path.join(settings.distDir, 'dialect-url-estimate.json'), JSON.stringify(estimate, null, 2))
+    }
+    const report = emitUrlLocaleAssets(settings)
     console.log(
       `next-dialect: ${report.neutralized} chunk(s) made locale-neutral, ${report.tables} ` +
         `per-chunk table(s) across ${dialect.locales.length} locale(s) — serve with \`next start\`.`

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import zlib from 'node:zlib'
 import { createRequire } from 'node:module'
@@ -5,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import {
   ancestorEntries,
   buildLocaleTables,
-  chunkEpilogue,
+  neutralChunkSource,
   readSegmentChunks,
   scanTokenizedChunks,
   segmentGroups,
@@ -47,10 +48,17 @@ export function measureTranslationBytes({ distDir, messages, locales, defaultLoc
   const built = buildLocaleTables({ chunkKeys, groups, messages, locales, defaultLocale, assetPrefix })
 
   const code = {}
+  const files = { chunks: {}, tables: {} }
+  const predict = (body) => ({
+    sha256: crypto.createHash('sha256').update(body).digest('hex'),
+    raw: len(body),
+    gzip: gz(body),
+  })
   for (const { rel, content, neutral } of chunks) {
     const stripped = content.replace(TOKEN_RE, '')
     const base = { raw: len(stripped), gzip: gz(stripped) }
-    const neutralCode = neutral.out + chunkEpilogue(rel)
+    const neutralCode = neutralChunkSource(rel, neutral)
+    files.chunks[rel] = predict(neutralCode)
     code[rel] = {
       lookups: (neutral.out.match(/__DIALECT__\.[gL]\(/g) || []).length,
       url: { raw: len(neutralCode) - base.raw, gzip: gz(neutralCode) - base.gzip },
@@ -64,7 +72,8 @@ export function measureTranslationBytes({ distDir, messages, locales, defaultLoc
 
   const tableCost = (locale, rels) => {
     const url = built.bases[locale] + tableFile(rels)
-    const body = tableScript(rels.map((rel) => built.entries[locale][rel]))
+    const body = tableScript(built.bases[locale], rels.map((rel) => built.entries[locale][rel]))
+    files.tables[url] = predict(body)
     const reference = `<script src="${url}" async=""></script>:HL["${url}","script"]`
     return { raw: len(body) + len(reference), gzip: gz(body) + gz(reference) - EMPTY_GZIP }
   }
@@ -103,10 +112,24 @@ export function measureTranslationBytes({ distDir, messages, locales, defaultLoc
     ])
     total[locale] = { ...m, url: add(m.url, RUNTIME_BYTES) }
   }
-  return { pages, total, runtime: RUNTIME_BYTES, lazy }
+  const lazyChunks = Object.fromEntries(
+    lazy.map((rel) => [rel, Object.fromEntries(locales.map((locale) => [locale, measure(locale, [rel], [[rel]])]))])
+  )
+  const routes = Object.fromEntries(
+    entries.filter(isPage).map((entry) => {
+      const route = [...ancestorEntries(entries, entry), entry]
+      return [entry, {
+        chunks: [...new Set(route.flatMap((e) => segments[e]))].filter((rel) => code[rel]),
+        tables: route.filter((e) => groups[e]).map((e) => tableFile(groups[e])),
+      }]
+    })
+  )
+  return { estimate: ESTIMATE, pages, total, runtime: RUNTIME_BYTES, lazy, lazyChunks, routes, files }
 }
 
-export const URL_MODE_BUDGET = { perTableGzip: 256, perLookupGzip: 3 }
+export const ESTIMATE = 'url mode modelled from a cookie-mode (tokenized) build, gzip level 9'
+
+export const URL_MODE_BUDGET = { perTableGzip: 288, perLookupGzip: 3, runtimeGzip: 1024 }
 
 export function urlModeOverhead(m, runtime) {
   return m.url.gzip - m.cookie.gzip - runtime.gzip
@@ -129,6 +152,21 @@ export function overBudget(measured, budget = URL_MODE_BUDGET) {
         )
       }
     }
+  }
+  for (const [rel, byLocale] of Object.entries(measured.lazyChunks || {})) {
+    for (const [locale, m] of Object.entries(byLocale)) {
+      const overhead = m.url.gzip - m.cookie.gzip
+      const allowance = urlModeAllowance(m, budget)
+      if (overhead > allowance) {
+        failures.push(
+          `lazy ${rel} ${locale}: url mode costs ${overhead} B gzip over cookie mode, allowance ${allowance} B ` +
+            `(${m.tables} table file(s), ${m.lookups} lookup(s))`
+        )
+      }
+    }
+  }
+  if (measured.runtime.gzip > budget.runtimeGzip) {
+    failures.push(`runtime is ${measured.runtime.gzip} B gzip, budget ${budget.runtimeGzip} B`)
   }
   return failures
 }

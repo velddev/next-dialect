@@ -40,8 +40,12 @@ export function tableEntry(rel, values) {
   return `[${JSON.stringify(chunkId(rel))},${JSON.stringify(values).replace(/</g, '\\u003c')}]`
 }
 
-export function tableScript(entries) {
-  return `${INIT}.push(${entries.join(',')});`
+export function tableScript(base, entries) {
+  return `${INIT}.push([${JSON.stringify(base)},${entries.join(',')}]);`
+}
+
+export function neutralChunkSource(rel, neutral) {
+  return tableKeys(neutral.keys).length ? neutral.out + chunkEpilogue(rel) : neutral.out
 }
 
 export function tableFile(rels) {
@@ -159,7 +163,7 @@ export function buildLocaleTables({
       const name = tableFile(group)
       if (written.has(name)) continue
       written.add(name)
-      files.push([dir + name, tableScript(group.map((rel) => own[rel]))])
+      files.push([dir + name, tableScript(bases[locale], group.map((rel) => own[rel]))])
     }
   }
   return { bases, entries, files, errors }

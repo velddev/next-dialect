@@ -18,12 +18,14 @@ const require_ = createRequire(import.meta.url)
 const tokens = require_('../src/compiler/tokens.cjs')
 const catalogs = require_('../src/compiler/catalog.cjs')
 const { NextRequest, NextResponse } = await import('next/server')
+const { NextFetchEvent } = require_('next/dist/server/web/spec-extension/fetch-event.js')
 const {
   ancestorEntries,
   buildLocaleTables,
   chunkEpilogue,
   chunkId,
   neutralizeChunk,
+  neutralChunkSource,
   readSegmentChunks,
   segmentGroups,
   segmentTableUrls,
@@ -31,7 +33,7 @@ const {
   urlLocaleState,
   URL_LOCALE_MANIFEST,
 } = await import('../src/url-locale.mjs')
-const { emitUrlLocaleAssets } = await import('../src/url-locale-build.mjs')
+const { emitUrlLocaleAssets, versionedName } = await import('../src/url-locale-build.mjs')
 const { installUrlTables } = await import('../src/runtime/url-tables.js')
 const { createUrlLocaleProxy } = await import('../src/url-proxy.mjs')
 const { createDialectProxy } = await import('../src/next-proxy.mjs')
@@ -73,20 +75,55 @@ test('neutralizeChunk: lookups index the chunk table, @locale reads the document
   assert.match(chunkEpilogue(rel), new RegExp(`^\\n;\\(self.__DIALECT__=self.__DIALECT__\\|\\|\\[\\]\\).push\\(${id}\\);\\n$`))
 })
 
-function browser(lang) {
+class FakeScript {
+  constructor(src) {
+    this.src = src
+    this.listeners = {}
+  }
+  getAttribute(name) {
+    return name === 'src' ? this.src : null
+  }
+  addEventListener(type, fn) {
+    ;(this.listeners[type] = this.listeners[type] || []).push(fn)
+  }
+  fire(type) {
+    for (const fn of this.listeners[type] || []) fn()
+  }
+}
+
+function browser(lang, { listed = [], finished = [] } = {}) {
   const appended = []
+  const timers = []
+  const head = listed.map((src) => new FakeScript(src))
   const ctx = {
     console: { error: () => {} },
+    setTimeout: (fn) => timers.push(fn),
+    clearTimeout: () => {},
+    performance: { getEntriesByName: (src) => (finished.includes(src) ? [{ name: src }] : []) },
     document: {
       documentElement: { lang },
-      head: { appendChild: (s) => appended.push(s) },
-      querySelectorAll: () => [],
-      createElement: () => ({ addEventListener() {} }),
+      head: {
+        appendChild: (script) => {
+          appended.push(script)
+          head.push(script)
+        },
+      },
+      querySelectorAll: (selector) => {
+        const prefix = selector.match(/\^="([^"]*)"/)[1]
+        return head.filter((script) => script.src.startsWith(prefix))
+      },
+      createElement: () => new FakeScript(''),
     },
   }
   ctx.self = ctx
   vm.createContext(ctx)
-  return { ctx, appended }
+  const install = (locale, base) => vm.runInContext(`(${installUrlTables.toString()})(${JSON.stringify(locale)}, ${JSON.stringify(base)})`, ctx)
+  const serve = (script, body) => {
+    if (body) vm.runInContext(body, ctx)
+    script.fire('load')
+  }
+  const runTimers = () => timers.splice(0).forEach((fn) => fn())
+  return { ctx, appended, head, install, serve, runTimers }
 }
 
 test('neutralized chunk + its table evaluate to exactly what substitution inlines', () => {
@@ -109,10 +146,10 @@ test('neutralized chunk + its table evaluate to exactly what substitution inline
     const catalog = catalogs.loadResolved(FIXTURES, locale, 'en')
     const inlined = tokens.replaceTokens(chunk, { catalog, locale }).out
     const run = (code, table) => {
-      const { ctx } = browser(locale)
+      const { ctx, install } = browser(locale)
       ctx.module = { exports: null }
       if (table) {
-        vm.runInContext(`(${installUrlTables.toString()})(undefined, "/b/")`, ctx)
+        install(locale, built.bases[locale])
         vm.runInContext(table, ctx)
       }
       vm.runInContext(code, ctx)
@@ -199,40 +236,117 @@ function readError(ctx, code) {
   assert.fail('expected the read to throw')
 }
 
+const EN = '/_next/static/dialect/en.1/'
+const NL = '/_next/static/dialect/nl.1/'
+const table = (base, id, values) => `(self.__DIALECT__=self.__DIALECT__||[]).push([${JSON.stringify(base)},[${JSON.stringify(id)},${JSON.stringify(values)}]])`
+const read = (ctx, id = 'abc') => vm.runInContext(`self.__DIALECT__.g(${JSON.stringify(id)},0)`, ctx)
+
 test('runtime: a lookup before its table arrives is a loud error React can suspend on, then resolves', async () => {
-  const { ctx, appended } = browser('nl')
+  const { ctx, appended, install, serve } = browser('nl')
   vm.runInContext(`self.__DIALECT__=["abc"]`, ctx)
-  vm.runInContext(`(${installUrlTables.toString()})("nl", "/t/nl.1/")`, ctx)
-  assert.equal(appended.length, 1)
-  assert.equal(appended[0].src, '/t/nl.1/abc.js')
+  install('nl', NL)
+  assert.deepEqual(appended.map((s) => s.src), [NL + 'abc.js'])
   const early = readError(ctx, `self.__DIALECT__.g("abc",0)`)
   assert.equal(typeof early.then, 'function')
-  assert.match(early.message, /still loading\. Read translations while rendering/)
+  assert.match(early.message, /still loading: call t\(\) while rendering/)
   assert.equal(String(early).startsWith('Error: [next-dialect]'), true)
-  vm.runInContext(`(self.__DIALECT__=self.__DIALECT__||[]).push(["abc",["Hallo"]])`, ctx)
+  serve(appended[0], table(NL, 'abc', ['Hallo']))
   await early
-  assert.equal(vm.runInContext(`self.__DIALECT__.g("abc",0)`, ctx), 'Hallo')
+  assert.equal(read(ctx), 'Hallo')
   assert.equal(vm.runInContext(`self.__DIALECT__.L()`, ctx), 'nl')
 })
 
 test('runtime: a lookup for a chunk nobody announced fetches its table instead of returning ""', () => {
-  const { ctx, appended } = browser('en')
-  vm.runInContext(`(${installUrlTables.toString()})("en", "/t/en.1/")`, ctx)
+  const { ctx, appended, install } = browser('en')
+  install('en', EN)
   assert.equal(typeof readError(ctx, `self.__DIALECT__.g("def",3)`).then, 'function')
-  assert.deepEqual(appended.map((s) => s.src), ['/t/en.1/def.js'])
+  assert.deepEqual(appended.map((s) => s.src), [EN + 'def.js'])
 })
 
-test('runtime: a table that fails to load is an error, not a retry loop or an empty string', async () => {
-  const { ctx, appended } = browser('en')
-  let fail
-  ctx.document.createElement = () => ({ addEventListener: (type, fn) => type === 'error' && (fail = fn) })
-  vm.runInContext(`(${installUrlTables.toString()})("en", "/t/en.1/")`, ctx)
+test('runtime: a same-document locale switch never shows the old locale, even when its responses arrive late', async () => {
+  const { ctx, appended, install, serve } = browser('en')
+  install('en', EN)
+  vm.runInContext(`self.__DIALECT__.push("abc", "def")`, ctx)
+  serve(appended[0], table(EN, 'abc', ['Hello']))
+  assert.equal(read(ctx), 'Hello')
+
+  install('nl', NL)
+  const switching = readError(ctx, `self.__DIALECT__.g("abc",0)`)
+  assert.equal(typeof switching.then, 'function', 'English table must not answer for Dutch')
+  const nlScript = appended.find((s) => s.src === NL + 'abc.js')
+  assert.ok(nlScript)
+
+  serve(appended.find((s) => s.src === EN + 'def.js'), table(EN, 'def', ['Late English']))
+  assert.equal(typeof readError(ctx, `self.__DIALECT__.g("def",0)`).then, 'function')
+  serve(nlScript, table(NL, 'abc', ['Hallo']))
+  await switching
+  assert.equal(read(ctx), 'Hallo')
+  vm.runInContext(table(EN, 'abc', ['Hello again']), ctx)
+  assert.equal(read(ctx), 'Hallo')
+
+  install('en', EN)
+  assert.equal(read(ctx), 'Hello again')
+  assert.equal(read(ctx, 'def'), 'Late English')
+})
+
+test('runtime: a preinit table that already 404ed before hydration falls back to the chunk table', async () => {
+  const listed = NL + 'abc-def.js'
+  const { ctx, appended, install, serve } = browser('nl', { listed: [listed], finished: [listed] })
+  vm.runInContext(`self.__DIALECT__=["abc"]`, ctx)
+  install('nl', NL)
+  assert.deepEqual(appended.map((s) => s.src), [NL + 'abc.js'])
   const pending = readError(ctx, `self.__DIALECT__.g("abc",0)`)
-  fail()
+  serve(appended[0], table(NL, 'abc', ['Hallo']))
+  await pending
+  assert.equal(read(ctx), 'Hallo')
+})
+
+test('runtime: a preinit table that errors or never answers is replaced by the chunk table, once', async () => {
+  const listed = NL + 'abc-def.js'
+  const { ctx, appended, head, install, runTimers } = browser('nl', { listed: [listed] })
+  vm.runInContext(`self.__DIALECT__=["abc","def"]`, ctx)
+  install('nl', NL)
+  assert.deepEqual(appended, [])
+  head[0].fire('error')
+  assert.deepEqual(appended.map((s) => s.src), [NL + 'abc.js', NL + 'def.js'])
+  runTimers()
+  runTimers()
+  assert.equal(appended.length, 2)
+  assert.match(readError(ctx, `self.__DIALECT__.g("abc",0)`).message, /abc\.js timed out/)
+
+  const silent = browser('nl', { listed: [listed] })
+  vm.runInContext(`self.__DIALECT__=["abc"]`, silent.ctx)
+  silent.install('nl', NL)
+  assert.deepEqual(silent.appended, [])
+  silent.runTimers()
+  assert.deepEqual(silent.appended.map((s) => s.src), [NL + 'abc.js'])
+})
+
+test('runtime: a malformed table settles as an error instead of suspending forever', async () => {
+  const listed = NL + 'abc.js'
+  const { ctx, appended, head, install, serve } = browser('nl', { listed: [listed] })
+  vm.runInContext(`self.__DIALECT__=["abc"]`, ctx)
+  install('nl', NL)
+  const pending = readError(ctx, `self.__DIALECT__.g("abc",0)`)
+  serve(head[0], 'void 0')
+  assert.deepEqual(appended.map((s) => s.src), [NL + 'abc.js'])
+  serve(appended[0], 'void 0')
   await pending
   const failure = readError(ctx, `self.__DIALECT__.g("abc",0)`)
   assert.equal(failure.then, undefined)
-  assert.match(failure.message, /messages failed to load: \/t\/en\.1\/abc\.js/)
+  assert.match(failure.message, /abc\.js registered no messages/)
+  assert.equal(appended.length, 1)
+})
+
+test('runtime: a chunk table that fails to load is an error, not a retry loop or an empty string', async () => {
+  const { ctx, appended, install } = browser('en')
+  install('en', EN)
+  const pending = readError(ctx, `self.__DIALECT__.g("abc",0)`)
+  appended[0].fire('error')
+  await pending
+  const failure = readError(ctx, `self.__DIALECT__.g("abc",0)`)
+  assert.equal(failure.then, undefined)
+  assert.match(failure.message, /\/en\.1\/abc\.js failed to load/)
   assert.equal(appended.length, 1)
 })
 
@@ -329,33 +443,74 @@ test('segment chunks come from Turbopack entryJSFiles and from webpack client-mo
 
 const settings = (distDir) => ({ distDir, messages: FIXTURES, locales: LOCALES, defaultLocale: 'en' })
 
-test('emit: neutralizes in place, writes per-chunk and segment tables + manifest, idempotent', () => {
+test('emit: neutralizes, versions chunk names and their references, writes tables + manifest, idempotent', () => {
+  const A = 'chunks/0aaaaaaaaaaa1.js'
+  const B = 'chunks/980-94e866c009073027.js'
+  const L = 'chunks/1llllllllllll.js'
+  const sources = {
+    [A]: `x("\\x01plain\\x01","\\x01@locale\\x01")`,
+    [B]: `y("\\x01plural\\x01")`,
+    [L]: `z("\\x01@locale\\x01")`,
+  }
   const distDir = fakeBuild({
-    'static/chunks/a.js': `x("\\x01plain\\x01","\\x01@locale\\x01")`,
-    'static/chunks/b.js': `y("\\x01plural\\x01")`,
-    'static/chunks/shared.js': 'z()',
+    ...Object.fromEntries(Object.entries(sources).map(([rel, src]) => ['static/' + rel, src])),
+    'static/chunks/shared.js': 'load("static/chunks/0aaaaaaaaaaa1.js");map={980:"94e866c009073027"}',
+    'server/app/[locale]/page.html': '<script src="/_next/static/chunks/980-94e866c009073027.js"></script>',
+    'cache/turbopack/0aaaaaaaaaaa1': 'untouched 0aaaaaaaaaaa1',
     'server/app/[locale]/page_client-reference-manifest.js': rscManifest('/[locale]/page', {
-      entryJSFiles: { '[project]/app/[locale]/page': ['static/chunks/shared.js', 'static/chunks/a.js', 'static/chunks/b.js'] },
+      entryJSFiles: { '[project]/app/[locale]/page': ['static/chunks/shared.js', 'static/' + A, 'static/' + B, 'static/' + L] },
     }),
   })
   const before = urlLocaleState(settings(distDir))
   const report = emitUrlLocaleAssets(settings(distDir))
   assert.deepEqual(report.bases, before.bases)
-  assert.equal(report.neutralized, 2)
+  assert.equal(report.neutralized, 3)
   assert.equal(report.tables, 6)
-  const a = fs.readFileSync(path.join(distDir, 'static/chunks/a.js'), 'utf8')
-  assert.equal(a, neutralizeChunk('chunks/a.js', `x("\\x01plain\\x01","\\x01@locale\\x01")`).out + chunkEpilogue('chunks/a.js'))
-  assert.equal(fs.readFileSync(path.join(distDir, 'static/chunks/shared.js'), 'utf8'), 'z()')
   const after = urlLocaleState(settings(distDir))
   assert.deepEqual(after, JSON.parse(fs.readFileSync(path.join(distDir, URL_LOCALE_MANIFEST), 'utf8')))
   assert.deepEqual(after.bases, before.bases)
-  assert.deepEqual(after.groups, { '[project]/app/[locale]/page': ['chunks/a.js', 'chunks/b.js'] })
+  assert.deepEqual(after.groups, { '[project]/app/[locale]/page': [A, B] })
+
+  for (const [rel, src] of Object.entries(sources)) {
+    const served = after.servedAs[rel]
+    assert.notEqual(served, rel)
+    assert.equal(served.length, rel.length)
+    assert.ok(!fs.existsSync(path.join(distDir, 'static', rel)), rel)
+    assert.equal(
+      fs.readFileSync(path.join(distDir, 'static', served), 'utf8'),
+      neutralChunkSource(rel, neutralizeChunk(rel, src))
+    )
+  }
+  assert.match(after.servedAs[B], /^chunks\/980-[0-9a-f]{16}\.js$/)
+  assert.match(after.servedAs[A], /^chunks\/[0-9a-z]{13}\.js$/)
+  const read = (rel) => fs.readFileSync(path.join(distDir, rel), 'utf8')
+  assert.equal(read('static/' + after.servedAs[A]).endsWith(chunkEpilogue(A)), true)
+  assert.equal(read('static/' + after.servedAs[L]), neutralizeChunk(L, sources[L]).out, '@locale-only chunk asks for no table')
+  assert.equal(read('static/' + after.servedAs[L]), 'z(self.__DIALECT__.L())')
+  assert.ok(read('static/chunks/shared.js').includes(after.servedAs[A].slice('chunks/'.length)))
+  assert.ok(read('static/chunks/shared.js').includes(after.servedAs[B].slice('chunks/980-'.length, -3)))
+  assert.ok(read('server/app/[locale]/page.html').includes(after.servedAs[B]))
+  assert.equal(read('cache/turbopack/0aaaaaaaaaaa1'), 'untouched 0aaaaaaaaaaa1')
+  assert.deepEqual(Object.keys(readSegmentChunks(distDir)).length, 1)
+
   for (const url of segmentTableUrls(after, 'nl', '[locale]/page')) {
     assert.ok(fs.existsSync(path.join(distDir, url.replace('/_next/', ''))), url)
   }
-  assert.deepEqual(emitUrlLocaleAssets(settings(distDir)).bases, before.bases)
-  assert.equal(fs.readFileSync(path.join(distDir, 'static/chunks/a.js'), 'utf8'), a)
+  assert.ok(!fs.readdirSync(path.join(distDir, after.bases.nl.replace('/_next/', ''))).includes(chunkId(L) + '.js'))
+
+  const again = emitUrlLocaleAssets(settings(distDir))
+  assert.deepEqual(again.bases, before.bases)
+  assert.deepEqual(urlLocaleState(settings(distDir)), after)
   fs.rmSync(distDir, { recursive: true })
+})
+
+test('versionedName keeps the name shape and changes with content and rewrite version', () => {
+  const a = versionedName('chunks/0aaaaaaaaaaa1.js', 'one')
+  const b = versionedName('chunks/0aaaaaaaaaaa1.js', 'two')
+  assert.equal(a.token, '0aaaaaaaaaaa1')
+  assert.notEqual(a.rel, b.rel)
+  assert.equal(versionedName('chunks/0aaaaaaaaaaa1.js', 'one').rel, a.rel)
+  assert.equal(versionedName('chunks/a.js', 'one'), null)
 })
 
 test('emit: refuses tokens it cannot turn into lookups and leaves the build untouched', () => {
@@ -414,6 +569,21 @@ test('proxy: composes with an upstream middleware, keeping its response', async 
 
   const later = await dialect(req('/nl'), Promise.resolve(NextResponse.next()))
   assert.equal(later.headers.get('content-language'), 'nl')
+})
+
+test('proxy: the factory exported directly as a Next proxy ignores the NextFetchEvent Next passes second', async () => {
+  for (const proxy of [createUrlLocaleProxy({ locales: LOCALES }), createDialectProxy({ locales: LOCALES, localeSource: 'url' })]) {
+    const request = req('/nl/dynamic')
+    const event = new NextFetchEvent({ request, page: '/proxy' })
+    const res = await proxy(request, event)
+    assert.ok(res instanceof Response)
+    assert.equal(res.headers.get('x-middleware-next'), '1')
+    assert.equal(res.headers.get('content-language'), 'nl')
+    const root = await proxy(req('/'), new NextFetchEvent({ request: req('/'), page: '/proxy' }))
+    assert.equal(root.headers.get('content-language'), null)
+  }
+  const later = await createUrlLocaleProxy({ locales: LOCALES })(req('/en'), Promise.resolve(undefined))
+  assert.equal(later.headers.get('content-language'), 'en')
 })
 
 test('createDialectProxy({ localeSource: "url" }) is the URL-segment proxy', () => {
