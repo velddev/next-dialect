@@ -72,6 +72,23 @@ if (cmd === 'build') {
       )
     }
   }
+  if (dialect.localeSource === 'url') {
+    const { emitUrlLocaleAssets } = await import(
+      new URL('../src/url-locale-build.mjs', import.meta.url).href
+    )
+    const report = emitUrlLocaleAssets({
+      distDir: path.resolve(cwd, cfg.distDir || '.next'),
+      messages: process.env.DIALECT_MESSAGES,
+      locales: dialect.locales,
+      defaultLocale: dialect.defaultLocale,
+      assetPrefix: process.env.DIALECT_ASSET_PREFIX,
+    })
+    console.log(
+      `next-dialect: ${report.neutralized} chunk(s) made locale-neutral, ${report.keys} key(s) in ` +
+        `${dialect.locales.length} per-locale table(s) — serve with \`next start\`.`
+    )
+    process.exit(0)
+  }
   console.log('next-dialect: build ready — run `next-dialect start` to serve it.')
 } else if (cmd === 'start') {
   const { createDialectServer } = await import(new URL('../src/server.mjs', import.meta.url).href)

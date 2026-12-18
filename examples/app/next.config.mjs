@@ -1,6 +1,7 @@
 import { withDialect } from 'next-dialect/config'
 
 const ssr = process.env.DIALECT_SSR === '1'
+const urlLocale = process.env.DIALECT_URL === '1'
 
 export default withDialect(
   {
@@ -9,7 +10,12 @@ export default withDialect(
     //  - DIALECT_SSR=1: server build + `next-dialect start` (bundle proxy);
     //    the *.ssr.jsx pages (force-dynamic, ISR) exist only in this flow.
     output: ssr ? undefined : 'export',
-    pageExtensions: ssr ? ['ssr.jsx', 'jsx', 'js'] : ['jsx', 'js'],
+    pageExtensions: urlLocale
+      ? ['url.js', 'ssr.jsx', 'jsx', 'js']
+      : ssr
+        ? ['ssr.jsx', 'jsx', 'js']
+        : ['jsx', 'js'],
+    ...(urlLocale && { distDir: '.next-url' }),
   },
   {
     locales: ['en', 'nl'],
@@ -17,5 +23,6 @@ export default withDialect(
     messages: './messages',
     localePrefix: 'always',
     compiler: 'loader', // keeps Next on SWC; 'babel' also available
+    localeSource: urlLocale ? 'url' : 'cookie',
   }
 )

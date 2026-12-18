@@ -9,6 +9,9 @@
     "build:ssr": "cross-env DIALECT_SSR=1 next-dialect build",
     "start:ssr": "cross-env DIALECT_SSR=1 next-dialect start",
     "test": "npm run build && npm run build:ssr && node tests/run.mjs && node tests/proxy.mjs && playwright test",
+    "build:url": "cross-env DIALECT_SSR=1 DIALECT_URL=1 next-dialect build",
+    "start:url": "cross-env DIALECT_SSR=1 DIALECT_URL=1 next start",
+    "test:url": "npm run build:url && node tests/url-locale.mjs && playwright test -c playwright.url.config.mjs",
     "test:http": "node tests/run.mjs",
     "test:proxy": "node tests/proxy.mjs",
     "test:e2e": "playwright test"
