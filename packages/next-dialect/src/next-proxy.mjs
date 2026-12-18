@@ -25,7 +25,6 @@
 // Middleware from 15.5 can opt into it.
 import fs from 'node:fs'
 import path from 'node:path'
-import zlib from 'node:zlib'
 import { createRequire } from 'node:module'
 import { NextResponse } from 'next/server'
 import { createUrlLocaleProxy } from './url-proxy.mjs'
@@ -78,7 +77,7 @@ export function createDialectProxy(options = {}) {
   const acceptLanguage = options.acceptLanguage !== false
   const messagesDir =
     options.messages || process.env.DIALECT_MESSAGES || path.join(process.cwd(), 'messages')
-  const staticDir = options.staticDir || path.join(process.cwd(), '.next', 'static')
+  const staticDir = options.staticDir || path.join(/*turbopackIgnore: true*/ process.cwd(), '.next', 'static')
 
   if (!locales.length) {
     throw new Error(
@@ -112,14 +111,14 @@ export function createDialectProxy(options = {}) {
     return catalogCache.get(locale)
   }
 
-  // Substituted chunks are immutable for a (locale, file) pair, so both the
-  // raw and gzipped bytes are worth keeping after the first hit.
+  // Substituted chunks are immutable for a (locale, file) pair, so they are
+  // worth keeping after the first hit.
   const rendered = new Map()
   function render(locale, rel) {
     const key = locale + ':' + rel
     const hit = rendered.get(key)
     if (hit) return hit
-    const file = path.join(staticDir, rel)
+    const file = path.join(/*turbopackIgnore: true*/ staticDir, rel)
     if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return null
     const { out, errors } = replaceTokens(fs.readFileSync(file, 'utf8'), {
       catalog: catalogFor(locale),
@@ -127,10 +126,9 @@ export function createDialectProxy(options = {}) {
       escape: jsEscape,
     })
     if (errors.length) console.error(`[next-dialect] ${rel} (${locale}): ${errors.join('; ')}`)
-    const raw = Buffer.from(out)
-    const entry = { raw, gzip: zlib.gzipSync(raw, { level: 9 }) }
-    rendered.set(key, entry)
-    return entry
+    const body = Buffer.from(out)
+    rendered.set(key, body)
+    return body
   }
 
   function cookieLocale(request) {
@@ -172,20 +170,17 @@ export function createDialectProxy(options = {}) {
       // A chunk with no messages in it is the same file for every locale;
       // let Next serve it, with one cache entry for all of them.
       if (!getLocalized().has(rel)) return
-      const entry = render(cookieLocale(request), rel)
-      if (!entry) return
+      const body = render(cookieLocale(request), rel)
+      if (!body) return
 
-      const gzip = /\bgzip\b/.test(request.headers.get('accept-encoding') || '')
-      const body = gzip ? entry.gzip : entry.raw
-      const headers = {
-        'content-type': TYPES[path.extname(rel)] || 'application/octet-stream',
-        'content-length': String(body.length),
-        'cache-control': 'public, max-age=31536000, immutable',
-        // The URL is locale-free, so the cookie is part of the cache key.
-        vary: 'Accept-Encoding, Cookie',
-      }
-      if (gzip) headers['content-encoding'] = 'gzip'
-      return new Response(body, { headers })
+      return new Response(body, {
+        headers: {
+          'content-type': TYPES[path.extname(rel)] || 'application/octet-stream',
+          'cache-control': 'public, max-age=31536000, immutable',
+          // The URL is locale-free, so the cookie is part of the cache key.
+          vary: 'Accept-Encoding, Cookie',
+        },
+      })
     }
 
     // ---- pages ------------------------------------------------------------

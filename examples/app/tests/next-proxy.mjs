@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import http from 'node:http'
+import path from 'node:path'
+import vm from 'node:vm'
+import zlib from 'node:zlib'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const staticDir = path.join(root, '.next', 'static')
+const PORT = 4630
+const NEXT_BIN = createRequire(path.join(root, 'package.json')).resolve('next/dist/bin/next')
+
+function get(urlPath, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.get({ host: 'localhost', port: PORT, path: urlPath, headers }, (res) => {
+      const parts = []
+      res.on('data', (d) => parts.push(d))
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(parts) }))
+    })
+    req.on('error', reject)
+    req.setTimeout(20_000, () => req.destroy(new Error('timeout ' + urlPath)))
+  })
+}
+
+async function waitReady() {
+  for (let i = 0; i < 80; i++) {
+    try {
+      return await get('/en')
+    } catch {
+      await new Promise((r) => setTimeout(r, 250))
+    }
+  }
+  throw new Error('next start did not become ready')
+}
+
+function walk(dir, out = []) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name)
+    e.isDirectory() ? walk(p, out) : out.push(p)
+  }
+  return out
+}
+
+const results = []
+async function test(name, fn) {
+  try {
+    await fn()
+    results.push([name, null])
+    console.log('  ok  ' + name)
+  } catch (e) {
+    results.push([name, e])
+    console.log('  FAIL ' + name + '\n       ' + String(e.message).split('\n')[0])
+  }
+}
+
+const localized = walk(staticDir).find((f) => f.endsWith('.js') && fs.readFileSync(f, 'utf8').includes('home.greeting'))
+assert.ok(localized, 'run npm run build:ssr first')
+const chunkUrl = '/_next/static/' + path.relative(staticDir, localized).split(path.sep).join('/')
+
+const server = spawn(process.execPath, [NEXT_BIN, 'start', '-p', String(PORT)], {
+  cwd: root,
+  env: { ...process.env, NODE_ENV: 'production', DIALECT_SSR: '1', DIALECT_NEXT_PROXY: '1' },
+  stdio: ['ignore', 'ignore', 'inherit'],
+})
+process.on('exit', () => server.kill())
+
+try {
+  await waitReady()
+  console.log('createDialectProxy under plain `next start`, compression on')
+
+  for (const [locale, text] of [
+    ['nl', 'Hallo, {name}!'],
+    ['en', 'Hello, {name}!'],
+  ]) {
+    await test(`${locale}: a localized chunk fetched with gzip decodes once to JavaScript`, async () => {
+      const cookie = `DIALECT_LOCALE=${locale}`
+      const gz = await get(chunkUrl, { 'accept-encoding': 'gzip', cookie })
+      const plain = await get(chunkUrl, { 'accept-encoding': 'identity', cookie })
+      assert.equal(gz.status, 200)
+      assert.equal(gz.headers['content-encoding'], 'gzip')
+      assert.match(gz.headers.vary || '', /Cookie/)
+      const decoded = zlib.gunzipSync(gz.body)
+      assert.ok(!(decoded[0] === 0x1f && decoded[1] === 0x8b), 'body is gzipped twice')
+      assert.ok(decoded.equals(plain.body), 'decoded body differs from the identity body')
+      assert.doesNotThrow(() => new vm.Script(decoded.toString('utf8')))
+      assert.ok(decoded.toString('utf8').includes(text), text)
+    })
+  }
+} finally {
+  server.kill()
+}
+
+const failed = results.filter(([, e]) => e)
+console.log(`\n${results.length - failed.length}/${results.length} passed`)
+process.exit(failed.length ? 1 : 0)
