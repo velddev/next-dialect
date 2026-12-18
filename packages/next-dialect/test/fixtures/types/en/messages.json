@@ -15,6 +15,7 @@
   },
   "legal": {
     "terms": "Read the <link>terms</link>, {name}.",
-    "plain": "<b>Bold</b> move"
+    "plain": "<b>Bold</b> move",
+    "nested": "{count, plural, one {<b>One <i>{name}</i></b>} other {<b># from <link>{sender, select, me {me} other {{name}}}</link></b>}}"
   }
 }

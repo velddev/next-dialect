@@ -2,7 +2,6 @@ import type { NextConfig } from 'next'
 
 export interface DialectTypesOptions {
   output?: string
-  nextIntlAppConfig?: boolean
 }
 
 export interface DialectOptions {
@@ -10,7 +9,6 @@ export interface DialectOptions {
   defaultLocale?: string
   messages?: string
   messagesPattern?: string
-  intlSources?: string[]
   localePrefix?: 'always' | 'as-needed'
   localeParam?: string
   compiler?: 'loader' | 'babel'
@@ -27,7 +25,6 @@ export interface ResolvedDialectOptions {
   defaultLocale: string
   messages: string
   messagesPattern: string
-  intlSources: string[]
   localePrefix: 'always' | 'as-needed'
   localeParam: string
   compiler: 'loader' | 'babel'

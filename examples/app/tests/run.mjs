@@ -134,7 +134,6 @@ await test('the build generated message declarations from the default-locale cat
   assert.equal(generated, typegen.renderDeclarations(loadResolved(path.join(root, 'messages'), 'en', 'en')))
   assert.ok(generated.includes('"cart.items": { params: { "count": number }; tags: never };'))
   assert.ok(generated.includes('"legal.terms": { params: { "name": string | number }; tags: "link" | "em" };'))
-  assert.ok(generated.includes('"compat.status": true;'))
 })
 
 await test('compile-time fallback: nl variant carries default-locale string', () => {

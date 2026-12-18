@@ -75,62 +75,18 @@ function renderSignature({ params, tags }) {
   return `{ params: ${paramType}; tags: ${tagType} }`
 }
 
-function namespacesOf(keys) {
-  const out = new Set()
-  for (const key of keys) {
-    const parts = key.split('.')
-    for (let i = 1; i < parts.length; i++) out.add(parts.slice(0, i).join('.'))
-  }
-  return [...out].sort()
-}
-
-function nestedLiteralType(catalog, indent) {
-  const tree = {}
-  for (const [key, value] of Object.entries(catalog)) {
-    const parts = key.split('.')
-    let node = tree
-    for (const part of parts.slice(0, -1)) node = node[part] = node[part] || {}
-    node[parts[parts.length - 1]] = value
-  }
-  const render = (node, depth) => {
-    const pad = indent + '  '.repeat(depth)
-    const lines = Object.entries(node).map(([name, value]) =>
-      typeof value === 'string'
-        ? `${pad}  ${quote(name)}: ${quote(value)};`
-        : `${pad}  ${quote(name)}: ${render(value, depth + 1)};`
-    )
-    return `{\n${lines.join('\n')}\n${pad}}`
-  }
-  return render(tree, 0)
-}
-
-function renderDeclarations(catalog, { nextIntlAppConfig = false } = {}) {
+function renderDeclarations(catalog) {
   const keys = Object.keys(catalog).sort()
   const messages = keys.map((key) => `    ${quote(key)}: ${renderSignature(messageSignature(catalog[key]))};`)
-  const namespaces = namespacesOf(keys).map((ns) => `    ${quote(ns)}: true;`)
-  const blocks = [
+  return [
     "import 'next-dialect'",
     '',
     "declare module 'next-dialect' {",
     '  interface DialectMessages {',
     ...messages,
     '  }',
-    '  interface DialectNamespaces {',
-    ...namespaces,
-    '  }',
     '}',
-  ]
-  if (nextIntlAppConfig) {
-    blocks.push(
-      '',
-      "declare module 'next-intl' {",
-      '  interface AppConfig {',
-      `    Messages: ${nestedLiteralType(catalog, '    ')};`,
-      '  }',
-      '}'
-    )
-  }
-  return blocks.join('\n') + '\n'
+  ].join('\n') + '\n'
 }
 
 function resolveTypesOptions(dialect) {
@@ -139,8 +95,8 @@ function resolveTypesOptions(dialect) {
   return {
     messagesDir: path.resolve(dialect.messages),
     defaultLocale: dialect.defaultLocale,
+    messagesPattern: dialect.messagesPattern,
     output: path.resolve(options.output || DEFAULT_OUTPUT),
-    nextIntlAppConfig: !!options.nextIntlAppConfig,
   }
 }
 
@@ -153,16 +109,16 @@ function writeIfChanged(file, content) {
   return true
 }
 
-function generateTypes({ messagesDir, defaultLocale, output, nextIntlAppConfig }) {
+function generateTypes({ messagesDir, defaultLocale, output }) {
   const catalog = loadResolved(messagesDir, defaultLocale, defaultLocale)
-  const changed = writeIfChanged(output, renderDeclarations(catalog, { nextIntlAppConfig }))
+  const changed = writeIfChanged(output, renderDeclarations(catalog))
   return { output, changed, keys: Object.keys(catalog).length }
 }
 
 const watched = new Set()
 
 function watchCatalog(options) {
-  const file = localeFile(options.messagesDir, options.defaultLocale)
+  const file = localeFile(options.messagesDir, options.defaultLocale, options.messagesPattern)
   if (watched.has(file + '\0' + options.output)) return
   watched.add(file + '\0' + options.output)
   let timer = null
@@ -177,19 +133,23 @@ function watchCatalog(options) {
     }, 50)
     timer.unref()
   }
-  const watcher = fs.watch(path.dirname(file), (event, name) => {
-    if (!name || name === path.basename(file)) regenerate()
-  })
-  watcher.unref()
+  try {
+    const watcher = fs.watch(path.dirname(file), (event, name) => {
+      if (!name || name === path.basename(file)) regenerate()
+    })
+    watcher.unref()
+  } catch (err) {
+    watched.delete(file + '\0' + options.output)
+    console.warn(`[next-dialect] types: cannot watch ${path.dirname(file)}: ${err.message}`)
+  }
 }
 
 function setupTypes(dialect, { watch = process.env.NODE_ENV === 'development' } = {}) {
   const options = resolveTypesOptions(dialect)
   if (!options) return null
+  if (watch) watchCatalog(options)
   try {
-    const result = generateTypes(options)
-    if (watch) watchCatalog(options)
-    return result
+    return generateTypes(options)
   } catch (err) {
     console.warn(`[next-dialect] types: could not generate ${options.output}: ${err.message}`)
     return null

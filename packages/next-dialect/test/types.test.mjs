@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -68,7 +69,7 @@ test('a param used in several places takes the narrowest type', () => {
   assert.deepEqual(signature('{s, select, a {A} b {B}} {s, number}').params, { s: [] })
 })
 
-test('declarations list keys with params and tags, and namespaces without leaves', () => {
+test('declarations list every key with its params and tags', () => {
   const out = typegen.renderDeclarations({
     'home.title': 'Hi',
     'home.cart.items': '{count, plural, one {# item} other {# items}}',
@@ -82,32 +83,22 @@ test('declarations list keys with params and tags, and namespaces without leaves
   assert.ok(out.includes(`"home.cart.items": { params: { "count": number }; tags: never };`))
   assert.ok(out.includes(`"plan.current": { params: { "tier": "pro" | (string & {}) }; tags: never };`))
   assert.ok(out.includes(`"legal.terms": { params: { "name": string | number }; tags: "link" };`))
-  const namespaces = out.slice(out.indexOf('interface DialectNamespaces'))
-  for (const ns of ['home', 'home.cart', 'plan', 'legal']) assert.ok(namespaces.includes(`"${ns}": true;`), ns)
-  assert.ok(!namespaces.includes('"root"'))
-  assert.ok(!namespaces.includes('"home.title"'))
+  assert.ok(out.includes(`"root": { params: {}; tags: never };`))
+  assert.ok(!out.includes('Namespaces'))
   assert.ok(!out.includes('next-intl'))
-})
-
-test('the next-intl AppConfig augmentation carries literal messages, only when asked', () => {
-  const out = typegen.renderDeclarations({ 'a.b': 'Hello, {name}!', c: 'Say "hi"' }, { nextIntlAppConfig: true })
-  assert.ok(out.includes(`declare module 'next-intl' {`))
-  assert.ok(out.includes('interface AppConfig {'))
-  assert.ok(out.includes('"b": "Hello, {name}!";'))
-  assert.ok(out.includes('"c": "Say \\"hi\\"";'))
 })
 
 test('the committed type-test declarations match the fixture catalog', () => {
   const catalog = loadResolved(FIXTURE, 'en', 'en')
-  assert.equal(fs.readFileSync(COMMITTED, 'utf8'), typegen.renderDeclarations(catalog, { nextIntlAppConfig: true }))
+  assert.equal(fs.readFileSync(COMMITTED, 'utf8'), typegen.renderDeclarations(catalog))
 })
 
 test('generateTypes writes only when the content changes', () => {
   const output = path.join(SCRATCH, 'nested', 'dialect-messages.d.ts')
-  const options = { messagesDir: FIXTURE, defaultLocale: 'en', output, nextIntlAppConfig: false }
+  const options = { messagesDir: FIXTURE, defaultLocale: 'en', output }
   const first = typegen.generateTypes(options)
   assert.equal(first.changed, true)
-  assert.equal(first.keys, 10)
+  assert.equal(first.keys, 11)
   const stamp = new Date(2000, 0, 1)
   fs.utimesSync(output, stamp, stamp)
   assert.equal(typegen.generateTypes(options).changed, false)
@@ -158,4 +149,69 @@ test('dev mode regenerates when the default-locale catalog changes', async () =>
     assert.ok(Date.now() < deadline, 'declarations were not regenerated')
     await new Promise((r) => setTimeout(r, 25))
   }
+})
+
+test('dev mode recovers when the catalog starts out invalid', async () => {
+  const messages = path.join(SCRATCH, 'recovering')
+  fs.mkdirSync(path.join(messages, 'en'), { recursive: true })
+  const file = path.join(messages, 'en', 'messages.json')
+  fs.writeFileSync(file, '{ "a": ')
+  const output = path.join(SCRATCH, 'recovering.d.ts')
+  const warn = console.warn
+  console.warn = () => {}
+  try {
+    assert.equal(typegen.setupTypes({ messages, defaultLocale: 'en', types: { output } }, { watch: true }), null)
+    assert.ok(!fs.existsSync(output))
+    fs.writeFileSync(file, JSON.stringify({ a: 'Hi {who}' }))
+    const deadline = Date.now() + 5000
+    while (!fs.existsSync(output) || !fs.readFileSync(output, 'utf8').includes('"a": { params: { "who": string | number }')) {
+      assert.ok(Date.now() < deadline, 'declarations were not generated after the catalog was fixed')
+      await new Promise((r) => setTimeout(r, 25))
+    }
+  } finally {
+    console.warn = warn
+  }
+})
+
+test('a template over a 5,000-key namespace type-checks quickly', () => {
+  const dir = path.join(SCRATCH, 'large')
+  fs.mkdirSync(dir)
+  const catalog = {}
+  for (let i = 0; i < 5000; i++) {
+    catalog[`big.k${i}`] = i % 2 ? `Hi {name}, {count, plural, one {# item} other {# items}} <b>${i}</b>` : `Plain ${i} {name} {count, number}`
+  }
+  fs.writeFileSync(path.join(dir, 'dialect-messages.d.ts'), typegen.renderDeclarations(catalog))
+  fs.writeFileSync(
+    path.join(dir, 'usage.ts'),
+    [
+      "import { t } from 'next-dialect'",
+      'const s = String(Math.random())',
+      't(`big.k${s}`, { name: 1, count: 2 })',
+      't.rich(`big.k${s}`, { name: 1, count: 2, b: (c) => c })',
+      't("big.k0", { name: "Ada", count: 2 })',
+      't.rich("big.k1", { name: "Ada", count: 2, b: (c) => c })',
+      '// @ts-expect-error',
+      't("big.k0", { name: "Ada", count: "2" })',
+      '// @ts-expect-error',
+      't(`big.k${s}`, { name: 1 })',
+      '// @ts-expect-error',
+      't.rich(`big.k${s}`, { name: 1, count: 2 })',
+      '// @ts-expect-error',
+      't(`small.${s}`)',
+      '',
+    ].join('\n')
+  )
+  fs.writeFileSync(
+    path.join(dir, 'tsconfig.json'),
+    JSON.stringify({
+      extends: '../../types/tsconfig.json',
+      files: ['dialect-messages.d.ts', 'usage.ts'],
+    })
+  )
+  const tsc = require_.resolve('typescript/bin/tsc')
+  const started = Date.now()
+  const run = spawnSync(process.execPath, [tsc, '-p', dir], { encoding: 'utf8', timeout: 60000 })
+  const elapsed = Date.now() - started
+  assert.equal(run.status, 0, run.stdout + run.stderr)
+  assert.ok(elapsed < 15000, `tsc took ${elapsed} ms`)
 })

@@ -47,6 +47,9 @@ t.rich('home.cart.items', { count: 1 })
 t.rich('legal.terms', { name: 'Ada' })
 // @ts-expect-error
 t.rich('legal.nope')
+t.rich('home.greeting', { name: <em>Ada</em> })
+// @ts-expect-error
+t('home.greeting', { name: <em>Ada</em> })
 
 const s = 'active' as string
 t.dynamic(`status.${s}`)
@@ -54,6 +57,33 @@ const locale: string = t.locale
 
 const plan = 'current' as 'current' | 'strict'
 t(`plan.${plan}`, { tier: 'pro' })
+const real = 'greeting' as 'greeting' | 'rank'
+// @ts-expect-error
+t(`home.${real}`, { name: 'Ada' })
+const partlyWrong = 'greeting' as 'greeting' | 'bad'
+// @ts-expect-error
+t(`home.${partlyWrong}`, { name: 'Ada' })
+// @ts-expect-error
+t.rich(`legal.${'terms' as 'terms' | 'gone'}`, { name: 'x', link: (c) => c })
+
+t.rich('legal.nested', {
+  count: 2,
+  name: 'Ada',
+  sender: 'me',
+  b: (chunks) => <b>{chunks}</b>,
+  i: (chunks) => <i>{chunks}</i>,
+  link: (chunks) => <a href="/">{chunks}</a>,
+})
+// @ts-expect-error
+t.rich('legal.nested', { count: 2, name: 'Ada', sender: 'me', b: (c) => c, link: (c) => c })
+// @ts-expect-error
+t.rich('legal.nested', { count: '2', name: 'Ada', sender: 'me', b: (c) => c, i: (c) => c, link: (c) => c })
+// @ts-expect-error
+t.rich('legal.nested', { count: 2, sender: 'me', b: (c) => c, i: (c) => c, link: (c) => c })
+// @ts-expect-error
+t('legal.nested', { count: 2, name: 'Ada', sender: 'me' })
+// @ts-expect-error
+t.rich('legal.nested', { count: 2, name: 'Ada', sender: 'me', b: 'bold', i: (c) => c, link: (c) => c })
 
 export { title, greeting, rich, locale }
 
@@ -62,9 +92,16 @@ t(`plan.${anyStatus}`, { tier: 'pro', n: 1 })
 // @ts-expect-error
 t(`plan.${anyStatus}`, { tier: 'pro' })
 t(`home.cart.${anyStatus}`, { count: 1, amount: 2, due: 0 })
-t.rich(`legal.${anyStatus}`, { name: 'x', link: (c) => c, b: (c) => c })
+t.rich(`legal.${anyStatus}`, {
+  name: 'x',
+  count: 1,
+  sender: 'me',
+  link: (c) => c,
+  b: (c) => c,
+  i: (c) => c,
+})
 // @ts-expect-error
-t.rich(`legal.${anyStatus}`, { name: 'x', link: (c) => c })
+t.rich(`legal.${anyStatus}`, { name: 'x', count: 1, sender: 'me', link: (c) => c, i: (c) => c })
 t.dynamic(anyStatus, undefined, 'plan.')
 // @ts-expect-error
 t(`nope.${anyStatus}`)

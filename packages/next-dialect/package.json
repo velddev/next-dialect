@@ -65,11 +65,29 @@
       ],
       "url-locale": [
         "./types/url-locale.d.ts"
+      ],
+      "internal": [
+        "./types/compiler-private.d.ts"
+      ],
+      "format": [
+        "./types/compiler-private.d.ts"
+      ],
+      "rich": [
+        "./types/compiler-private.d.ts"
+      ],
+      "babel": [
+        "./types/compiler-private.d.ts"
+      ],
+      "loader": [
+        "./types/compiler-private.d.ts"
+      ],
+      "postbuild": [
+        "./types/compiler-private.d.ts"
       ]
     }
   },
   "scripts": {
-    "test": "node --test test/compiler.test.mjs test/config.test.mjs test/url-locale.test.mjs test/types.test.mjs",
+    "test": "node --test test/compiler.test.mjs test/config.test.mjs test/url-locale.test.mjs test/types.test.mjs test/rich.test.mjs",
     "test:types": "tsc -p test/types && tsc -p test/types/tsconfig.node10.json && tsc -p test/types/tsconfig.loose.json"
   },
   "exports": {
@@ -82,11 +100,26 @@
       "types": "./types/config.d.ts",
       "default": "./src/config.mjs"
     },
-    "./internal": "./src/runtime/internal.server.js",
-    "./format": "./src/runtime/format.js",
-    "./rich": "./src/runtime/rich.js",
-    "./babel": "./src/babel-plugin.cjs",
-    "./loader": "./src/loader.cjs",
+    "./internal": {
+      "types": "./types/compiler-private.d.ts",
+      "default": "./src/runtime/internal.server.js"
+    },
+    "./format": {
+      "types": "./types/compiler-private.d.ts",
+      "default": "./src/runtime/format.js"
+    },
+    "./rich": {
+      "types": "./types/compiler-private.d.ts",
+      "default": "./src/runtime/rich.js"
+    },
+    "./babel": {
+      "types": "./types/compiler-private.d.ts",
+      "default": "./src/babel-plugin.cjs"
+    },
+    "./loader": {
+      "types": "./types/compiler-private.d.ts",
+      "default": "./src/loader.cjs"
+    },
     "./proxy": {
       "types": "./types/proxy.d.ts",
       "default": "./src/next-proxy.mjs"
@@ -103,7 +136,10 @@
       "types": "./types/bundle-proxy.d.ts",
       "default": "./src/proxy.mjs"
     },
-    "./postbuild": "./src/postbuild.mjs",
+    "./postbuild": {
+      "types": "./types/compiler-private.d.ts",
+      "default": "./src/postbuild.mjs"
+    },
     "./server": {
       "types": "./types/server.d.ts",
       "default": "./src/server.mjs"

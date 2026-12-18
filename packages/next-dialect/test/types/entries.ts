@@ -8,6 +8,12 @@ import {
   type ResolvedDialectOptions,
 } from 'next-dialect/config'
 import { createDialectProxy } from 'next-dialect/proxy'
+import { createDialectServer, type DialectServerOptions } from 'next-dialect/server'
+import { createBundleProxy, type BundleProxy } from 'next-dialect/bundle-proxy'
+// @ts-expect-error
+import { __icu } from 'next-dialect/format'
+// @ts-expect-error
+import { bind } from 'next-dialect/internal'
 import { createUrlLocaleProxy, type UrlLocaleProxy } from 'next-dialect/url-proxy'
 import { chunkId, matchesSegment, segmentTableUrls, currentUrlLocaleState } from 'next-dialect/url-locale'
 
@@ -17,9 +23,8 @@ const config = withDialect(
     locales: ['en', 'nl'],
     messages: './messages',
     messagesPattern: '{locale}/messages.json',
-    intlSources: ['next-intl', '@/i18n/translations'],
     localeSource: 'url',
-    types: { output: './types/dialect-messages.d.ts', nextIntlAppConfig: true },
+    types: { output: './types/dialect-messages.d.ts' },
   }
 )
 const output: 'export' = config.output
@@ -34,6 +39,10 @@ withDialect({}, { locales: ['en'], types: false, localeSource: 'cookie' })
 withDialect({}, {})
 // @ts-expect-error
 withDialect({}, { locales: ['en'], localeSource: 'path' })
+// @ts-expect-error
+withDialect({}, { locales: ['en'], intlSources: ['next-intl'] })
+// @ts-expect-error
+withDialect({}, { locales: ['en'], types: { nextIntlAppConfig: true } })
 
 export const proxy = createDialectProxy({ localePrefix: 'as-needed' })
 // @ts-expect-error
@@ -61,3 +70,20 @@ const urls: string[] = segmentTableUrls(currentUrlLocaleState(), 'en', '[locale]
 const matches: boolean = matchesSegment('/[locale]/page', '[locale]/page')
 
 export { output, asNext, source, transpiled, rules, id, urls, matches }
+
+const serverOptions: DialectServerOptions = { port: 3000, dialect: { locales: ['en', 'nl'], defaultLocale: 'en' } }
+const server: Promise<import('node:http').Server> = createDialectServer(serverOptions)
+// @ts-expect-error
+createDialectServer({ dialect: { locales: ['en'] } })
+const bundleProxy: BundleProxy = createBundleProxy({
+  staticDir: 'dist',
+  messagesDir: 'messages',
+  locales: ['en', 'nl'],
+  defaultLocale: 'en',
+})
+const localized: Set<string> = bundleProxy.localized
+const html: string = bundleProxy.rewriteHtml('<html></html>', 'nl')
+// @ts-expect-error
+createBundleProxy({ staticDir: 'dist', locales: ['en'], defaultLocale: 'en' })
+
+export { server, localized, html, __icu, bind }
