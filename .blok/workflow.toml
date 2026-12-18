@@ -1,6 +1,28 @@
 version = 1
 finish = "human-assisted"
 
+[[checks]]
+id = "unit"
+rung = "unit_tests"
+command = "npm install --prefer-offline --no-audit --no-fund && npm run test:unit"
+repo = "next-static-intl"
+timeout_s = 600
+light = true
+
+[[checks]]
+id = "example"
+rung = "end_to_end_tests"
+command = "npm install --prefer-offline --no-audit --no-fund && npx playwright install chromium && npm run test:example"
+repo = "next-static-intl"
+timeout_s = 2400
+
+[[checks]]
+id = "website"
+rung = "integration_tests"
+command = "npm install --prefer-offline --no-audit --no-fund && npm run website:build"
+repo = "next-static-intl"
+timeout_s = 1200
+
 [triggers.base]
 plugin = "blok"
 trusted = []
@@ -112,13 +134,6 @@ kinds = ["review.all_reviewed"]
 [triggers.review.rules.then]
 do = "tell"
 says = "No run is going or queued. Each merged run landed as a deliverable of its own on its branch, a milestone: run the whole suite once on it (run_checks with its `deliverable`) and deliver it once they pass; otherwise carry on with the next run."
-
-[[triggers.review.rules]]
-kinds = ["review.overdue"]
-
-[triggers.review.rules.then]
-do = "tell"
-says = "Choose now: let it run (its verdict comes by itself), or read run_diff and merge_run with over_review=true, which stops its reviews and merges it."
 
 [triggers.review.grant]
 repositories = []
