@@ -28,6 +28,10 @@ playwright/.cache/
 benchmarks/*/components/
 benchmarks/*/messages/
 benchmarks/paraglide/paraglide/
+benchmarks/large-app/messages/
+benchmarks/large-app/*/app/
+benchmarks/large-app/*/components/
+benchmarks/large-app/*/dialect-messages.d.ts
 benchmarks/paraglide/project.inlang/
 # Scratch output of the last single run. The numbers the README quotes live in
 # results-1x/10x/100x.json, which stay tracked; this one is whatever ran last,
