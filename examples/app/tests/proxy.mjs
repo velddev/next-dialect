@@ -112,9 +112,9 @@ await test('content-type follows the extension', () =>
   assert.match(nl.headers.get('content-type'), /javascript/))
 
 const gz = await asset(localized, { cookie: 'DIALECT_LOCALE=nl', gzip: true })
-await test('gzip is negotiated and smaller than the raw body', () => {
-  assert.equal(gz.headers.get('content-encoding'), 'gzip')
-  assert.ok(Number(gz.headers.get('content-length')) < Buffer.byteLength(nlBody))
+await test('compression is left to Next: the body is never pre-encoded', async () => {
+  assert.equal(gz.headers.get('content-encoding'), null)
+  assert.equal(await gz.text(), nlBody)
 })
 
 // ---- negotiation, localePrefix: always -------------------------------------
