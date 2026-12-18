@@ -45,7 +45,7 @@
     "next-dialect": "./bin/next-dialect.mjs"
   },
   "scripts": {
-    "test": "node --test test/compiler.test.mjs test/config.test.mjs"
+    "test": "node --test test/compiler.test.mjs test/config.test.mjs test/intl.test.mjs"
   },
   "exports": {
     ".": {
@@ -54,6 +54,7 @@
     },
     "./config": "./src/config.mjs",
     "./internal": "./src/runtime/internal.server.js",
+    "./intl": "./src/runtime/intl.js",
     "./format": "./src/runtime/format.js",
     "./rich": "./src/runtime/rich.js",
     "./babel": "./src/babel-plugin.cjs",

@@ -13,13 +13,25 @@ function flatten(obj, prefix, out = {}) {
   return out
 }
 
-function catalogFile(messagesDir, locale) {
-  return path.join(messagesDir, locale + '.json')
+const LOCALE_PLACEHOLDER = '{locale}'
+const DEFAULT_PATTERN = LOCALE_PLACEHOLDER + '.json'
+
+function messagesPattern(pattern) {
+  const p = (pattern || process.env.DIALECT_MESSAGES_PATTERN || DEFAULT_PATTERN).split('\\').join('/')
+  if (!p.includes(LOCALE_PLACEHOLDER)) {
+    throw new Error(
+      `[next-dialect] messages pattern "${p}" must contain ${LOCALE_PLACEHOLDER} (e.g. "{locale}.json" or "{locale}/messages.json").`
+    )
+  }
+  return p
 }
 
-function loadLocale(messagesDir, locale) {
-  const file = catalogFile(messagesDir, locale)
-  return flatten(JSON.parse(fs.readFileSync(file, 'utf8')), '')
+function localeFile(messagesDir, locale, pattern) {
+  return path.join(messagesDir, ...messagesPattern(pattern).split(LOCALE_PLACEHOLDER).join(locale).split('/'))
+}
+
+function loadLocale(messagesDir, locale, pattern) {
+  return flatten(JSON.parse(fs.readFileSync(localeFile(messagesDir, locale, pattern), 'utf8')), '')
 }
 
 // The compiler marks messages with U+0001. If message text itself contains
@@ -59,16 +71,29 @@ function missingKeys(messagesDir, locale, defaultLocale) {
   return Object.keys(base).filter((k) => own[k] === undefined)
 }
 
-function listLocales(messagesDir) {
+function listLocales(messagesDir, pattern) {
+  const segments = messagesPattern(pattern).split('/')
+  const first = segments[0]
+  const [before, after] = first.split(LOCALE_PLACEHOLDER)
+  if (after === undefined) {
+    throw new Error(
+      `[next-dialect] messages pattern "${segments.join('/')}" must put ${LOCALE_PLACEHOLDER} in its first path segment.`
+    )
+  }
   return fs
     .readdirSync(messagesDir)
-    .filter((f) => f.endsWith('.json'))
-    .map((f) => f.slice(0, -5))
+    .filter(
+      (name) =>
+        name.length > before.length + after.length && name.startsWith(before) && name.endsWith(after)
+    )
+    .map((name) => name.slice(before.length, name.length - after.length))
+    .filter((locale) => fs.existsSync(localeFile(messagesDir, locale, pattern)))
 }
 
 module.exports = {
-  catalogFile,
   flatten,
+  messagesPattern,
+  localeFile,
   loadLocale,
   loadResolved,
   assertNoSentinel,

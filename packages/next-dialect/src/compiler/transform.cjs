@@ -19,33 +19,56 @@
 // force-dynamic).
 const fs = require('node:fs')
 const path = require('node:path')
-const { loadResolved, catalogFile } = require('./catalog.cjs')
+const { loadResolved, localeFile } = require('./catalog.cjs')
+const { createIntlCompat, mentionsIntlHooks } = require('./intl.cjs')
 const { analyze } = require('./icu.cjs')
 const { TOK, LOCALE_TOK } = require('./tokens.cjs')
 
 const PKG = 'next-dialect'
 
-function defaultCatalog() {
+function catalogSettings() {
+  const defaultLocale = process.env.DIALECT_DEFAULT || 'en'
   return {
     dir: process.env.DIALECT_MESSAGES || path.resolve(process.cwd(), 'messages'),
-    locale: process.env.DIALECT_DEFAULT || 'en',
+    defaultLocale,
+    locales: [...new Set([defaultLocale, ...(process.env.DIALECT_LOCALES || '').split(',')])].filter(Boolean),
   }
 }
 
-function defaultCatalogFile() {
-  const { dir, locale } = defaultCatalog()
-  return catalogFile(dir, locale)
+function catalogFiles() {
+  const { dir, locales } = catalogSettings()
+  return locales.map((locale) => localeFile(dir, locale))
 }
 
-let catalogCache = null
+function catalogVersion(files) {
+  return files.map((f) => f + '@' + fs.statSync(f, { throwIfNoEntry: false })?.mtimeMs).join('|')
+}
+
+let catalogCache = { version: null }
+function catalogsForVersion() {
+  const version = catalogVersion(catalogFiles())
+  if (catalogCache.version !== version) catalogCache = { version }
+  return catalogCache
+}
+
 function getCatalog() {
-  const { dir, locale } = defaultCatalog()
-  const file = catalogFile(dir, locale)
-  const mtimeMs = fs.statSync(file).mtimeMs
-  if (!catalogCache || catalogCache.file !== file || catalogCache.mtimeMs !== mtimeMs) {
-    catalogCache = { file, mtimeMs, catalog: loadResolved(dir, locale, locale) }
+  const cache = catalogsForVersion()
+  if (!cache.defaultCatalog) {
+    const { dir, defaultLocale } = catalogSettings()
+    cache.defaultCatalog = loadResolved(dir, defaultLocale, defaultLocale)
   }
-  return catalogCache.catalog
+  return cache.defaultCatalog
+}
+
+function getLocaleCatalogs() {
+  const cache = catalogsForVersion()
+  if (!cache.localeCatalogs) {
+    const { dir, defaultLocale, locales } = catalogSettings()
+    cache.localeCatalogs = Object.fromEntries(
+      locales.map((locale) => [locale, loadResolved(dir, locale, defaultLocale)])
+    )
+  }
+  return cache.localeCatalogs
 }
 
 function escapeRe(s) {
@@ -67,9 +90,14 @@ function isSegmentEntry(filename) {
   return segmentEntryRe().test((filename || '').split('\\').join('/'))
 }
 
+function mayNeedTransform(source, filename) {
+  return source.includes(PKG) || isSegmentEntry(filename) || mentionsIntlHooks(source)
+}
+
 module.exports = createDialectTransform
 module.exports.isSegmentEntry = isSegmentEntry
-module.exports.defaultCatalogFile = defaultCatalogFile
+module.exports.catalogFiles = catalogFiles
+module.exports.mayNeedTransform = mayNeedTransform
 
 function createDialectTransform(api, options = {}) {
   const { types: t } = api
@@ -84,12 +112,22 @@ function createDialectTransform(api, options = {}) {
       ? options.isProduction
       : process.env.NODE_ENV === 'production'
 
+  const compileIntlCompat = createIntlCompat(t, {
+    getCatalog,
+    getLocaleCatalogs,
+    rawFromTokens: !isServer && isProduction,
+    bindsLocale: isServer,
+  })
+  const intlCompatEnter = (programPath, state) =>
+    compileIntlCompat(programPath, state, state.filename || options.filename || '')
+
   // ---- server layer: bind the locale on every [locale] segment entry ----
   if (isServer) {
     return {
       name: 'next-dialect',
       visitor: {
         Program: {
+          enter: intlCompatEnter,
           exit(programPath, state) {
             const file = (state.filename || options.filename || '').split('\\').join('/')
             // Segments render independently (a page can execute before its
@@ -273,6 +311,8 @@ function createDialectTransform(api, options = {}) {
   return {
     name: 'next-dialect',
     visitor: {
+      Program: { enter: intlCompatEnter },
+
       // t.locale -> a constant per locale
       MemberExpression(mp) {
         if (!isProduction) return

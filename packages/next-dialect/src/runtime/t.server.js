@@ -25,7 +25,7 @@ function knownLocales() {
 function catalogVersion(locale) {
   if (process.env.NODE_ENV === 'production') return 'build'
   return [locale, defaultLocale()]
-    .map((l) => fs.statSync(catalogs_.catalogFile(messagesDir(), l), { throwIfNoEntry: false })?.mtimeMs)
+    .map((l) => fs.statSync(catalogs_.localeFile(messagesDir(), l), { throwIfNoEntry: false })?.mtimeMs)
     .join(':')
 }
 
