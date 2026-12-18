@@ -112,9 +112,9 @@ await test('content-type follows the extension', () =>
   assert.match(nl.headers.get('content-type'), /javascript/))
 
 const gz = await asset(localized, { cookie: 'DIALECT_LOCALE=nl', gzip: true })
-await test('gzip is negotiated and smaller than the raw body', () => {
-  assert.equal(gz.headers.get('content-encoding'), 'gzip')
-  assert.ok(Number(gz.headers.get('content-length')) < Buffer.byteLength(nlBody))
+await test('compression is left to Next: the body is never pre-encoded', async () => {
+  assert.equal(gz.headers.get('content-encoding'), null)
+  assert.equal(await gz.text(), nlBody)
 })
 
 // ---- negotiation, localePrefix: always -------------------------------------
@@ -159,23 +159,24 @@ await test('as-needed: a non-default locale keeps its prefix', async () => {
 })
 
 const measure = await import('../../../packages/next-dialect/src/url-locale-measure.mjs')
-await test('url mode costs cookie mode at most its runtime plus a per-table and per-lookup allowance', async () => {
+await test('estimated url mode costs cookie mode at most its runtime plus per-table, per-lookup, lazy-chunk and runtime budgets', async () => {
   const bytes = measure.measureTranslationBytes({ ...settings, distDir: path.join(root, '.next') })
   const pages = Object.entries(bytes.pages).filter(([, byLocale]) => byLocale.en.lookups)
   assert.ok(pages.length >= 2, 'expected string-bearing pages in the build')
   for (const [page, byLocale] of pages) {
     for (const [locale, m] of Object.entries(byLocale)) {
       console.log(
-        `       ${page} ${locale}: cookie ${m.cookie.raw}/${m.cookie.gzip} B, url ${m.url.raw}/${m.url.gzip} B ` +
-          `(raw/gzip, ${m.tables} table, ${m.lookups} lookups, +${measure.urlModeOverhead(m, bytes.runtime)} B gzip over runtime)`
+        `       ${page} ${locale}: cookie ${m.cookie.raw}/${m.cookie.gzip} B, url ~${m.url.raw}/~${m.url.gzip} B ` +
+          `(raw/gzip, url estimated, ${m.tables} table, ${m.lookups} lookups, +${measure.urlModeOverhead(m, bytes.runtime)} B gzip over runtime)`
       )
       assert.ok(m.tables <= 1, `${page} loads ${m.tables} tables`)
     }
   }
   for (const [locale, t] of Object.entries(bytes.total)) {
-    console.log(`       total ${locale}: cookie ${t.cookie.raw}/${t.cookie.gzip} B, url ${t.url.raw}/${t.url.gzip} B`)
+    console.log(`       total ${locale}: cookie ${t.cookie.raw}/${t.cookie.gzip} B, url ~${t.url.raw}/~${t.url.gzip} B (estimated)`)
   }
-  assert.ok(bytes.runtime.gzip < 1024, `runtime is ${bytes.runtime.gzip} B gzip`)
+  console.log(`       (${bytes.estimate})`)
+  assert.ok(Object.keys(bytes.lazyChunks).length >= 1, 'expected a lazy string chunk to budget')
   assert.deepEqual(measure.overBudget(bytes), [])
 })
 

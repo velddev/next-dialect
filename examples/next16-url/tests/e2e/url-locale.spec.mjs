@@ -71,7 +71,7 @@ test('a page names only the tables of its own chunks', async ({ page, request })
   const body = await (await request.get(base + tables[0])).text()
   expect(body).toContain('Hallo, {name}!')
   expect(body).not.toContain('Lazy geladen')
-  expect(body).not.toContain('Compat-widget')
+  expect(body).not.toContain('Winkeltoonbank')
   const seen = trackResponses(page)
   await page.goto(base + '/nl')
   await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
@@ -124,19 +124,20 @@ test('nl: client-side navigation to a route with other strings brings its table,
   await page.goto(base + '/nl')
   await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
   await page.evaluate(() => (window.__softNav = true))
-  const texts = await watchText(page, 'compat-title')
-  await page.getByTestId('compat-link').click()
-  await expect(page).toHaveURL(/\/nl\/compat$/)
-  await expect(page.getByTestId('compat-title')).toHaveText('Compat-widget')
-  await expect(page.getByTestId('compat-greeting')).toHaveText('Hallo, Ada!')
-  await expect(page.getByTestId('compat-raw')).toHaveText('Ruwe {braces} blijven staan')
-  await expect(page.getByTestId('compat-fallback')).toHaveText('Only in English')
-  await page.getByRole('button', { name: 'Wissel compat-status' }).click()
-  await expect(page.getByTestId('compat-status')).toHaveText('Compat gesloten')
+  const texts = await watchText(page, 'shop-heading')
+  await page.getByTestId('shop-link').click()
+  await expect(page).toHaveURL(/\/nl\/shop$/)
+  await expect(page.getByTestId('shop-title')).toHaveText('Winkel')
+  await expect(page.getByTestId('shop-heading')).toHaveText('Winkeltoonbank')
+  await expect(page.getByTestId('shop-greeting')).toHaveText('Welkom in de winkel, Ada!')
+  await expect(page.getByTestId('shop-items')).toHaveText('3 producten')
+  await expect(page.getByTestId('shop-fallback')).toHaveText('Only in English')
+  await page.getByRole('button', { name: 'Wissel voorraad' }).click()
+  await expect(page.getByTestId('shop-stock')).toHaveText('Uitverkocht')
   expect(await page.evaluate(() => window.__softNav)).toBe(true)
-  const compatTables = seen.filter((r) => r.table && r.body.includes('Compat-widget'))
-  expect(compatTables.length).toBe(1)
-  for (const text of await texts()) expect(text).toBe('Compat-widget')
+  const shopTables = seen.filter((r) => r.table && r.body.includes('Winkeltoonbank'))
+  expect(shopTables.length).toBe(1)
+  for (const text of await texts()) expect(text).toBe('Winkeltoonbank')
   expect(errors).toEqual([])
 })
 
@@ -180,4 +181,72 @@ test('no sentinel tokens or raw keys in the rendered DOM', async ({ page }) => {
   expect(body).not.toMatch(/\u0001/)
   expect(body).not.toContain('home.')
   expect(body).not.toContain('status.')
+})
+
+const HOME_TABLE = /\/_next\/static\/dialect\/nl\.[0-9a-f]+\/[0-9a-f-]+\.js$/
+
+async function homeTableUrl(request) {
+  const html = await (await request.get(base + '/nl')).text()
+  return [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]).find((src) => HOME_TABLE.test(src))
+}
+
+test('nl: a table that 404s before hydration is fetched again and the page still works', async ({ page, request }) => {
+  const table = await homeTableUrl(request)
+  let served = 0
+  await page.route('**' + table, (route) => (served++ === 0 ? route.fulfill({ status: 404, body: '' }) : route.continue()))
+  const errors = trackConsole(page)
+  await page.goto(base + '/nl')
+  await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
+  await page.getByRole('button', { name: 'Wissel status' }).click()
+  await expect(page.getByTestId('status-template')).toHaveText('Pending')
+  expect(served).toBe(2)
+  await expect(page.getByTestId('dialect-error')).toHaveCount(0)
+  expect(errors.filter((e) => !/404/.test(e))).toEqual([])
+})
+
+test('nl: a malformed table ends in a visible error instead of suspending forever', async ({ page, request }) => {
+  const table = await homeTableUrl(request)
+  let served = 0
+  await page.route('**' + table, (route) => {
+    served++
+    return route.fulfill({ status: 200, contentType: 'text/javascript', body: 'void "not a table"' })
+  })
+  const started = Date.now()
+  await page.goto(base + '/nl')
+  await expect(page.getByTestId('dialect-error')).toContainText('registered no messages', { timeout: 15_000 })
+  expect(Date.now() - started).toBeLessThan(15_000)
+  expect(served).toBeGreaterThanOrEqual(1)
+  const file = table.slice(table.lastIndexOf('/'))
+  expect(await page.evaluate((f) => document.querySelectorAll(`script[src$="${f}"]`).length, file)).toBe(2)
+})
+
+test('nl: what the browser really downloads matches the build-time byte estimate', async ({ page }) => {
+  const fs = await import('node:fs')
+  const path = await import('node:path')
+  const dist = path.join(process.cwd(), '.next')
+  const estimate = JSON.parse(fs.readFileSync(path.join(dist, 'dialect-url-estimate.json'), 'utf8'))
+  const { servedAs } = JSON.parse(fs.readFileSync(path.join(dist, 'dialect-url-locale.json'), 'utf8'))
+  const predicted = {
+    ...Object.fromEntries(Object.entries(estimate.files.chunks).map(([rel, p]) => ['/_next/static/' + (servedAs[rel] || rel), p])),
+    ...estimate.files.tables,
+  }
+  const seen = []
+  page.on('requestfinished', async (req) => {
+    const { pathname } = new URL(req.url())
+    if (!predicted[pathname]) return
+    const res = await req.response()
+    const sizes = await req.sizes()
+    seen.push({ pathname, raw: (await res.body()).length, wire: sizes.responseBodySize, encoding: res.headers()['content-encoding'] })
+  })
+  await page.goto(base + '/nl')
+  await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
+  await page.getByRole('button', { name: 'Laad lazy paneel' }).click()
+  await expect(page.getByTestId('lazy-panel')).toContainText('Lazy geladen')
+  await expect.poll(() => seen.filter((s) => HOME_TABLE.test(s.pathname)).length).toBeGreaterThanOrEqual(2)
+  for (const s of seen) {
+    const p = predicted[s.pathname]
+    expect(s.raw, s.pathname).toBe(p.raw)
+    if (s.encoding === 'gzip') expect(Math.abs(s.wire - p.gzip), `${s.pathname} ${s.wire} vs ${p.gzip}`).toBeLessThanOrEqual(Math.max(64, p.gzip * 0.1))
+  }
+  expect(seen.some((s) => !HOME_TABLE.test(s.pathname))).toBe(true)
 })

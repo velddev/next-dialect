@@ -45,7 +45,8 @@ export declare function chunkLookup(rel: string, keys: Iterable<string>): (key: 
 export declare function neutralizeChunk(rel: string, content: string): NeutralizedChunk
 export declare function chunkEpilogue(rel: string): string
 export declare function tableEntry(rel: string, values: unknown[]): string
-export declare function tableScript(entries: string[]): string
+export declare function tableScript(base: string, entries: string[]): string
+export declare function neutralChunkSource(rel: string, neutral: NeutralizedChunk): string
 export declare function tableFile(rels: string[]): string
 export declare function segmentDir(entry: string): string
 export declare function ancestorEntries(entries: string[], entry: string): string[]
