@@ -6,6 +6,30 @@ import { fileURLToPath } from 'node:url'
 
 const LOADER = fileURLToPath(new URL('./loader.cjs', import.meta.url))
 
+export const DIALECT_CONFIG = Symbol.for('next-dialect.config')
+
+export const TURBOPACK_GLOB = '*.{js,jsx,mjs,ts,tsx,mts}'
+
+const APP_SOURCE = { all: [{ not: 'foreign' }, { not: { path: /node_modules/ } }] }
+
+export function turbopackRules() {
+  const rule = (target, bundle) => ({
+    condition: { all: [APP_SOURCE, bundle] },
+    loaders: [{ loader: LOADER, options: { target } }],
+  })
+  return [rule('client', 'browser'), rule('server', { not: 'browser' })]
+}
+
+function withTurbopackRules(userTurbopack = {}) {
+  const userRules = userTurbopack.rules || {}
+  const existing = userRules[TURBOPACK_GLOB]
+  const existingList = existing == null ? [] : Array.isArray(existing) ? existing : [existing]
+  return {
+    ...userTurbopack,
+    rules: { ...userRules, [TURBOPACK_GLOB]: [...turbopackRules(), ...existingList] },
+  }
+}
+
 export function withDialect(nextConfig = {}, dialect = {}) {
   const d = {
     locales: dialect.locales || [],
@@ -67,9 +91,10 @@ export function withDialect(nextConfig = {}, dialect = {}) {
       })
       return userWebpack ? userWebpack(config, ctx) : config
     }
+    cfg.turbopack = withTurbopackRules(nextConfig.turbopack)
   }
 
   // Non-enumerable so Next's config validation does not warn about it.
-  Object.defineProperty(cfg, '__dialect', { value: d, enumerable: false })
+  Object.defineProperty(cfg, DIALECT_CONFIG, { value: d, enumerable: false })
   return cfg
 }

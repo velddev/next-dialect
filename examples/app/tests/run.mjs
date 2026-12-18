@@ -62,6 +62,11 @@ function findChunk(dir, needle) {
   return hits
 }
 
+const rootMainFiles = JSON.parse(
+  fs.readFileSync(path.join(root, '.next', 'build-manifest.json'), 'utf8')
+).rootMainFiles.map((f) => '/_next/' + f)
+const isFrameworkChunk = (url) => rootMainFiles.some((f) => url.endsWith(f))
+
 const results = []
 async function test(name, fn) {
   try {
@@ -161,6 +166,21 @@ await test('rich messages inline as ASTs with their tag nodes', () => {
   assert.ok(fs.readFileSync(nl, 'utf8').includes('privacyverklaring'), 'nl rich variant missing')
 })
 
+const COMPILED_TOKEN = /(?:\\u0001|\\x01|\u0001)[@A-Za-z0-9_.$-]+(?:\\u0001|\\x01|\u0001)/
+
+await test('bundler split: browser chunks carry tokens, server chunks carry text', () => {
+  const read = (dir) => walk(path.join(root, dir)).filter((f) => f.endsWith('.js'))
+  const client = read('.next/static/chunks')
+  const tokenized = client.filter((f) => COMPILED_TOKEN.test(fs.readFileSync(f, 'utf8')))
+  assert.ok(tokenized.length > 0, 'no browser chunk carries a compile-time token')
+  for (const f of client) {
+    assert.ok(!fs.readFileSync(f, 'utf8').includes('Cycle status'), `message text in browser chunk ${f}`)
+  }
+  for (const f of read('.next/server')) {
+    assert.ok(!COMPILED_TOKEN.test(fs.readFileSync(f, 'utf8')), `token in server output ${f}`)
+  }
+})
+
 await test('no global catalog: server-only strings absent from all client JS', () => {
   for (const locale of ['en', 'nl']) {
     for (const f of walk(path.join(root, `dist/${locale}/_next`))) {
@@ -188,6 +208,21 @@ await test('next-intl compat: client chunk holds exactly the used compat strings
     assert.ok(!src.includes('compiled to constants') && !src.includes('Ship every locale'), 'catalog leaked into compat chunk')
     assert.ok(!src.includes('next-intl calls, compiled') && !src.includes('Compat demo'), 'server-only compat strings shipped')
     assert.ok(!src.includes('compat.') && !src.includes('useTranslations'), 'uncompiled compat call left in chunk')
+  }
+})
+
+await test('wrapper hook: useTranslations from an app-local module compiles in a client chunk', () => {
+  const component = fs.readFileSync(path.join(root, 'components/WrappedHookBadge.jsx'), 'utf8')
+  assert.ok(!component.includes('next-dialect'), 'fixture must not mention next-dialect, or it proves nothing')
+  const [en] = findChunk(path.join(root, 'dist/en/_next'), 'Wrapped hook compiled')
+  const nl = en.replace(path.sep + 'en' + path.sep, path.sep + 'nl' + path.sep)
+  const enSrc = fs.readFileSync(en, 'utf8')
+  const nlSrc = fs.readFileSync(nl, 'utf8')
+  assert.ok(nlSrc.includes('Ingepakte hook gecompileerd') && nlSrc.includes('klikken'), 'nl wrapper-hook variant not localized')
+  for (const src of [enSrc, nlSrc]) {
+    assert.ok(!src.includes('useTranslations'), 'uncompiled useTranslations left in the chunk')
+    assert.ok(!src.includes('"wrapped.') && !src.includes("'wrapped."), 'wrapped.* key left for a runtime lookup')
+    assert.ok(!src.includes('reached the runtime uncompiled'), 'next-dialect/intl runtime stub shipped')
   }
 })
 
@@ -286,7 +321,8 @@ await test('asset URLs: localized chunks prefixed, shared chunks left shared', a
   assert.match(body, /\/nl\/_next\/static\/chunks\//)
   // ... while framework chunks keep a single URL (one cache entry for all
   // locales). That asymmetry is the point of the proxy.
-  assert.match(body, /"\/_next\/static\/chunks\/main-app/)
+  const shared = [...body.matchAll(/"(\/_next\/static\/chunks\/[^"\\]+)/g)].map((m) => m[1])
+  assert.ok(shared.some(isFrameworkChunk), 'framework chunks lost their shared URL')
   assert.ok(!TOKEN_LEAK.test(body), 'token leaked into HTML')
 })
 
@@ -297,7 +333,7 @@ await test('proxy: only string-bearing chunks get locale-specific URLs', async (
   assert.ok(prefixed.length > 0, 'no localized chunk was locale-prefixed')
   assert.ok(shared.length > 0, 'framework chunks should keep one shared URL')
   // The big vendor/framework chunks must not be duplicated per locale.
-  assert.ok(shared.some((u) => /chunks\/main-app|chunks\/\d+-/.test(u)))
+  assert.ok(shared.some((u) => isFrameworkChunk(u.slice(1))))
 })
 
 await test('proxy: rewrites the same chunk per locale on demand', async () => {
@@ -322,7 +358,9 @@ await test('proxy: un-prefixed localized chunk resolves via cookie (lazy chunks)
   assert.ok(viaCookie.body.includes('Wissel status'))
   assert.match(viaCookie.headers.get('vary') || '', /Cookie/)
   // A shared chunk is passed through to Next, not the proxy.
-  const shared = /"(\/_next\/static\/chunks\/main-app[^"]+)/.exec(body)[1]
+  const shared = [...body.matchAll(/"(\/_next\/static\/chunks\/[^"\\]+)/g)]
+    .map((m) => m[1])
+    .find(isFrameworkChunk)
   const sharedRes = await get(SSR + shared)
   assert.equal(sharedRes.status, 200)
   // Shared chunks must not vary by locale (Accept-Encoding is Next's own).
@@ -344,6 +382,16 @@ await test('next-intl compat: server and client forms render per locale with fal
     const en = await get(base + '/en/compat')
     assert.match(en.body, /<title>Compat demo<\/title>/)
     assert.match(en.body, /data-testid="compat-greeting">Hello, Ada!</)
+  }
+})
+
+await test('wrapper hook: renders per locale on both servers', async () => {
+  for (const base of [STATIC, SSR]) {
+    const nl = await get(base + '/nl/compat')
+    assert.match(nl.body, /data-testid="wrapped-hook">Ingepakte hook gecompileerd/, base)
+    assert.match(nl.body, /0 klikken/, base)
+    const en = await get(base + '/en/compat')
+    assert.match(en.body, /data-testid="wrapped-hook">Wrapped hook compiled/, base)
   }
 })
 

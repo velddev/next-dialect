@@ -66,5 +66,9 @@
     "rawText": "Raw {braces} stay put",
     "onlyEn": "Only in English",
     "unused": "Compat string nobody uses"
+  },
+  "wrapped": {
+    "label": "Wrapped hook compiled",
+    "clicks": "{count, plural, one {# click} other {# clicks}}"
   }
 }

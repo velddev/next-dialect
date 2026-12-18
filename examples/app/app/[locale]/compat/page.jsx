@@ -1,5 +1,6 @@
 import { getTranslations } from 'next-intl/server'
 import CompatWidget from '../../../components/CompatWidget'
+import WrappedHookBadge from '../../../components/WrappedHookBadge'
 
 export async function generateMetadata({ params }) {
   const { locale } = await params
@@ -16,6 +17,7 @@ export default async function CompatPage() {
       <p data-testid="compat-server-raw">{t.raw('rawText')}</p>
       <p data-testid="compat-server-fallback">{t('onlyEn')}</p>
       <CompatWidget />
+      <WrappedHookBadge />
     </main>
   )
 }

@@ -24,6 +24,7 @@ const {
   chunkEpilogue,
   chunkId,
   neutralizeChunk,
+  readSegmentChunks,
   segmentGroups,
   segmentTableUrls,
   tableFile,
@@ -190,23 +191,102 @@ test('segment groups: a segment ships its own string chunks, minus what its layo
   assert.deepEqual(segmentTableUrls(state, 'fr', '[locale]/page'), [])
 })
 
-test('runtime: a lookup before its table arrives suspends, then resolves', async () => {
+function readError(ctx, code) {
+  try {
+    vm.runInContext(code, ctx)
+  } catch (e) {
+    return e
+  }
+  assert.fail('expected the read to throw')
+}
+
+test('runtime: a lookup before its table arrives is a loud error React can suspend on, then resolves', async () => {
   const { ctx, appended } = browser('nl')
   vm.runInContext(`self.__DIALECT__=["abc"]`, ctx)
   vm.runInContext(`(${installUrlTables.toString()})("nl", "/t/nl.1/")`, ctx)
   assert.equal(appended.length, 1)
   assert.equal(appended[0].src, '/t/nl.1/abc.js')
-  let thrown
-  try {
-    vm.runInContext(`self.__DIALECT__.g("abc",0)`, ctx)
-  } catch (e) {
-    thrown = e
-  }
-  assert.ok(thrown && typeof thrown.then === 'function')
+  const early = readError(ctx, `self.__DIALECT__.g("abc",0)`)
+  assert.equal(typeof early.then, 'function')
+  assert.match(early.message, /still loading\. Read translations while rendering/)
+  assert.equal(String(early).startsWith('Error: [next-dialect]'), true)
   vm.runInContext(`(self.__DIALECT__=self.__DIALECT__||[]).push(["abc",["Hallo"]])`, ctx)
-  await thrown
+  await early
   assert.equal(vm.runInContext(`self.__DIALECT__.g("abc",0)`, ctx), 'Hallo')
   assert.equal(vm.runInContext(`self.__DIALECT__.L()`, ctx), 'nl')
+})
+
+test('runtime: a lookup for a chunk nobody announced fetches its table instead of returning ""', () => {
+  const { ctx, appended } = browser('en')
+  vm.runInContext(`(${installUrlTables.toString()})("en", "/t/en.1/")`, ctx)
+  assert.equal(typeof readError(ctx, `self.__DIALECT__.g("def",3)`).then, 'function')
+  assert.deepEqual(appended.map((s) => s.src), ['/t/en.1/def.js'])
+})
+
+test('runtime: a table that fails to load is an error, not a retry loop or an empty string', async () => {
+  const { ctx, appended } = browser('en')
+  let fail
+  ctx.document.createElement = () => ({ addEventListener: (type, fn) => type === 'error' && (fail = fn) })
+  vm.runInContext(`(${installUrlTables.toString()})("en", "/t/en.1/")`, ctx)
+  const pending = readError(ctx, `self.__DIALECT__.g("abc",0)`)
+  fail()
+  await pending
+  const failure = readError(ctx, `self.__DIALECT__.g("abc",0)`)
+  assert.equal(failure.then, undefined)
+  assert.match(failure.message, /messages failed to load: \/t\/en\.1\/abc\.js/)
+  assert.equal(appended.length, 1)
+})
+
+test('a key that is ICU in only some locales gets the same table form and the ICU runtime in every locale', async () => {
+  fs.mkdirSync(SCRATCH, { recursive: true })
+  const messages = fs.mkdtempSync(path.join(SCRATCH, 'mixed-'))
+  fs.writeFileSync(
+    path.join(messages, 'en.json'),
+    JSON.stringify({ mixed: 'You have {count} items', flipped: '{n, plural, one {# day} other {# days}}' })
+  )
+  fs.writeFileSync(
+    path.join(messages, 'nl.json'),
+    JSON.stringify({ mixed: '{count, plural, one {# ding} other {# dingen}}', flipped: 'Dagen: {n}' })
+  )
+  Object.assign(process.env, {
+    DIALECT_MESSAGES: messages,
+    DIALECT_DEFAULT: 'en',
+    DIALECT_LOCALES: 'en,nl',
+    DIALECT_INTL_SOURCES: JSON.stringify(['next-intl']),
+  })
+  const babel = require_('next/dist/compiled/babel/core')
+  const createDialectTransform = require_('../src/compiler/transform.cjs')
+  const filename = path.join(messages, 'Widget.jsx')
+  const compiled = babel.transformSync(
+    `import { useTranslations } from 'next-intl'\nexport function W() { const t = useTranslations(); return [t('mixed', { count: 1 }), t('flipped', { n: 2 })] }`,
+    {
+      filename,
+      configFile: false,
+      babelrc: false,
+      parserOpts: { sourceType: 'module', plugins: ['jsx'] },
+      plugins: [(api) => createDialectTransform(api, { isServer: false, isProduction: true, filename })],
+    }
+  ).code
+  assert.equal(compiled.match(/__dialect_icu\(/g).length, 2, compiled)
+  assert.ok(!compiled.includes('__dialect_fmt'), compiled)
+
+  const { __icu } = await import('../src/runtime/format.js')
+  const built = buildLocaleTables({
+    chunkKeys: { 'chunks/w.js': ['flipped', 'mixed'] },
+    messages,
+    locales: LOCALES,
+    defaultLocale: 'en',
+  })
+  assert.deepEqual(built.errors, [])
+  const values = Object.fromEntries(
+    LOCALES.map((locale) => [locale, JSON.parse(built.entries[locale]['chunks/w.js'])[1]])
+  )
+  for (const locale of LOCALES) assert.ok(values[locale].every(Array.isArray), `${locale}: ${JSON.stringify(values[locale])}`)
+  assert.equal(__icu(values.en[1], { count: 1 }, 'en'), 'You have 1 items')
+  assert.equal(__icu(values.nl[1], { count: 1 }, 'nl'), '1 ding')
+  assert.equal(__icu(values.en[0], { n: 2 }, 'en'), '2 days')
+  assert.equal(__icu(values.nl[0], { n: 2 }, 'nl'), 'Dagen: 2')
+  fs.rmSync(messages, { recursive: true })
 })
 
 function fakeBuild(files) {
@@ -220,6 +300,35 @@ function fakeBuild(files) {
   return distDir
 }
 
+const rscManifest = (entry, value) =>
+  `globalThis.__RSC_MANIFEST=(globalThis.__RSC_MANIFEST||{});globalThis.__RSC_MANIFEST[${JSON.stringify(entry)}]=${JSON.stringify(value)}`
+
+test('segment chunks come from Turbopack entryJSFiles and from webpack client-module chunk groups', () => {
+  const page = 'static/chunks/app/%5Blocale%5D/page-c10ab252d53ca2da.js'
+  const compat = 'static/chunks/app/%5Blocale%5D/compat/page-f45d6771a24d2afb.js'
+  const webpack = fakeBuild({
+    'server/app/[locale]/compat/page_client-reference-manifest.js': rscManifest('/[locale]/compat/page', {
+      clientModules: {
+        '/app/components/Demo.jsx': { chunks: ['980', 'static/chunks/980-94e8.js', '465', page] },
+        '/app/components/Compat.jsx': { chunks: ['276', compat] },
+        '/node_modules/next/client-page.js': { chunks: [] },
+      },
+    }),
+  })
+  assert.deepEqual(readSegmentChunks(webpack), {
+    '/[locale]/page': ['chunks/980-94e8.js', 'chunks/app/[locale]/page-c10ab252d53ca2da.js'],
+    '/[locale]/compat/page': ['chunks/app/[locale]/compat/page-f45d6771a24d2afb.js'],
+  })
+  const turbopack = fakeBuild({
+    'server/app/[locale]/page_client-reference-manifest.js': rscManifest('/[locale]/page', {
+      entryJSFiles: { '[project]/app/[locale]/page': ['static/chunks/0ab.js', '/_next/static/chunks/1cd.js'] },
+    }),
+  })
+  assert.deepEqual(readSegmentChunks(turbopack), { '[project]/app/[locale]/page': ['chunks/0ab.js', 'chunks/1cd.js'] })
+  fs.rmSync(webpack, { recursive: true })
+  fs.rmSync(turbopack, { recursive: true })
+})
+
 const settings = (distDir) => ({ distDir, messages: FIXTURES, locales: LOCALES, defaultLocale: 'en' })
 
 test('emit: neutralizes in place, writes per-chunk and segment tables + manifest, idempotent', () => {
@@ -227,8 +336,8 @@ test('emit: neutralizes in place, writes per-chunk and segment tables + manifest
     'static/chunks/a.js': `x("\\x01plain\\x01","\\x01@locale\\x01")`,
     'static/chunks/b.js': `y("\\x01plural\\x01")`,
     'static/chunks/shared.js': 'z()',
-    'app-build-manifest.json': JSON.stringify({
-      pages: { '/[locale]/page': ['static/chunks/shared.js', 'static/chunks/a.js', 'static/chunks/b.js'] },
+    'server/app/[locale]/page_client-reference-manifest.js': rscManifest('/[locale]/page', {
+      entryJSFiles: { '[project]/app/[locale]/page': ['static/chunks/shared.js', 'static/chunks/a.js', 'static/chunks/b.js'] },
     }),
   })
   const before = urlLocaleState(settings(distDir))
@@ -242,7 +351,7 @@ test('emit: neutralizes in place, writes per-chunk and segment tables + manifest
   const after = urlLocaleState(settings(distDir))
   assert.deepEqual(after, JSON.parse(fs.readFileSync(path.join(distDir, URL_LOCALE_MANIFEST), 'utf8')))
   assert.deepEqual(after.bases, before.bases)
-  assert.deepEqual(after.groups, { '/[locale]/page': ['chunks/a.js', 'chunks/b.js'] })
+  assert.deepEqual(after.groups, { '[project]/app/[locale]/page': ['chunks/a.js', 'chunks/b.js'] })
   for (const url of segmentTableUrls(after, 'nl', '[locale]/page')) {
     assert.ok(fs.existsSync(path.join(distDir, url.replace('/_next/', ''))), url)
   }

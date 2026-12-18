@@ -23,19 +23,21 @@ function getBabel() {
 
 const BROWSER_LAYERS = new Set(['app-pages-browser', 'client', 'pages-dir-browser'])
 
+function bundleTarget(loaderContext) {
+  const { target } = (loaderContext.getOptions && loaderContext.getOptions()) || {}
+  if (target === 'client' || target === 'server') return target
+  const layer = (loaderContext._module && loaderContext._module.layer) || ''
+  return BROWSER_LAYERS.has(layer) ? 'client' : 'server'
+}
+
 module.exports = function dialectLoader(source, inputSourceMap) {
   const callback = this.async()
-  // Cheap bail-out: modules that neither reference the package nor sit at a
-  // [locale] segment boundary cannot need this pass.
-  if (
-    !source.includes('next-dialect') &&
-    !createDialectTransform.isSegmentEntry(this.resourcePath)
-  ) {
+  if (!createDialectTransform.mayNeedTransform(source, this.resourcePath || '')) {
     return callback(null, source, inputSourceMap)
   }
 
-  const layer = (this._module && this._module.layer) || ''
-  const isServer = !BROWSER_LAYERS.has(layer)
+  const isServer = bundleTarget(this) === 'server'
+  for (const file of createDialectTransform.catalogFiles()) this.addDependency(file)
   const file = this.resourcePath || ''
   const isTs = /\.[cm]?tsx?$/.test(file)
   const isJsx = /x$/.test(file) || /\.[cm]?jsx?$/.test(file)
