@@ -1,6 +1,15 @@
 import { test, expect } from '@playwright/test'
 
-const base = 'http://localhost:4740'
+async function hydrated(locator) {
+  await expect
+    .poll(() => locator.evaluate((el) => Object.keys(el).some((key) => key.startsWith('__reactProps'))), {
+      message: 'element was never hydrated',
+    })
+    .toBe(true)
+  return locator
+}
+
+const base = `http://localhost:${process.env.E2E_PORT}`
 const TABLE = /^\/_next\/static\/dialect\/(en|nl)\.[0-9a-f]+\/[0-9a-f-]+\.js$/
 
 function trackConsole(page) {
@@ -50,7 +59,7 @@ test('switching locales by URL alone, against a cookie and Accept-Language that 
   await page.goto(base + '/nl')
   await expect(page.locator('h1')).toHaveText('Lever elke taal als zijn eigen bundel')
   await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
-  await page.getByLabel('name').fill('Grace')
+  await (await hydrated(page.getByLabel('name'))).fill('Grace')
   await expect(page.getByTestId('greeting')).toHaveText('Hallo, Grace!')
   expect(seen.filter((r) => r.table).every((r) => r.pathname.includes('/dialect/nl.'))).toBe(true)
 
@@ -81,12 +90,12 @@ test('a page names only the tables of its own chunks', async ({ page, request })
 test('the locale switch link moves between locales and the strings follow', async ({ page }) => {
   const errors = trackConsole(page)
   await page.goto(base + '/en')
-  await page.getByRole('link', { name: 'View in Dutch' }).click()
+  await (await hydrated(page.getByRole('link', { name: 'View in Dutch' }))).click()
   await expect(page).toHaveURL(/\/nl\/?$/)
   await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
-  await page.getByRole('button', { name: 'Wissel status' }).click()
+  await (await hydrated(page.getByRole('button', { name: 'Wissel status' }))).click()
   await expect(page.getByTestId('status-template')).toHaveText('Pending')
-  await page.getByRole('link', { name: 'View in English' }).click()
+  await (await hydrated(page.getByRole('link', { name: 'View in English' }))).click()
   await expect(page).toHaveURL(/\/en\/?$/)
   await expect(page.getByTestId('greeting')).toHaveText('Hello, Ada!')
   expect(errors).toEqual([])
@@ -99,7 +108,7 @@ test('nl: a lazy chunk fetches its own table on demand, without a flash', async 
   await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
   const before = seen.length
   const texts = await watchText(page, 'lazy-panel')
-  await page.getByRole('button', { name: 'Laad lazy paneel' }).click()
+  await (await hydrated(page.getByRole('button', { name: 'Laad lazy paneel' }))).click()
   await expect(page.getByTestId('lazy-panel')).toContainText('Lazy geladen')
   await expect(page.getByTestId('lazy-panel')).toContainText(
     'De strings van dit paneel leven alleen in zijn eigen lazy chunk.'
@@ -125,14 +134,14 @@ test('nl: client-side navigation to a route with other strings brings its table,
   await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
   await page.evaluate(() => (window.__softNav = true))
   const texts = await watchText(page, 'shop-heading')
-  await page.getByTestId('shop-link').click()
+  await (await hydrated(page.getByTestId('shop-link'))).click()
   await expect(page).toHaveURL(/\/nl\/shop$/)
   await expect(page.getByTestId('shop-title')).toHaveText('Winkel')
   await expect(page.getByTestId('shop-heading')).toHaveText('Winkeltoonbank')
   await expect(page.getByTestId('shop-greeting')).toHaveText('Welkom in de winkel, Ada!')
   await expect(page.getByTestId('shop-items')).toHaveText('3 producten')
   await expect(page.getByTestId('shop-fallback')).toHaveText('Only in English')
-  await page.getByRole('button', { name: 'Wissel voorraad' }).click()
+  await (await hydrated(page.getByRole('button', { name: 'Wissel voorraad' }))).click()
   await expect(page.getByTestId('shop-stock')).toHaveText('Uitverkocht')
   expect(await page.evaluate(() => window.__softNav)).toBe(true)
   const shopTables = seen.filter((r) => r.table && r.body.includes('Winkeltoonbank'))
@@ -149,13 +158,13 @@ for (const [locale, texts] of [
     const errors = trackConsole(page)
     await page.goto(`${base}/${locale}`)
     await expect(page.getByTestId('cart')).toHaveText(texts[0])
-    await page.getByTestId('cart-add').click()
+    await (await hydrated(page.getByTestId('cart-add'))).click()
     await expect(page.getByTestId('cart')).toHaveText(texts[1])
-    await page.getByTestId('cart-add').click()
+    await (await hydrated(page.getByTestId('cart-add'))).click()
     await expect(page.getByTestId('cart')).toHaveText(texts[2])
     await expect(page.getByTestId('rich').locator('a[href="/terms"]')).toHaveCount(1)
-    await page.getByTestId('error-next').click()
-    await page.getByTestId('error-next').click()
+    await (await hydrated(page.getByTestId('error-next'))).click()
+    await (await hydrated(page.getByTestId('error-next'))).click()
     await expect(page.getByTestId('dynamic')).toHaveText('Something went wrong.')
     await expect(page.getByTestId('escapes')).toHaveText(
       'He said: "don\'t `break` \\ <this> & that" — 100% $done'
@@ -169,7 +178,7 @@ test('force-dynamic page hydrates in the URL locale and switches by link', async
   await page.goto(base + '/nl/dynamic')
   await expect(page.locator('h1')).toHaveText('Per verzoek gerenderd')
   await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
-  await page.getByRole('link', { name: 'View in English' }).click()
+  await (await hydrated(page.getByRole('link', { name: 'View in English' }))).click()
   await expect(page).toHaveURL(/\/en\/dynamic$/)
   await expect(page.getByTestId('greeting')).toHaveText('Hello, Ada!')
   expect(errors).toEqual([])
@@ -197,7 +206,7 @@ test('nl: a table that 404s before hydration is fetched again and the page still
   const errors = trackConsole(page)
   await page.goto(base + '/nl')
   await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
-  await page.getByRole('button', { name: 'Wissel status' }).click()
+  await (await hydrated(page.getByRole('button', { name: 'Wissel status' }))).click()
   await expect(page.getByTestId('status-template')).toHaveText('Pending')
   expect(served).toBe(2)
   await expect(page.getByTestId('dialect-error')).toHaveCount(0)
@@ -230,19 +239,27 @@ test('nl: what the browser really downloads matches the build-time byte estimate
     ...Object.fromEntries(Object.entries(estimate.files.chunks).map(([rel, p]) => ['/_next/static/' + (servedAs[rel] || rel), p])),
     ...estimate.files.tables,
   }
-  const seen = []
-  page.on('requestfinished', async (req) => {
+  const reads = []
+  const record = (req) => {
     const { pathname } = new URL(req.url())
     if (!predicted[pathname]) return
-    const res = await req.response()
-    const sizes = await req.sizes()
-    seen.push({ pathname, raw: (await res.body()).length, wire: sizes.responseBodySize, encoding: res.headers()['content-encoding'] })
-  })
+    reads.push(
+      (async () => {
+        const res = await req.response()
+        const [sizes, body] = await Promise.all([req.sizes(), res.body()])
+        return { pathname, raw: body.length, wire: sizes.responseBodySize, encoding: res.headers()['content-encoding'] }
+      })()
+    )
+  }
+  page.on('requestfinished', record)
   await page.goto(base + '/nl')
   await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
-  await page.getByRole('button', { name: 'Laad lazy paneel' }).click()
+  await (await hydrated(page.getByRole('button', { name: 'Laad lazy paneel' }))).click()
   await expect(page.getByTestId('lazy-panel')).toContainText('Lazy geladen')
-  await expect.poll(() => seen.filter((s) => HOME_TABLE.test(s.pathname)).length).toBeGreaterThanOrEqual(2)
+  await page.waitForLoadState('networkidle')
+  page.off('requestfinished', record)
+  const seen = await Promise.all(reads)
+  expect(seen.filter((s) => HOME_TABLE.test(s.pathname)).length).toBeGreaterThanOrEqual(2)
   for (const s of seen) {
     const p = predicted[s.pathname]
     expect(s.raw, s.pathname).toBe(p.raw)

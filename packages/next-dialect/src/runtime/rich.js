@@ -6,7 +6,7 @@
 //
 // Only pulled into a bundle when t.rich is actually used.
 import { createElement, Fragment } from 'react'
-import { __fmt, evalNodes, parseAst, pluralChoice, selectChoice } from './format.js'
+import { evalNodes, parseAst, pluralChoice, selectChoice } from './format.js'
 
 function evalRich(nodes, params, locale, pound, out) {
   for (const n of nodes) {
@@ -43,10 +43,19 @@ function evalRich(nodes, params, locale, pound, out) {
   return out
 }
 
+function substituteSimple(pattern, params) {
+  if (!params) return [pattern]
+  return pattern.split(/(\{\w+\})/).map((piece, i) => {
+    if (i % 2 === 0) return piece
+    const v = params[piece.slice(1, -1)]
+    return v == null ? piece : typeof v === 'object' ? v : String(v)
+  })
+}
+
 export function __icuRich(serialized, params, locale) {
   if (serialized == null) return null
   const ast = Array.isArray(serialized) ? serialized : parseAst(serialized)
-  if (!ast) return __fmt(serialized, params)
+  if (!ast) return createElement(Fragment, null, ...substituteSimple(serialized, params))
   const nodes = evalRich(ast, params, locale, undefined, [])
   // Spread as children args so React treats them as static children and
   // does not ask for keys.

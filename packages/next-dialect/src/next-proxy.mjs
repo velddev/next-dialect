@@ -28,6 +28,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { NextResponse } from 'next/server'
 import { createUrlLocaleProxy } from './url-proxy.mjs'
+import { COOKIE_VARIANT_CACHE_CONTROL, cookieVariantEtag, matchesEtag } from './cookie-variant.mjs'
 
 const require_ = createRequire(import.meta.url)
 const catalogs = require_('./compiler/catalog.cjs')
@@ -127,8 +128,9 @@ export function createDialectProxy(options = {}) {
     })
     if (errors.length) console.error(`[next-dialect] ${rel} (${locale}): ${errors.join('; ')}`)
     const body = Buffer.from(out)
-    rendered.set(key, body)
-    return body
+    const entry = { body, etag: cookieVariantEtag(locale, body) }
+    rendered.set(key, entry)
+    return entry
   }
 
   function cookieLocale(request) {
@@ -170,17 +172,19 @@ export function createDialectProxy(options = {}) {
       // A chunk with no messages in it is the same file for every locale;
       // let Next serve it, with one cache entry for all of them.
       if (!getLocalized().has(rel)) return
-      const body = render(cookieLocale(request), rel)
-      if (!body) return
+      const entry = render(cookieLocale(request), rel)
+      if (!entry) return
 
-      return new Response(body, {
-        headers: {
-          'content-type': TYPES[path.extname(rel)] || 'application/octet-stream',
-          'cache-control': 'public, max-age=31536000, immutable',
-          // The URL is locale-free, so the cookie is part of the cache key.
-          vary: 'Accept-Encoding, Cookie',
-        },
-      })
+      const headers = {
+        'content-type': TYPES[path.extname(rel)] || 'application/octet-stream',
+        'cache-control': COOKIE_VARIANT_CACHE_CONTROL,
+        etag: entry.etag,
+        vary: 'Accept-Encoding, Cookie',
+      }
+      if (matchesEtag(request.headers.get('if-none-match'), entry.etag)) {
+        return new Response(null, { status: 304, headers })
+      }
+      return new Response(entry.body, { headers })
     }
 
     // ---- pages ------------------------------------------------------------
