@@ -5,8 +5,8 @@
 import { test, expect } from '@playwright/test'
 
 const TARGETS = [
-  { name: 'static', base: 'http://localhost:4510' },
-  { name: 'ssr', base: 'http://localhost:4620' },
+  { name: 'static', base: `http://localhost:${process.env.E2E_STATIC_PORT}` },
+  { name: 'ssr', base: `http://localhost:${process.env.E2E_SSR_PORT}` },
 ]
 
 function trackConsole(page) {
@@ -230,7 +230,7 @@ for (const { name, base } of TARGETS) {
 }
 
 test.describe('ssr only', () => {
-  const base = 'http://localhost:4620'
+  const base = `http://localhost:${process.env.E2E_SSR_PORT}`
 
   test('force-dynamic page re-renders per request and stays interactive', async ({ page }) => {
     const errors = trackConsole(page)

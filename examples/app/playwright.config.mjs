@@ -1,4 +1,7 @@
 import { defineConfig } from '@playwright/test'
+import { e2ePorts } from './tests/ports.mjs'
+
+const { staticPort, ssrPort } = await e2ePorts()
 
 // Assumes both flows are built (npm run build && npm run build:ssr).
 export default defineConfig({
@@ -9,15 +12,15 @@ export default defineConfig({
   webServer: [
     {
       command: 'node scripts/serve.mjs dist',
-      port: 4510,
-      env: { PORT: '4510' },
-      reuseExistingServer: true,
+      port: Number(staticPort),
+      env: { PORT: staticPort },
+      reuseExistingServer: false,
     },
     {
       command: 'node ../../node_modules/next-dialect/bin/next-dialect.mjs start',
-      port: 4620,
-      env: { PORT: '4620', DIALECT_SSR: '1' },
-      reuseExistingServer: true,
+      port: Number(ssrPort),
+      env: { PORT: ssrPort, DIALECT_SSR: '1' },
+      reuseExistingServer: false,
     },
   ],
 })
