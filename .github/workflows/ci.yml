@@ -25,6 +25,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:unit
+      - run: node --test benchmarks/harness/compare.test.mjs
 
   integration:
     name: Example app (${{ matrix.bundler }} build + HTTP + e2e)
@@ -50,7 +51,7 @@ jobs:
       - name: Install Chromium
         run: npx --no-install playwright install --with-deps chromium
 
-      # Builds both flows, then runs the 23 HTTP/artifact assertions and the
+      # Builds both flows, then runs the 24 HTTP/artifact assertions and the
       # 26 Playwright UX tests against the live servers.
       - run: npm run ${{ matrix.script }} -w example-app
 

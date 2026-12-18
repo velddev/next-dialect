@@ -75,6 +75,11 @@ function rssForPort(port) {
   return Number.isFinite(bytes) ? bytes : null
 }
 
+function installedNextVersion(dir) {
+  const manifest = path.join(dir, 'node_modules', 'next', 'package.json')
+  return fs.existsSync(manifest) ? JSON.parse(fs.readFileSync(manifest, 'utf8')).version : null
+}
+
 async function timed(url, opts) {
   const t0 = performance.now()
   const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(20_000), ...opts })
@@ -196,6 +201,7 @@ for (const t of targets) {
     }
   }
 
+  const next = installedNextVersion(dir)
   let buildMs = null
   if (!skipBuild) {
     console.log(`  ${t.name}: building…`)
@@ -204,7 +210,7 @@ for (const t of targets) {
     buildMs = Date.now() - started
     if (!b.ok) {
       const why = b.timedOut ? `build timed out after ${(buildMs / 1000).toFixed(0)}s` : 'build failed'
-      results.push({ ...t, skipped: why, buildMs })
+      results.push({ ...t, next, skipped: why, buildMs })
       console.log(`- ${t.name}: ${why}\n${b.out.slice(-800)}`)
       continue
     }
@@ -224,7 +230,7 @@ for (const t of targets) {
   const bootMs = Date.now() - bootStart
   if (!up) {
     server.kill()
-    results.push({ ...t, skipped: 'server did not start' })
+    results.push({ ...t, next, skipped: 'server did not start' })
     console.log(`- ${t.name}: server did not start`)
     continue
   }
@@ -233,7 +239,7 @@ for (const t of targets) {
     // Server-side first: the chunk fetch must be cold for the proxy.
     const s = await measureServer(base, t.port)
     const m = await measure(base)
-    results.push({ ...t, ...m, server: s, buildMs, bootMs })
+    results.push({ ...t, next, ...m, server: s, buildMs, bootMs })
     console.log(
       `- ${t.name}: first ${(m.first.total / 1024).toFixed(1)}KB, ` +
         `switch ${(m.localeSwitch.total / 1024).toFixed(1)}KB, ` +
@@ -242,7 +248,7 @@ for (const t of targets) {
         `rss ${s.rss == null ? '—' : (s.rss / 1048576).toFixed(0) + 'MB'}`
     )
   } catch (e) {
-    results.push({ ...t, skipped: 'measure failed: ' + e.message })
+    results.push({ ...t, next, skipped: 'measure failed: ' + e.message })
     console.log(`- ${t.name}: measure failed: ${e.message}`)
   } finally {
     server.kill()
@@ -269,7 +275,9 @@ for (const t of targets) {
 const kb = (n) => (n / 1024).toFixed(1)
 const col = (s, w = 11) => String(s).padStart(w)
 const baselineName = (r) => r.baseline || 'baseline'
-const baselineOf = (r) => results.find((b) => b.name === baselineName(r) && !b.skipped)
+const sameEnvironment = (a, b) => a.bundler === b.bundler && a.next === b.next
+const baselineOf = (r) =>
+  results.find((b) => b.name === baselineName(r) && !b.skipped && sameEnvironment(b, r))
 const isFloor = (r) => r.name === baselineName(r)
 
 console.log('\n' + '='.repeat(92))

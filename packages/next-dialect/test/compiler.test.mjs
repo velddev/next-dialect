@@ -4,6 +4,7 @@
 //   node --test packages/next-dialect/test/
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -59,6 +60,18 @@ test('locale-folder layout: default-locale fallback is merged per key', () => {
     assert.equal(folderNl['home.status.closed'], 'Closed')
     assert.deepEqual(catalogs.missingKeys(LOCALE_FOLDERS, 'nl', 'en'), ['home.onlyEn', 'home.status.closed'])
   })
+})
+
+test('locale-folder layout: a directory where the catalog file should be is not a locale', () => {
+  assert.ok(fs.statSync(path.join(LOCALE_FOLDERS, 'de', 'messages.json')).isDirectory())
+  assert.ok(!catalogs.listLocales(LOCALE_FOLDERS, FOLDER_PATTERN).includes('de'))
+})
+
+test('locale-folder layout: a repeated {locale} in the first segment is rejected', () => {
+  assert.throws(
+    () => catalogs.listLocales(LOCALE_FOLDERS, '{locale}-{locale}/messages.json'),
+    /exactly one \{locale\} in its first path segment/
+  )
 })
 
 test('locale-folder layout: a pattern without {locale} is rejected', () => {

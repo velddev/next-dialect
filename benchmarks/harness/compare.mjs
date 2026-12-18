@@ -38,15 +38,23 @@ const load = (dir, scale) => {
   return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null
 }
 
-// The number that matters is not what the app weighs, it is what i18n added to
-// it — so every size is taken relative to the no-i18n baseline in the same run.
-// That also cancels out anything a Next upgrade did to both sides.
-function costs(run) {
-  if (!run) return null
-  const base = run.results.find((r) => r.name === baselineName)
+const environment = (row) => (row && row.bundler && row.next ? `${row.bundler}, Next ${row.next}` : null)
+
+function measure(run) {
+  if (!run) return { status: 'no results file' }
   const row = run.results.find((r) => r.name === target)
-  if (!base || !row || base.skipped || row.skipped) return null
+  if (!row) return { status: 'target not in this run' }
+  if (row.skipped) return { status: row.skipped }
+  const base = run.results.find((r) => r.name === baselineName)
+  if (!base || base.skipped) return { status: `${baselineName}: ${base ? base.skipped : 'not in this run'}` }
+  const env = environment(row)
+  if (!env || !environment(base)) return { status: 'bundler/Next not recorded in this run' }
+  if (env !== environment(base)) {
+    return { status: `${target} (${env}) and ${baselineName} (${environment(base)}) differ` }
+  }
   return {
+    status: 'ok',
+    env,
     firstVisit: row.first.total - base.first.total,
     firstVisitJs: row.first.js - base.first.js,
     lazyChunk: row.lazy.total,
@@ -58,14 +66,15 @@ function costs(run) {
 }
 
 const METRICS = [
-  ['firstVisit', 'First visit', true],
-  ['firstVisitJs', 'First visit (JS only)', true],
-  ['lazyChunk', 'Lazy chunk', true],
-  ['localeSwitch', 'Locale switch', true],
+  ['firstVisit', 'First visit (minus baseline)'],
+  ['firstVisitJs', 'First visit, JS only (minus baseline)'],
+  ['lazyChunk', 'Lazy chunk (raw bytes)'],
+  ['localeSwitch', 'Locale switch (raw bytes)'],
 ]
 
 const kb = (n) => (n / 1024).toFixed(1) + ' KB'
 const delta = (n) => (n === 0 ? '—' : (n > 0 ? '+' : '−') + kb(Math.abs(n)))
+const ms = (n) => (n == null ? '—' : n.toFixed(0) + ' ms')
 
 const lines = []
 const say = (s = '') => {
@@ -74,30 +83,37 @@ const say = (s = '') => {
 }
 
 let regressed = false
-let missing = false
+let headBroken = false
 
 say(`### Benchmark: \`${target}\` vs the no-i18n \`${baselineName}\``)
 say()
 
 for (const scale of scales) {
-  const baseRun = load(baseDir, scale)
-  const base = costs(baseRun)
-  const head = costs(load(headDir, scale))
-  const newInThisPr = head && baseRun && !baseRun.results.some((r) => r.name === target)
-  if (newInThisPr) {
-    say(`**${scale}x** — \`${target}\` is new here, nothing to compare against: first visit +${kb(head.firstVisit)}.`)
-    say()
-    continue
-  }
-  if (!base || !head) {
-    missing = true
-    say(`**${scale}x** — no comparable result (a target was skipped or failed to build).`)
+  const base = measure(load(baseDir, scale))
+  const head = measure(load(headDir, scale))
+
+  if (head.status !== 'ok') {
+    headBroken = true
+    say(`**${scale}x** — ❌ this PR has no usable result: ${head.status}.`)
     say()
     continue
   }
 
-  say(`**${scale}x catalog** (${head.catalog ?? '?'} messages)`)
+  const comparable = base.status === 'ok' && base.env === head.env
+  say(`**${scale}x catalog** (${head.catalog ?? '?'} messages, ${head.env})${comparable ? '' : ' — information only, not gated'}`)
   say()
+  if (!comparable) {
+    say(`_No like-for-like base: ${base.status === 'ok' ? `base was built with ${base.env}` : base.status}._`)
+    say()
+    say('| metric | this PR |')
+    say('| --- | --- |')
+    for (const [key, label] of METRICS) say(`| ${label} | ${kb(head[key])} |`)
+    say(`| _script eval_ | _${ms(head.scriptMs)}_ |`)
+    say(`| _build_ | _${ms(head.buildMs)}_ |`)
+    say()
+    continue
+  }
+
   say('| metric | base | this PR | change |')
   say('| --- | --- | --- | --- |')
   for (const [key, label] of METRICS) {
@@ -106,23 +122,21 @@ for (const scale of scales) {
     const mark = d > threshold ? ' ⚠️' : ''
     say(`| ${label} | ${kb(base[key])} | ${kb(head[key])} | ${delta(d)}${mark} |`)
   }
-  // Informational only — see the header comment on why these never fail.
-  const ms = (n) => (n == null ? '—' : n.toFixed(0) + ' ms')
   say(`| _script eval_ | _${ms(base.scriptMs)}_ | _${ms(head.scriptMs)}_ | _not gated_ |`)
   say(`| _build_ | _${ms(base.buildMs)}_ | _${ms(head.buildMs)}_ | _not gated_ |`)
   say()
 }
 
 say(
-  regressed
-    ? `❌ A transfer size grew by more than ${threshold} bytes. If that is intended, say so in the PR.`
-    : `✅ No transfer size grew by more than ${threshold} bytes.`
+  headBroken
+    ? '❌ This PR did not produce a result to measure.'
+    : regressed
+      ? `❌ A transfer size grew by more than ${threshold} bytes. If that is intended, say so in the PR.`
+      : `✅ No gated transfer size grew by more than ${threshold} bytes.`
 )
 
 if (markdownOut) {
   fs.writeFileSync(markdownOut, lines.join('\n') + '\n')
 }
 
-// A missing result is a failed build or a skipped target, which is a problem
-// worth failing on even though it is not a regression.
-process.exit(regressed || missing ? 1 : 0)
+process.exit(regressed || headBroken ? 1 : 0)

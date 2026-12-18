@@ -74,12 +74,13 @@ function missingKeys(messagesDir, locale, defaultLocale) {
 function listLocales(messagesDir, pattern) {
   const segments = messagesPattern(pattern).split('/')
   const first = segments[0]
-  const [before, after] = first.split(LOCALE_PLACEHOLDER)
-  if (after === undefined) {
+  const parts = first.split(LOCALE_PLACEHOLDER)
+  if (parts.length !== 2) {
     throw new Error(
-      `[next-dialect] messages pattern "${segments.join('/')}" must put ${LOCALE_PLACEHOLDER} in its first path segment.`
+      `[next-dialect] messages pattern "${segments.join('/')}" must put exactly one ${LOCALE_PLACEHOLDER} in its first path segment.`
     )
   }
+  const [before, after] = parts
   return fs
     .readdirSync(messagesDir)
     .filter(
@@ -87,7 +88,7 @@ function listLocales(messagesDir, pattern) {
         name.length > before.length + after.length && name.startsWith(before) && name.endsWith(after)
     )
     .map((name) => name.slice(before.length, name.length - after.length))
-    .filter((locale) => fs.existsSync(localeFile(messagesDir, locale, pattern)))
+    .filter((locale) => fs.statSync(localeFile(messagesDir, locale, pattern), { throwIfNoEntry: false })?.isFile())
 }
 
 module.exports = {

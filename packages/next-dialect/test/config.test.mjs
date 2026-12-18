@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { spawnSync } from 'node:child_process'
 import { withDialect, DIALECT_CONFIG, TURBOPACK_GLOB, turbopackRules } from '../src/config.mjs'
 
 const require_ = createRequire(import.meta.url)
@@ -80,8 +81,22 @@ test('babel compiler front-end registers no bundler rules', () => {
 test('dialect settings ride on a symbol, invisible to Next config validation', () => {
   const cfg = withDialect({ output: 'export' }, dialect)
   assert.deepEqual(cfg[DIALECT_CONFIG].locales, ['en', 'nl'])
-  assert.deepEqual(Object.getOwnPropertyNames(cfg).sort(), ['output', 'transpilePackages', 'turbopack', 'webpack'])
+  assert.deepEqual(Object.keys(cfg).sort(), ['output', 'transpilePackages', 'turbopack', 'webpack'])
   assert.equal(process.env.DIALECT_MESSAGES, FIXTURES)
+})
+
+test('dialect settings survive a plugin that spreads the config', () => {
+  const withPlugin = (config) => ({ ...config, env: { PLUGIN: '1' } })
+  assert.deepEqual(withPlugin(withDialect({}, dialect))[DIALECT_CONFIG].locales, ['en', 'nl'])
+})
+
+test('CLI finds the dialect settings through a spreading plugin wrapper', () => {
+  const cwd = path.join(FIXTURES, 'wrapped-config')
+  const cli = fileURLToPath(new URL('../bin/next-dialect.mjs', import.meta.url))
+  const run = spawnSync(process.execPath, [cli, 'not-a-command'], { cwd, encoding: 'utf8' })
+  assert.doesNotMatch(run.stderr, /must use withDialect/)
+  assert.match(run.stderr, /usage: next-dialect <build\|start>/)
+  assert.equal(run.status, 1)
 })
 
 function runLoader(context, source) {
@@ -107,7 +122,7 @@ test('loader: turbopack options pick the client bundle and keep TS syntax for SW
   const { code, dependencies } = await runLoader({ getOptions: () => ({ target: 'client' }) }, CLIENT_SOURCE)
   assert.match(code, /\\u0001plain\\u0001|\u0001plain\u0001/)
   assert.match(code, /const n: number = 1/)
-  assert.deepEqual(dependencies, [path.join(FIXTURES, 'en.json')])
+  assert.deepEqual(dependencies, [path.join(FIXTURES, 'en.json'), path.join(FIXTURES, 'nl.json')])
 })
 
 test('loader: turbopack server option leaves t() for the server runtime', async () => {

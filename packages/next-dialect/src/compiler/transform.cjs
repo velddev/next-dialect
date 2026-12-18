@@ -26,15 +26,18 @@ const { TOK, LOCALE_TOK } = require('./tokens.cjs')
 const PKG = 'next-dialect'
 
 function catalogSettings() {
+  const defaultLocale = process.env.DIALECT_DEFAULT || 'en'
+  const configured = (process.env.DIALECT_LOCALES || '').split(',').filter(Boolean)
   return {
     dir: process.env.DIALECT_MESSAGES || path.resolve(process.cwd(), 'messages'),
-    defaultLocale: process.env.DIALECT_DEFAULT || 'en',
+    defaultLocale,
+    locales: [...new Set([defaultLocale, ...configured])],
   }
 }
 
 function catalogFiles() {
-  const { dir, defaultLocale } = catalogSettings()
-  return [localeFile(dir, defaultLocale)]
+  const { dir, locales } = catalogSettings()
+  return locales.map((locale) => localeFile(dir, locale))
 }
 
 function catalogVersion(files) {
@@ -43,6 +46,7 @@ function catalogVersion(files) {
 
 let catalogCache = { version: null }
 function catalogsForVersion() {
+  if (process.env.NODE_ENV === 'production' && catalogCache.version !== null) return catalogCache
   const version = catalogVersion(catalogFiles())
   if (catalogCache.version !== version) catalogCache = { version }
   return catalogCache
@@ -316,7 +320,7 @@ function createDialectTransform(api, options = {}) {
         }
         if (!mode) return
 
-        const catalog = getCatalog()
+        const catalog = state.__dialectCatalog || (state.__dialectCatalog = getCatalog())
         const [keyArg, paramsArg] = node.arguments
         if (!keyArg) return
         const params = paramsArg || t.unaryExpression('void', t.numericLiteral(0))

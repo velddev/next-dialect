@@ -83,7 +83,6 @@ export function withDialect(nextConfig = {}, dialect = {}) {
     cfg.turbopack = withTurbopackRules(nextConfig.turbopack)
   }
 
-  // Non-enumerable so Next's config validation does not warn about it.
-  Object.defineProperty(cfg, DIALECT_CONFIG, { value: d, enumerable: false })
+  cfg[DIALECT_CONFIG] = d
   return cfg
 }

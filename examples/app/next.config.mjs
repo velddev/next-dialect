@@ -15,6 +15,7 @@ export default withDialect(
     locales: ['en', 'nl'],
     defaultLocale: 'en',
     messages: './messages',
+    messagesPattern: '{locale}/messages.json',
     localePrefix: 'always',
     compiler: 'loader', // keeps Next on SWC; 'babel' also available
   }

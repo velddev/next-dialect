@@ -323,6 +323,18 @@ await test('proxy: un-prefixed localized chunk resolves via cookie (lazy chunks)
   assert.ok(!/cookie/i.test(sharedRes.headers.get('vary') || ''))
 })
 
+await test('locale-folder catalogs: <locale>/messages.json with per-key fallback to en', async () => {
+  const catalog = (locale) => path.join(root, 'messages', locale, 'messages.json')
+  assert.ok(fs.existsSync(catalog('nl')) && !fs.existsSync(path.join(root, 'messages', 'nl.json')), 'example is not on the folder layout')
+  const nl = JSON.parse(fs.readFileSync(catalog('nl'), 'utf8'))
+  assert.equal(nl.complex?.escapes, undefined, 'fixture key must stay missing from nl')
+  for (const base of [STATIC, SSR]) {
+    const page = await get(base + '/nl')
+    assert.match(page.body, /data-testid="greeting">Hallo, /, base)
+    assert.match(page.body, /data-testid="escapes">He said: &quot;don&#x27;t/, base)
+  }
+})
+
 await test('rich text and dynamic keys render server-side', async () => {
   const nl = await get(SSR + '/nl')
   assert.match(nl.body, /Lees de <a href="\/terms">voorwaarden<\/a> en de <em>/)
