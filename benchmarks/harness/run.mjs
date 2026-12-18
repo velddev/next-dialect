@@ -200,7 +200,7 @@ for (const t of targets) {
   if (!skipBuild) {
     console.log(`  ${t.name}: building…`)
     const started = Date.now()
-    const b = run('npm', ['run', 'build'], dir)
+    const b = run('npm', ['run', t.build || 'build'], dir)
     buildMs = Date.now() - started
     if (!b.ok) {
       const why = b.timedOut ? `build timed out after ${(buildMs / 1000).toFixed(0)}s` : 'build failed'
@@ -268,7 +268,9 @@ for (const t of targets) {
 
 const kb = (n) => (n / 1024).toFixed(1)
 const col = (s, w = 11) => String(s).padStart(w)
-const baseline = results.find((r) => r.name === 'baseline' && !r.skipped)
+const baselineName = (r) => r.baseline || 'baseline'
+const baselineOf = (r) => results.find((b) => b.name === baselineName(r) && !b.skipped)
+const isFloor = (r) => r.name === baselineName(r)
 
 console.log('\n' + '='.repeat(92))
 console.log(
@@ -287,8 +289,8 @@ for (const r of results) {
     console.log(r.name.padEnd(15) + col('SKIPPED: ' + r.skipped, 30))
     continue
   }
-  const overhead =
-    baseline && r.name !== 'baseline' ? kb(r.first.total - baseline.first.total) : '—'
+  const baseline = baselineOf(r)
+  const overhead = baseline && !isFloor(r) ? kb(r.first.total - baseline.first.total) : '—'
   console.log(
     r.name.padEnd(15) +
       col(kb(r.first.total)) +
@@ -301,13 +303,15 @@ for (const r of results) {
   )
 }
 console.log('='.repeat(92))
-console.log('KB transferred (gzip). first = cold /en. i18n cost = first - baseline.')
+console.log('KB transferred (gzip). first = cold /en. i18n cost = first - its same-bundler baseline.')
 console.log('doc = HTML + RSC payload (where runtime catalogs ride). switch = /nl, warm cache.')
 
-if (baseline) {
+if (results.some((r) => !r.skipped && !isFloor(r) && baselineOf(r))) {
   console.log('\ni18n overhead as a share of the app:')
   for (const r of results) {
-    if (r.skipped || r.name === 'baseline') continue
+    if (r.skipped || isFloor(r)) continue
+    const baseline = baselineOf(r)
+    if (!baseline) continue
     const over = r.first.total - baseline.first.total
     console.log(
       `  ${r.name.padEnd(14)} +${kb(over)}KB  (${((over / baseline.first.total) * 100).toFixed(1)}% on top of a no-i18n build)`

@@ -86,7 +86,7 @@ process.on('exit', () => server.kill())
 
 try {
   await waitReady()
-  console.log('url-locale mode on Next 16 (Turbopack build, proxy.js + next-intl)')
+  console.log('url-locale mode on Next 16 (proxy.js + next-intl)')
 
   const jsFiles = walk(staticDir).filter((f) => f.endsWith('.js'))
   const rel = (f) => path.relative(staticDir, f).split(path.sep).join('/')

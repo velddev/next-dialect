@@ -104,10 +104,15 @@ export function scanTokenizedChunks(distDir) {
   return chunks
 }
 
-function tableValue(key, value, catalog) {
-  if (value === undefined || key.startsWith(tokens.RAW_PREFIX)) return value
-  const { kind, ast } = icu.analyze(catalog[key])
-  return kind === 'icu' ? ast : value
+function icuInAnyLocale(keys, catalogs) {
+  return new Set(
+    [...keys].filter((key) => catalogs.some((catalog) => catalog[key] !== undefined && icu.analyze(catalog[key]).kind === 'icu'))
+  )
+}
+
+function tableValue(key, value, catalog, icuKeys) {
+  if (value === undefined || !icuKeys.has(key)) return value
+  return icu.analyze(catalog[key]).ast || value
 }
 
 export function buildLocaleTables({
@@ -126,15 +131,22 @@ export function buildLocaleTables({
   const bases = {}
   const entries = {}
   const files = []
+  const localeCatalogs = Object.fromEntries(
+    locales.map((locale) => [locale, catalogs.loadResolved(messages, locale, defaultLocale)])
+  )
+  const icuKeys = icuInAnyLocale(
+    rels.flatMap((rel) => tableKeys(chunkKeys[rel])),
+    Object.values(localeCatalogs)
+  )
   for (const locale of locales) {
-    const catalog = catalogs.loadResolved(messages, locale, defaultLocale)
+    const catalog = localeCatalogs[locale]
     const own = {}
     const hash = crypto.createHash('sha256')
     for (const rel of rels) {
       const values = tableKeys(chunkKeys[rel]).map((key) => {
         const { value, error } = tokens.resolveToken(key, { catalog, locale })
         if (error) errors.push(`${locale} ${rel}: ${error}`)
-        return tableValue(key, value, catalog)
+        return tableValue(key, value, catalog, icuKeys)
       })
       own[rel] = tableEntry(rel, values)
       hash.update(rel).update('\0').update(own[rel]).update('\0')
@@ -167,6 +179,18 @@ function loadClientReferenceManifests(serverAppDir) {
 
 const chunkRel = (file) => decodeURI(file).replace(/^\/?(?:_next\/)?static\//, '')
 
+const WEBPACK_ENTRY_CHUNK = /^chunks\/app\/(.+)-[0-9a-f]+\.js$/
+
+function webpackChunkGroups(manifest) {
+  const groups = []
+  for (const { chunks = [] } of Object.values(manifest.clientModules || {})) {
+    const files = chunks.filter((c) => typeof c === 'string' && c.endsWith('.js')).map(chunkRel)
+    const entry = files.map((f) => f.match(WEBPACK_ENTRY_CHUNK)).find(Boolean)
+    if (entry) groups.push(['/' + entry[1], files])
+  }
+  return groups
+}
+
 export function readSegmentChunks(distDir) {
   const segments = {}
   const add = (entry, files) => {
@@ -178,12 +202,7 @@ export function readSegmentChunks(distDir) {
   }
   for (const manifest of loadClientReferenceManifests(path.join(distDir, 'server', 'app'))) {
     for (const [entry, files] of Object.entries(manifest.entryJSFiles || {})) add(entry, files)
-  }
-  const appBuild = path.join(distDir, 'app-build-manifest.json')
-  if (fs.existsSync(appBuild)) {
-    for (const [entry, files] of Object.entries(JSON.parse(fs.readFileSync(appBuild, 'utf8')).pages)) {
-      add(entry, files)
-    }
+    for (const [entry, files] of webpackChunkGroups(manifest)) add(entry, files)
   }
   return segments
 }

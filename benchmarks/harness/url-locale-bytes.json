@@ -6,34 +6,6 @@
   "scales": {
     "1": {
       "pages": {
-        "/_not-found/page": {
-          "en": {
-            "chunks": 0,
-            "tables": 0,
-            "lookups": 0,
-            "cookie": {
-              "raw": 0,
-              "gzip": 0
-            },
-            "url": {
-              "raw": 955,
-              "gzip": 557
-            }
-          },
-          "nl": {
-            "chunks": 0,
-            "tables": 0,
-            "lookups": 0,
-            "cookie": {
-              "raw": 0,
-              "gzip": 0
-            },
-            "url": {
-              "raw": 955,
-              "gzip": 557
-            }
-          }
-        },
         "/[locale]/page": {
           "en": {
             "chunks": 1,
@@ -41,11 +13,11 @@
             "lookups": 179,
             "cookie": {
               "raw": 14060,
-              "gzip": 2837
+              "gzip": 2834
             },
             "url": {
-              "raw": 20525,
-              "gzip": 3861
+              "raw": 20709,
+              "gzip": 3971
             }
           },
           "nl": {
@@ -54,11 +26,11 @@
             "lookups": 179,
             "cookie": {
               "raw": 15090,
-              "gzip": 2901
+              "gzip": 2904
             },
             "url": {
-              "raw": 21555,
-              "gzip": 3924
+              "raw": 21739,
+              "gzip": 4034
             }
           }
         }
@@ -70,11 +42,11 @@
           "lookups": 227,
           "cookie": {
             "raw": 18640,
-            "gzip": 3807
+            "gzip": 3804
           },
           "url": {
-            "raw": 26549,
-            "gzip": 5150
+            "raw": 26733,
+            "gzip": 5260
           }
         },
         "nl": {
@@ -83,17 +55,17 @@
           "lookups": 227,
           "cookie": {
             "raw": 19953,
-            "gzip": 3919
+            "gzip": 3922
           },
           "url": {
-            "raw": 27862,
-            "gzip": 5258
+            "raw": 28046,
+            "gzip": 5367
           }
         }
       },
       "runtime": {
-        "raw": 955,
-        "gzip": 557
+        "raw": 1139,
+        "gzip": 670
       },
       "lazy": [
         "chunks/349.e6e0ec6cf92e9402.js"
@@ -101,34 +73,6 @@
     },
     "10": {
       "pages": {
-        "/_not-found/page": {
-          "en": {
-            "chunks": 0,
-            "tables": 0,
-            "lookups": 0,
-            "cookie": {
-              "raw": 0,
-              "gzip": 0
-            },
-            "url": {
-              "raw": 955,
-              "gzip": 557
-            }
-          },
-          "nl": {
-            "chunks": 0,
-            "tables": 0,
-            "lookups": 0,
-            "cookie": {
-              "raw": 0,
-              "gzip": 0
-            },
-            "url": {
-              "raw": 955,
-              "gzip": 557
-            }
-          }
-        },
         "/[locale]/page": {
           "en": {
             "chunks": 1,
@@ -136,11 +80,11 @@
             "lookups": 179,
             "cookie": {
               "raw": 14060,
-              "gzip": 2837
+              "gzip": 2834
             },
             "url": {
-              "raw": 20525,
-              "gzip": 3861
+              "raw": 20709,
+              "gzip": 3971
             }
           },
           "nl": {
@@ -149,11 +93,11 @@
             "lookups": 179,
             "cookie": {
               "raw": 15090,
-              "gzip": 2901
+              "gzip": 2904
             },
             "url": {
-              "raw": 21555,
-              "gzip": 3924
+              "raw": 21739,
+              "gzip": 4034
             }
           }
         }
@@ -165,11 +109,11 @@
           "lookups": 227,
           "cookie": {
             "raw": 18640,
-            "gzip": 3807
+            "gzip": 3804
           },
           "url": {
-            "raw": 26549,
-            "gzip": 5150
+            "raw": 26733,
+            "gzip": 5260
           }
         },
         "nl": {
@@ -178,17 +122,17 @@
           "lookups": 227,
           "cookie": {
             "raw": 19953,
-            "gzip": 3919
+            "gzip": 3922
           },
           "url": {
-            "raw": 27862,
-            "gzip": 5258
+            "raw": 28046,
+            "gzip": 5367
           }
         }
       },
       "runtime": {
-        "raw": 955,
-        "gzip": 557
+        "raw": 1139,
+        "gzip": 670
       },
       "lazy": [
         "chunks/349.e6e0ec6cf92e9402.js"
@@ -196,34 +140,6 @@
     },
     "100": {
       "pages": {
-        "/_not-found/page": {
-          "en": {
-            "chunks": 0,
-            "tables": 0,
-            "lookups": 0,
-            "cookie": {
-              "raw": 0,
-              "gzip": 0
-            },
-            "url": {
-              "raw": 955,
-              "gzip": 557
-            }
-          },
-          "nl": {
-            "chunks": 0,
-            "tables": 0,
-            "lookups": 0,
-            "cookie": {
-              "raw": 0,
-              "gzip": 0
-            },
-            "url": {
-              "raw": 955,
-              "gzip": 557
-            }
-          }
-        },
         "/[locale]/page": {
           "en": {
             "chunks": 1,
@@ -231,11 +147,11 @@
             "lookups": 179,
             "cookie": {
               "raw": 14060,
-              "gzip": 2837
+              "gzip": 2834
             },
             "url": {
-              "raw": 20525,
-              "gzip": 3861
+              "raw": 20709,
+              "gzip": 3971
             }
           },
           "nl": {
@@ -244,11 +160,11 @@
             "lookups": 179,
             "cookie": {
               "raw": 15090,
-              "gzip": 2901
+              "gzip": 2904
             },
             "url": {
-              "raw": 21555,
-              "gzip": 3924
+              "raw": 21739,
+              "gzip": 4034
             }
           }
         }
@@ -260,11 +176,11 @@
           "lookups": 227,
           "cookie": {
             "raw": 18640,
-            "gzip": 3807
+            "gzip": 3804
           },
           "url": {
-            "raw": 26549,
-            "gzip": 5150
+            "raw": 26733,
+            "gzip": 5260
           }
         },
         "nl": {
@@ -273,17 +189,17 @@
           "lookups": 227,
           "cookie": {
             "raw": 19953,
-            "gzip": 3919
+            "gzip": 3922
           },
           "url": {
-            "raw": 27862,
-            "gzip": 5258
+            "raw": 28046,
+            "gzip": 5367
           }
         }
       },
       "runtime": {
-        "raw": 955,
-        "gzip": 557
+        "raw": 1139,
+        "gzip": 670
       },
       "lazy": [
         "chunks/349.e6e0ec6cf92e9402.js"

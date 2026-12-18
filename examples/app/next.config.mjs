@@ -15,6 +15,7 @@ export default withDialect(
     locales: ['en', 'nl'],
     defaultLocale: 'en',
     messages: './messages',
+    intlSources: ['next-intl', 'next-intl/server', './i18n/intl'],
     localePrefix: 'always',
     compiler: 'loader', // keeps Next on SWC; 'babel' also available
   }

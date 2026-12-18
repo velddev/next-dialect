@@ -12,6 +12,22 @@
     "note": "compile-time inlining + bundle proxy"
   },
   {
+    "name": "baseline-webpack",
+    "dir": "baseline",
+    "port": 4808,
+    "build": "build:webpack",
+    "baseline": "baseline-webpack",
+    "note": "the no-i18n floor built with --webpack"
+  },
+  {
+    "name": "next-dialect-webpack",
+    "dir": "dialect",
+    "port": 4809,
+    "build": "build:webpack",
+    "baseline": "baseline-webpack",
+    "note": "next-dialect built with --webpack, measured against baseline-webpack"
+  },
+  {
     "name": "next-intl",
     "dir": "next-intl",
     "port": 4802,

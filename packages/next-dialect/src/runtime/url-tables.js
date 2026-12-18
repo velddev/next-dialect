@@ -5,7 +5,7 @@ export function installUrlTables(locale, base) {
   D.b = base
   const tables = (D.c = D.c || {})
   const pending = {}
-
+  const failed = {}
   const settle = (id) => {
     if (pending[id]) pending[id].done(delete pending[id])
   }
@@ -15,8 +15,13 @@ export function installUrlTables(locale, base) {
   }
   const need = (id) => {
     if (tables[id] || pending[id]) return
-    const entry = (pending[id] = {})
-    entry.promise = new Promise((done) => (entry.done = done))
+    const entry = (pending[id] = new Error(
+      '[next-dialect] messages for chunk ' +
+        id +
+        ' are still loading. Read translations while rendering (React suspends until they arrive), not from effects, event handlers or module scope before the page has rendered them.'
+    ))
+    const promise = new Promise((done) => (entry.done = done))
+    entry.then = promise.then.bind(promise)
     let script = [...document.querySelectorAll(`script[src^="${base}"]`)].find((s) =>
       s.getAttribute('src').slice(base.length, -3).split('-').includes(id)
     )
@@ -26,7 +31,7 @@ export function installUrlTables(locale, base) {
       document.head.appendChild(script)
     }
     script.addEventListener('error', () => {
-      console.error('[next-dialect] messages failed to load: ' + script.src)
+      failed[id] = script.src
       settle(id)
     })
   }
@@ -37,9 +42,9 @@ export function installUrlTables(locale, base) {
   D.L = () => D.locale || document.documentElement.lang
   D.g = (id, i) => {
     if (tables[id]) return tables[id][i]
-    if (pending[id]) throw pending[id].promise
-    console.error('[next-dialect] no messages for chunk ' + id)
-    return ''
+    if (failed[id]) throw new Error('[next-dialect] messages failed to load: ' + failed[id])
+    need(id)
+    throw pending[id]
   }
   queued.forEach((item) => typeof item == 'string' && need(item))
   return D
