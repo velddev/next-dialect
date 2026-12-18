@@ -5,7 +5,7 @@
 // SSR per-request rendering, ISR revalidation, and locale redirects
 // (Accept-Language + sticky cookie) on both servers.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -323,10 +323,28 @@ await test('proxy: un-prefixed localized chunk resolves via cookie (lazy chunks)
   assert.ok(!/cookie/i.test(sharedRes.headers.get('vary') || ''))
 })
 
-await test('locale-folder catalogs: <locale>/messages.json with per-key fallback to en', async () => {
-  const catalog = (locale) => path.join(root, 'messages', locale, 'messages.json')
-  assert.ok(fs.existsSync(catalog('nl')) && !fs.existsSync(path.join(root, 'messages', 'nl.json')), 'example is not on the folder layout')
-  const nl = JSON.parse(fs.readFileSync(catalog('nl'), 'utf8'))
+function dialectSettings(ssr) {
+  const script =
+    "const c = (await import('./next.config.mjs')).default[Symbol.for('next-dialect.config')];" +
+    'console.log(JSON.stringify({ messages: c.messages, messagesPattern: c.messagesPattern }))'
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: root,
+    env: { ...process.env, DIALECT_SSR: ssr ? '1' : '' },
+    encoding: 'utf8',
+  })
+  return JSON.parse(run.stdout.trim().split('\n').pop())
+}
+
+await test('catalog layouts: static reads <locale>/messages.json, SSR reads flat <locale>.json, both fall back per key', async () => {
+  assert.deepEqual(dialectSettings(false), { messages: './messages', messagesPattern: '{locale}/messages.json' })
+  assert.deepEqual(dialectSettings(true), { messages: './messages-flat', messagesPattern: '{locale}.json' })
+  for (const locale of ['en', 'nl']) {
+    const folder = path.join(root, 'messages', locale, 'messages.json')
+    const flat = path.join(root, 'messages-flat', locale + '.json')
+    assert.ok(fs.statSync(folder).isFile() && fs.lstatSync(flat).isSymbolicLink())
+    assert.equal(fs.realpathSync(flat), fs.realpathSync(folder), `${locale}: flat and folder catalogs diverged`)
+  }
+  const nl = JSON.parse(fs.readFileSync(path.join(root, 'messages', 'nl', 'messages.json'), 'utf8'))
   assert.equal(nl.complex?.escapes, undefined, 'fixture key must stay missing from nl')
   for (const base of [STATIC, SSR]) {
     const page = await get(base + '/nl')

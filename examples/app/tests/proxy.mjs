@@ -24,6 +24,7 @@ const { TOKEN_RE } = (await import('node:module')).createRequire(import.meta.url
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const staticDir = path.join(root, '.next', 'static')
+process.env.DIALECT_SSR = '1'
 const dialect = (await import('../next.config.mjs')).default[Symbol.for('next-dialect.config')]
 const settings = {
   locales: dialect.locales,

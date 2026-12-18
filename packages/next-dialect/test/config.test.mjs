@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -135,4 +136,49 @@ test('loader: without options the webpack layer decides', async () => {
   assert.doesNotMatch(browser.code, /t\('plain'\)/)
   const ssr = await runLoader({ getOptions: () => ({}), _module: { layer: 'ssr' } }, CLIENT_SOURCE)
   assert.match(ssr.code, /t\('plain'\)/)
+})
+
+const LAYOUT = {
+  resourcePath: '/repo/app/[locale]/layout.jsx',
+  getOptions: () => ({ target: 'server' }),
+}
+const LAYOUT_SOURCE = 'export default function Layout({ children }) {\n  return children\n}\n'
+const STAMP = /"next-dialect catalogs [^"]+"/
+
+async function inNodeEnv(value, fn) {
+  const previous = process.env.NODE_ENV
+  process.env.NODE_ENV = value
+  try {
+    return await fn()
+  } finally {
+    process.env.NODE_ENV = previous
+  }
+}
+
+test('loader: dev segment entries carry a catalog stamp that changes with any locale catalog', async () => {
+  const nl = path.join(FIXTURES, 'nl.json')
+  const { atime, mtime } = fs.statSync(nl)
+  try {
+    const before = await inNodeEnv('development', () => runLoader(LAYOUT, LAYOUT_SOURCE))
+    assert.match(before.code, STAMP)
+    fs.utimesSync(nl, atime, new Date(mtime.getTime() + 60_000))
+    const after = await inNodeEnv('development', () => runLoader(LAYOUT, LAYOUT_SOURCE))
+    assert.match(after.code, STAMP)
+    assert.notEqual(after.code.match(STAMP)[0], before.code.match(STAMP)[0])
+  } finally {
+    fs.utimesSync(nl, atime, mtime)
+  }
+})
+
+test('loader: no catalog stamp in production or outside server segment entries', async () => {
+  const prod = await inNodeEnv('production', () => runLoader(LAYOUT, LAYOUT_SOURCE))
+  assert.doesNotMatch(prod.code, STAMP)
+  const client = await inNodeEnv('development', () =>
+    runLoader({ ...LAYOUT, getOptions: () => ({ target: 'client' }) }, LAYOUT_SOURCE)
+  )
+  assert.doesNotMatch(client.code, STAMP)
+  const component = await inNodeEnv('development', () =>
+    runLoader({ ...LAYOUT, resourcePath: '/repo/components/Widget.jsx' }, CLIENT_SOURCE.replace(': number', ''))
+  )
+  assert.doesNotMatch(component.code, STAMP)
 })

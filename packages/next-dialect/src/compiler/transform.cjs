@@ -87,6 +87,7 @@ function mayNeedTransform(source, filename) {
 module.exports = createDialectTransform
 module.exports.isSegmentEntry = isSegmentEntry
 module.exports.catalogFiles = catalogFiles
+module.exports.catalogStamp = () => catalogVersion(catalogFiles())
 module.exports.mayNeedTransform = mayNeedTransform
 
 function createDialectTransform(api, options = {}) {
