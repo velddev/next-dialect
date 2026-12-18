@@ -7,11 +7,12 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { freePort } from './ports.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const distDir = path.join(root, '.next')
 const staticDir = path.join(distDir, 'static')
-const PORT = 4741
+const PORT = await freePort()
 const NEXT_BIN = createRequire(path.join(root, 'package.json')).resolve('next/dist/bin/next')
 const { chunkId, matchesSegment, segmentTableUrls } = await import('next-dialect/url-locale')
 const { TOKEN_RE } = createRequire(import.meta.url)(

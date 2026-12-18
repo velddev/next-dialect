@@ -7,10 +7,11 @@ import vm from 'node:vm'
 import zlib from 'node:zlib'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { freePort } from './ports.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const staticDir = path.join(root, '.next', 'static')
-const PORT = 4630
+const PORT = await freePort()
 const NEXT_BIN = createRequire(path.join(root, 'package.json')).resolve('next/dist/bin/next')
 
 function get(urlPath, headers = {}) {

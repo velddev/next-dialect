@@ -9,13 +9,14 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { freePort } from './ports.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CLI = path.join(root, '..', '..', 'node_modules', 'next-dialect', 'bin', 'next-dialect.mjs')
-const STATIC_PORT = 4510
-const SSR_PORT = 4620
-const STATIC_AN_PORT = 4530
-const SSR_AN_PORT = 4640
+const STATIC_PORT = await freePort()
+const SSR_PORT = await freePort()
+const STATIC_AN_PORT = await freePort()
+const SSR_AN_PORT = await freePort()
 const STATIC = `http://localhost:${STATIC_PORT}`
 const SSR = `http://localhost:${SSR_PORT}`
 const STATIC_AN = `http://localhost:${STATIC_AN_PORT}`

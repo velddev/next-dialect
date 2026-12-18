@@ -1,13 +1,17 @@
 import { defineConfig } from '@playwright/test'
+import { runPorts } from './tests/ports.mjs'
+
+const { SERVER } = await runPorts(['SERVER'])
 
 export default defineConfig({
   testDir: './tests/e2e',
-  timeout: 30_000,
+  timeout: 60_000,
+  expect: { timeout: 15_000 },
   fullyParallel: true,
   reporter: [['list']],
   webServer: {
-    command: 'next start -p 4740',
-    port: 4740,
-    reuseExistingServer: true,
+    command: `next start -p ${SERVER}`,
+    port: SERVER,
+    reuseExistingServer: false,
   },
 })
