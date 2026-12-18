@@ -19,5 +19,11 @@ export default defineConfig({
       env: { PORT: '4620', DIALECT_SSR: '1' },
       reuseExistingServer: true,
     },
+    {
+      command: 'node ../../node_modules/next/dist/bin/next start -p 4631',
+      port: 4631,
+      env: { DIALECT_SSR: '1', DIALECT_NEXT_PROXY: '1' },
+      reuseExistingServer: true,
+    },
   ],
 })

@@ -31,8 +31,9 @@ const settings = {
   staticDir,
 }
 
-const req = (url, { cookie, acceptLanguage, gzip } = {}) => {
+const req = (url, { cookie, acceptLanguage, gzip, ifNoneMatch } = {}) => {
   const headers = new Headers()
+  if (ifNoneMatch) headers.set('if-none-match', ifNoneMatch)
   if (cookie) headers.set('cookie', cookie)
   if (acceptLanguage) headers.set('accept-language', acceptLanguage)
   if (gzip) headers.set('accept-encoding', 'gzip, deflate, br')
@@ -106,8 +107,18 @@ await test('a message-free chunk is passed through to Next', async () =>
   assert.equal(await asset(shared, { cookie: 'DIALECT_LOCALE=nl' }), undefined))
 await test('localized chunks vary on Cookie, since the URL has no locale', () =>
   assert.match(nl.headers.get('vary'), /Cookie/i))
-await test('localized chunks are immutable for their (locale, url) pair', () =>
-  assert.match(nl.headers.get('cache-control'), /immutable/))
+await test('localized chunks revalidate, so a browser memory cache that ignores Vary cannot replay another locale', () => {
+  assert.equal(nl.headers.get('cache-control'), 'private, no-cache')
+  assert.match(nl.headers.get('etag'), /^"nl-/)
+  assert.match(en.headers.get('etag'), /^"en-/)
+})
+await test('a revalidation with the same locale is a 304; after a locale switch it is the new body', async () => {
+  const same = await asset(localized, { cookie: 'DIALECT_LOCALE=nl', ifNoneMatch: nl.headers.get('etag') })
+  assert.equal(same.status, 304)
+  const switched = await asset(localized, { cookie: 'DIALECT_LOCALE=nl', ifNoneMatch: en.headers.get('etag') })
+  assert.equal(switched.status, 200)
+  assert.equal(await switched.text(), nlBody)
+})
 await test('content-type follows the extension', () =>
   assert.match(nl.headers.get('content-type'), /javascript/))
 

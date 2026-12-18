@@ -19,6 +19,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
+import { COOKIE_VARIANT_CACHE_CONTROL, cookieVariantEtag, matchesEtag } from './cookie-variant.mjs'
 import { createRequire } from 'node:module'
 
 const require_ = createRequire(import.meta.url)
@@ -96,7 +97,7 @@ export function createBundleProxy({
       console.error(`[next-dialect] ${rel} (${locale}): ${errors.join('; ')}`)
     }
     const raw = Buffer.from(out)
-    entry = { raw, gzip: zlib.gzipSync(raw, { level: 9 }) }
+    entry = { raw, gzip: zlib.gzipSync(raw, { level: 9 }), etag: cookieVariantEtag(locale, raw) }
     rendered.set(key, entry)
     return entry
   }
@@ -142,16 +143,22 @@ export function createBundleProxy({
       }
       const gzip = /\bgzip\b/.test(req.headers['accept-encoding'] || '')
       const body = gzip ? entry.gzip : entry.raw
+      const byCookie = !locales.includes(segs[0])
       const headers = {
         'content-type': TYPES[path.extname(rel)] || 'application/octet-stream',
         'content-length': body.length,
-        'cache-control': 'public, max-age=31536000, immutable',
+        'cache-control': byCookie ? COOKIE_VARIANT_CACHE_CONTROL : 'public, max-age=31536000, immutable',
+        vary: byCookie ? 'Accept-Encoding, Cookie' : 'Accept-Encoding',
       }
+      if (byCookie) headers.etag = entry.etag
       if (gzip) headers['content-encoding'] = 'gzip'
-      // Cookie-resolved variants must not be cached across locales.
-      const varyOn = ['Accept-Encoding']
-      if (!locales.includes(segs[0])) varyOn.push('Cookie')
-      headers.vary = varyOn.join(', ')
+      if (byCookie && matchesEtag(req.headers['if-none-match'], entry.etag)) {
+        delete headers['content-length']
+        delete headers['content-encoding']
+        res.writeHead(304, headers)
+        res.end()
+        return true
+      }
       res.writeHead(200, headers)
       res.end(body)
       return true

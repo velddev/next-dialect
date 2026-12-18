@@ -89,6 +89,16 @@ try {
       assert.ok(decoded.toString('utf8').includes(text), text)
     })
   }
+
+  await test('under next start, localized chunks revalidate per locale instead of replaying the old one', async () => {
+    const nl = await get(chunkUrl, { cookie: 'DIALECT_LOCALE=nl' })
+    assert.equal(nl.headers['cache-control'], 'private, no-cache')
+    const same = await get(chunkUrl, { cookie: 'DIALECT_LOCALE=nl', 'if-none-match': nl.headers.etag })
+    assert.equal(same.status, 304)
+    const switched = await get(chunkUrl, { cookie: 'DIALECT_LOCALE=en', 'if-none-match': nl.headers.etag })
+    assert.equal(switched.status, 200)
+    assert.ok(switched.body.toString().includes('Hello, {name}!'))
+  })
 } finally {
   server.kill()
 }
