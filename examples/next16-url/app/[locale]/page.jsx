@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { t } from 'next-dialect'
 import Demo from '../../../app/components/Demo'
 
@@ -8,7 +9,10 @@ export default function Page() {
       <h1>{t('home.title')}</h1>
       <Demo />
       <p>
-        <a href={`/${other}`}>{t('nav.switch')}</a> <a href={`/${t.locale}/dynamic`}>{t('nav.dynamic')}</a>
+        <a href={`/${other}`}>{t('nav.switch')}</a> <a href={`/${t.locale}/dynamic`}>{t('nav.dynamic')}</a>{' '}
+        <Link href={`/${t.locale}/compat`} data-testid="compat-link">
+          compat
+        </Link>
       </p>
     </main>
   )

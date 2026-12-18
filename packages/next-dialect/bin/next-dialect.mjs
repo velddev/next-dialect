@@ -84,8 +84,8 @@ if (cmd === 'build') {
       assetPrefix: process.env.DIALECT_ASSET_PREFIX,
     })
     console.log(
-      `next-dialect: ${report.neutralized} chunk(s) made locale-neutral, ${report.keys} key(s) in ` +
-        `${dialect.locales.length} per-locale table(s) — serve with \`next start\`.`
+      `next-dialect: ${report.neutralized} chunk(s) made locale-neutral, ${report.tables} ` +
+        `per-chunk table(s) across ${dialect.locales.length} locale(s) — serve with \`next start\`.`
     )
     process.exit(0)
   }

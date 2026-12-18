@@ -1,16 +1,78 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { createElement } from 'react'
+import vm from 'node:vm'
 import catalogs from './compiler/catalog.cjs'
 import tokens from './compiler/tokens.cjs'
+import icu from './compiler/icu.cjs'
 
-export const TABLE_GLOBAL = '__DIALECT_TABLE__'
+export const DIALECT_GLOBAL = '__DIALECT__'
 export const URL_LOCALE_MANIFEST = 'dialect-url-locale.json'
 export const TABLE_DIR = 'dialect'
 
-export function tableLookup(key) {
-  return `self.${TABLE_GLOBAL}[${JSON.stringify(key)}]`
+const GLOBAL = `self.${DIALECT_GLOBAL}`
+const INIT = `(${GLOBAL}=${GLOBAL}||[])`
+
+export function chunkId(rel) {
+  return crypto.createHash('sha256').update(rel).digest('hex').slice(0, 10)
+}
+
+export function tableKeys(keys) {
+  return [...keys].filter((k) => k !== tokens.LOCALE_KEY).sort()
+}
+
+export function chunkLookup(rel, keys) {
+  const id = JSON.stringify(chunkId(rel))
+  const index = new Map(tableKeys(keys).map((key, i) => [key, i]))
+  return (key) => (key === tokens.LOCALE_KEY ? `${GLOBAL}.L()` : `${GLOBAL}.g(${id},${index.get(key)})`)
+}
+
+export function neutralizeChunk(rel, content) {
+  const { keys } = tokens.neutralizeTokens(content, () => '0')
+  return tokens.neutralizeTokens(content, chunkLookup(rel, keys))
+}
+
+export function chunkEpilogue(rel) {
+  return `\n;${INIT}.push(${JSON.stringify(chunkId(rel))});\n`
+}
+
+export function tableEntry(rel, values) {
+  return `[${JSON.stringify(chunkId(rel))},${JSON.stringify(values).replace(/</g, '\\u003c')}]`
+}
+
+export function tableScript(entries) {
+  return `${INIT}.push(${entries.join(',')});`
+}
+
+export function tableFile(rels) {
+  return [...new Set(rels.map(chunkId))].sort().join('-') + '.js'
+}
+
+const SEGMENT_FILE = /\/(page|layout|template)(\.[a-z0-9]+)?$/
+
+export function segmentDir(entry) {
+  return entry.replace(SEGMENT_FILE, '')
+}
+
+export function ancestorEntries(entries, entry) {
+  const dir = segmentDir(entry)
+  return entries.filter((other) => {
+    if (other === entry || !/\/(layout|template)(\.[a-z0-9]+)?$/.test(other)) return false
+    const otherDir = segmentDir(other)
+    return dir === otherDir ? !/\/(layout|template)(\.[a-z0-9]+)?$/.test(entry) : dir.startsWith(otherDir + '/')
+  })
+}
+
+export function segmentGroups(segments, chunkKeys) {
+  const entries = Object.keys(segments)
+  const hasStrings = (rel) => chunkKeys[rel] && tableKeys(chunkKeys[rel]).length > 0
+  const groups = {}
+  for (const entry of entries) {
+    const inherited = new Set(ancestorEntries(entries, entry).flatMap((a) => segments[a]))
+    const rels = segments[entry].filter((rel) => hasStrings(rel) && !inherited.has(rel)).sort()
+    if (rels.length) groups[entry] = rels
+  }
+  return groups
 }
 
 export function manifestPath(distDir) {
@@ -26,79 +88,143 @@ function walk(dir, out = []) {
   return out
 }
 
-export function scanTokenizedAssets(distDir) {
+const toPosix = (p) => p.split(path.sep).join('/')
+
+export function scanTokenizedChunks(distDir) {
   const staticDir = path.join(distDir, 'static')
   const tableDir = path.join(staticDir, TABLE_DIR)
-  const assets = []
+  const chunks = []
   for (const file of walk(staticDir)) {
     if (file.startsWith(tableDir + path.sep) || !/\.(js|css)$/.test(file)) continue
     const content = fs.readFileSync(file, 'utf8')
     if (!tokens.hasTokens(content)) continue
-    const rel = path.relative(staticDir, file).split(path.sep).join('/')
-    assets.push({ file, rel, content, neutral: tokens.neutralizeTokens(content, tableLookup) })
+    const rel = toPosix(path.relative(staticDir, file))
+    chunks.push({ file, rel, content, neutral: neutralizeChunk(rel, content) })
   }
-  return assets
+  return chunks
 }
 
-export function buildTables({ keys, messages, locales, defaultLocale = locales[0], assetPrefix = '' }) {
+function tableValue(key, value, catalog) {
+  if (value === undefined || key.startsWith(tokens.RAW_PREFIX)) return value
+  const { kind, ast } = icu.analyze(catalog[key])
+  return kind === 'icu' ? ast : value
+}
+
+export function buildLocaleTables({
+  chunkKeys,
+  groups = {},
+  messages,
+  locales,
+  defaultLocale = locales[0],
+  assetPrefix = '',
+}) {
   const prefix = assetPrefix.replace(/\/$/, '')
-  const sortedKeys = [...keys].sort()
+  const rels = Object.keys(chunkKeys)
+    .filter((rel) => tableKeys(chunkKeys[rel]).length)
+    .sort()
   const errors = []
-  const tables = {}
+  const bases = {}
+  const entries = {}
   const files = []
   for (const locale of locales) {
     const catalog = catalogs.loadResolved(messages, locale, defaultLocale)
-    const table = {}
-    for (const key of sortedKeys) {
-      const { value, error } = tokens.resolveToken(key, { catalog, locale })
-      if (error) errors.push(`${locale}: ${error}`)
-      else table[key] = value
+    const own = {}
+    const hash = crypto.createHash('sha256')
+    for (const rel of rels) {
+      const values = tableKeys(chunkKeys[rel]).map((key) => {
+        const { value, error } = tokens.resolveToken(key, { catalog, locale })
+        if (error) errors.push(`${locale} ${rel}: ${error}`)
+        return tableValue(key, value, catalog)
+      })
+      own[rel] = tableEntry(rel, values)
+      hash.update(rel).update('\0').update(own[rel]).update('\0')
     }
-    const body = `self.${TABLE_GLOBAL}=${JSON.stringify(table).replace(/</g, '\\u003c')};`
-    const hash = crypto.createHash('sha256').update(body).digest('hex').slice(0, 16)
-    const name = `${locale}.${hash}.js`
-    tables[locale] = `${prefix}/_next/static/${TABLE_DIR}/${name}`
-    files.push([name, body])
+    const dir = `${TABLE_DIR}/${locale}.${hash.digest('hex').slice(0, 12)}/`
+    bases[locale] = `${prefix}/_next/static/${dir}`
+    entries[locale] = own
+    const written = new Set()
+    for (const group of [...rels.map((rel) => [rel]), ...Object.values(groups)]) {
+      const name = tableFile(group)
+      if (written.has(name)) continue
+      written.add(name)
+      files.push([dir + name, tableScript(group.map((rel) => own[rel]))])
+    }
   }
-  return { keys: sortedKeys, tables, files, errors }
+  return { bases, entries, files, errors }
+}
+
+function loadClientReferenceManifests(serverAppDir) {
+  const manifests = []
+  for (const file of walk(serverAppDir)) {
+    if (!file.endsWith('_client-reference-manifest.js')) continue
+    const sandbox = { globalThis: {} }
+    sandbox.self = sandbox.globalThis
+    vm.runInNewContext(fs.readFileSync(file, 'utf8'), sandbox)
+    manifests.push(...Object.values(sandbox.globalThis.__RSC_MANIFEST || {}))
+  }
+  return manifests
+}
+
+const chunkRel = (file) => decodeURI(file).replace(/^\/?(?:_next\/)?static\//, '')
+
+export function readSegmentChunks(distDir) {
+  const segments = {}
+  const add = (entry, files) => {
+    const list = (segments[entry] = segments[entry] || [])
+    for (const f of files) {
+      const rel = chunkRel(f)
+      if (rel.endsWith('.js') && !list.includes(rel)) list.push(rel)
+    }
+  }
+  for (const manifest of loadClientReferenceManifests(path.join(distDir, 'server', 'app'))) {
+    for (const [entry, files] of Object.entries(manifest.entryJSFiles || {})) add(entry, files)
+  }
+  const appBuild = path.join(distDir, 'app-build-manifest.json')
+  if (fs.existsSync(appBuild)) {
+    for (const [entry, files] of Object.entries(JSON.parse(fs.readFileSync(appBuild, 'utf8')).pages)) {
+      add(entry, files)
+    }
+  }
+  return segments
+}
+
+export function matchesSegment(entry, segment) {
+  return entry === '/' + segment || entry === segment || entry.endsWith('/app/' + segment)
+}
+
+export function urlLocaleState({ distDir, messages, locales, defaultLocale, assetPrefix }) {
+  const file = manifestPath(distDir)
+  if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'))
+  const chunks = {}
+  for (const chunk of scanTokenizedChunks(distDir)) chunks[chunk.rel] = [...chunk.neutral.keys].sort()
+  if (!Object.keys(chunks).length) return null
+  const groups = segmentGroups(readSegmentChunks(distDir), chunks)
+  const { bases } = buildLocaleTables({ chunkKeys: chunks, groups, messages, locales, defaultLocale, assetPrefix })
+  return { bases, chunks, groups }
+}
+
+export function segmentTableUrls(state, locale, segment) {
+  if (!state || !state.bases[locale]) return []
+  return Object.entries(state.groups)
+    .filter(([entry]) => matchesSegment(entry, segment))
+    .map(([, rels]) => state.bases[locale] + tableFile(rels))
 }
 
 function settingsFromEnv() {
   const locales = (process.env.DIALECT_LOCALES || '').split(',').filter(Boolean)
   return {
     distDir: path.resolve(/*turbopackIgnore: true*/ process.env.DIALECT_DIST_DIR || '.next'),
-    messages: process.env.DIALECT_MESSAGES || path.join(/*turbopackIgnore: true*/ process.cwd(), 'messages'),
+    messages:
+      process.env.DIALECT_MESSAGES || path.join(/*turbopackIgnore: true*/ process.cwd(), 'messages'),
     locales,
     defaultLocale: process.env.DIALECT_DEFAULT || locales[0],
     assetPrefix: process.env.DIALECT_ASSET_PREFIX || '',
   }
 }
 
-export function resolveTableSources(settings = settingsFromEnv()) {
-  const file = manifestPath(settings.distDir)
-  if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8')).tables
-  const keys = new Set()
-  for (const asset of scanTokenizedAssets(settings.distDir)) {
-    for (const key of asset.neutral.keys) keys.add(key)
-  }
-  if (!keys.size) return null
-  return buildTables({ ...settings, keys }).tables
-}
-
 let cached
-function tableSources() {
-  if (process.env.NODE_ENV !== 'production') return resolveTableSources()
-  if (cached === undefined) cached = resolveTableSources()
+export function currentUrlLocaleState() {
+  if (process.env.NODE_ENV !== 'production') return urlLocaleState(settingsFromEnv())
+  if (cached === undefined) cached = urlLocaleState(settingsFromEnv())
   return cached
-}
-
-export function tableSrc(locale) {
-  const sources = tableSources()
-  return (sources && sources[locale]) || null
-}
-
-export function DialectScript({ locale }) {
-  if (process.env.DIALECT_LOCALE_SOURCE !== 'url') return null
-  const src = tableSrc(locale)
-  return src ? createElement('script', { src }) : null
 }
