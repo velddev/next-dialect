@@ -45,7 +45,7 @@
     "next-dialect": "./bin/next-dialect.mjs"
   },
   "scripts": {
-    "test": "node --test test/compiler.test.mjs"
+    "test": "node --test test/compiler.test.mjs test/config.test.mjs"
   },
   "exports": {
     ".": {
