@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url'
 
 const LOADER = fileURLToPath(new URL('./loader.cjs', import.meta.url))
 
+export const DIALECT_CONFIG = Symbol.for('next-dialect.config')
+
 export function withDialect(nextConfig = {}, dialect = {}) {
   const d = {
     locales: dialect.locales || [],
@@ -57,6 +59,6 @@ export function withDialect(nextConfig = {}, dialect = {}) {
   }
 
   // Non-enumerable so Next's config validation does not warn about it.
-  Object.defineProperty(cfg, '__dialect', { value: d, enumerable: false })
+  Object.defineProperty(cfg, DIALECT_CONFIG, { value: d, enumerable: false })
   return cfg
 }
