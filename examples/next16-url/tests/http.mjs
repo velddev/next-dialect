@@ -8,9 +8,9 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const distDir = path.join(root, '.next-url')
+const distDir = path.join(root, '.next')
 const staticDir = path.join(distDir, 'static')
-const PORT = 4731
+const PORT = 4741
 const NEXT_BIN = createRequire(path.join(root, 'package.json')).resolve('next/dist/bin/next')
 const { TOKEN_RE } = createRequire(import.meta.url)(
   '../../../packages/next-dialect/src/compiler/tokens.cjs'
@@ -73,19 +73,19 @@ async function test(name, fn) {
   }
 }
 
-assert.ok(fs.existsSync(path.join(distDir, 'dialect-url-locale.json')), 'run npm run build:url first')
+assert.ok(fs.existsSync(path.join(distDir, 'dialect-url-locale.json')), 'run npm run build first')
 const manifest = JSON.parse(fs.readFileSync(path.join(distDir, 'dialect-url-locale.json'), 'utf8'))
 
 const server = spawn(process.execPath, [NEXT_BIN, 'start', '-p', String(PORT)], {
   cwd: root,
-  env: { ...process.env, DIALECT_SSR: '1', DIALECT_URL: '1', NODE_ENV: 'production' },
+  env: { ...process.env, NODE_ENV: 'production' },
   stdio: ['ignore', 'ignore', 'inherit'],
 })
 process.on('exit', () => server.kill())
 
 try {
   await waitReady()
-  console.log('url-locale mode (next start + composed middleware)')
+  console.log('url-locale mode on Next 16 (Turbopack build, proxy.js + next-intl)')
 
   const jsFiles = walk(staticDir).filter((f) => f.endsWith('.js'))
   const neutral = jsFiles.filter((f) => fs.readFileSync(f, 'utf8').includes('self.__DIALECT_TABLE__['))
@@ -136,13 +136,19 @@ try {
   const cacheable = [
     ['/nl', {}],
     ['/en', {}],
-    ['/nl/revalidate', {}],
-    ['/nl', { rsc: '1' }],
     [manifest.tables.nl, {}],
     [manifest.tables.en, {}],
     [lazyChunk, {}],
     ...chunkUrls(nlHtml).map((u) => [decodeURI(u), {}]),
   ]
+
+  const rscRedirect = await get('/nl', { rsc: '1' })
+  await test('an RSC request is redirected to its own cache-busted URL, without a cookie', () => {
+    assert.equal(rscRedirect.status, 307)
+    assert.match(rscRedirect.headers.location, /^\/nl\?_rsc/)
+    assert.equal(rscRedirect.headers['set-cookie'], undefined)
+  })
+  cacheable.push([rscRedirect.headers.location, { rsc: '1' }])
 
   for (const [url, extra] of cacheable) {
     await test(`${url}${extra.rsc ? ' (RSC)' : ''}: same bytes for any cookie / Accept-Language, no Vary: Cookie`, async () => {
@@ -184,14 +190,15 @@ try {
     }
   })
 
-  await test('composition: the existing middleware still runs and owns redirects', async () => {
+  await test('composition: next-intl still runs and owns redirects; dialect adds no cookie', async () => {
     const page = await get('/nl')
-    assert.equal(page.headers['x-existing-middleware'], '1')
     assert.equal(page.headers['content-language'], 'nl')
-    const rootRes = await get('/', { cookie: 'DIALECT_LOCALE=nl', 'accept-language': 'nl' })
+    const rootRes = await get('/', { 'accept-language': 'nl-NL,nl;q=0.9' })
     assert.equal(rootRes.status, 307)
-    assert.match(rootRes.headers.location, /\/en$/)
+    assert.match(rootRes.headers.location, /\/nl$/)
     assert.equal(rootRes.headers['set-cookie'], undefined)
+    const unknown = await get('/xx')
+    assert.equal(unknown.headers['content-language'], undefined)
   })
 } finally {
   server.kill()

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 
-const base = 'http://localhost:4730'
+const base = 'http://localhost:4740'
 
 function trackConsole(page) {
   const errors = []
