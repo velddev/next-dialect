@@ -50,3 +50,4 @@ Thumbs.db
 
 examples/*/dialect-messages.d.ts
 benchmarks/*/dialect-messages.d.ts
+.blok/
