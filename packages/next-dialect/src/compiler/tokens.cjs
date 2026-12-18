@@ -11,6 +11,8 @@ const TOKEN_CHAR = '\u0001'
 const TOK = (key) => TOKEN_CHAR + key + TOKEN_CHAR
 const LOCALE_KEY = '@locale'
 const LOCALE_TOK = TOK(LOCALE_KEY)
+const RAW_PREFIX = '@raw.'
+const RAW_TOK = (key) => TOK(RAW_PREFIX + key)
 
 // Minifiers re-emit the sentinel as an escape sequence, so match the raw
 // control character and both textual spellings.
@@ -40,6 +42,11 @@ function hasTokens(content) {
 // everything else is emitted as the message text.
 function resolveToken(key, { catalog, locale, allowIcu = true }) {
   if (key === LOCALE_KEY) return { value: locale }
+  if (key.startsWith(RAW_PREFIX)) {
+    const raw = catalog[key.slice(RAW_PREFIX.length)]
+    if (raw === undefined) return { error: `unknown message key "${key.slice(RAW_PREFIX.length)}"` }
+    return { value: raw }
+  }
   const msg = catalog[key]
   if (msg === undefined) return { error: `unknown message key "${key}"` }
   const { kind, ast } = analyze(msg)
@@ -88,6 +95,8 @@ module.exports = {
   TOK,
   LOCALE_KEY,
   LOCALE_TOK,
+  RAW_PREFIX,
+  RAW_TOK,
   jsEscape,
   htmlEscape,
   hasTokens,
