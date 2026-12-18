@@ -66,8 +66,8 @@ export function buildTables({ keys, messages, locales, defaultLocale = locales[0
 function settingsFromEnv() {
   const locales = (process.env.DIALECT_LOCALES || '').split(',').filter(Boolean)
   return {
-    distDir: path.resolve(process.env.DIALECT_DIST_DIR || '.next'),
-    messages: process.env.DIALECT_MESSAGES || path.join(process.cwd(), 'messages'),
+    distDir: path.resolve(/*turbopackIgnore: true*/ process.env.DIALECT_DIST_DIR || '.next'),
+    messages: process.env.DIALECT_MESSAGES || path.join(/*turbopackIgnore: true*/ process.cwd(), 'messages'),
     locales,
     defaultLocale: process.env.DIALECT_DEFAULT || locales[0],
     assetPrefix: process.env.DIALECT_ASSET_PREFIX || '',
