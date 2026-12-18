@@ -20,24 +20,21 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { loadResolved, localeFile } = require('./catalog.cjs')
-const { createIntlCompat, mentionsIntlHooks } = require('./intl.cjs')
 const { analyze } = require('./icu.cjs')
 const { TOK, LOCALE_TOK } = require('./tokens.cjs')
 
 const PKG = 'next-dialect'
 
 function catalogSettings() {
-  const defaultLocale = process.env.DIALECT_DEFAULT || 'en'
   return {
     dir: process.env.DIALECT_MESSAGES || path.resolve(process.cwd(), 'messages'),
-    defaultLocale,
-    locales: [...new Set([defaultLocale, ...(process.env.DIALECT_LOCALES || '').split(',')])].filter(Boolean),
+    defaultLocale: process.env.DIALECT_DEFAULT || 'en',
   }
 }
 
 function catalogFiles() {
-  const { dir, locales } = catalogSettings()
-  return locales.map((locale) => localeFile(dir, locale))
+  const { dir, defaultLocale } = catalogSettings()
+  return [localeFile(dir, defaultLocale)]
 }
 
 function catalogVersion(files) {
@@ -60,17 +57,6 @@ function getCatalog() {
   return cache.defaultCatalog
 }
 
-function getLocaleCatalogs() {
-  const cache = catalogsForVersion()
-  if (!cache.localeCatalogs) {
-    const { dir, defaultLocale, locales } = catalogSettings()
-    cache.localeCatalogs = Object.fromEntries(
-      locales.map((locale) => [locale, loadResolved(dir, locale, defaultLocale)])
-    )
-  }
-  return cache.localeCatalogs
-}
-
 function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
@@ -91,7 +77,7 @@ function isSegmentEntry(filename) {
 }
 
 function mayNeedTransform(source, filename) {
-  return source.includes(PKG) || isSegmentEntry(filename) || mentionsIntlHooks(source)
+  return source.includes(PKG) || isSegmentEntry(filename)
 }
 
 module.exports = createDialectTransform
@@ -112,22 +98,12 @@ function createDialectTransform(api, options = {}) {
       ? options.isProduction
       : process.env.NODE_ENV === 'production'
 
-  const compileIntlCompat = createIntlCompat(t, {
-    getCatalog,
-    getLocaleCatalogs,
-    rawFromTokens: !isServer && isProduction,
-    bindsLocale: isServer,
-  })
-  const intlCompatEnter = (programPath, state) =>
-    compileIntlCompat(programPath, state, state.filename || options.filename || '')
-
   // ---- server layer: bind the locale on every [locale] segment entry ----
   if (isServer) {
     return {
       name: 'next-dialect',
       visitor: {
         Program: {
-          enter: intlCompatEnter,
           exit(programPath, state) {
             const file = (state.filename || options.filename || '').split('\\').join('/')
             // Segments render independently (a page can execute before its
@@ -311,8 +287,6 @@ function createDialectTransform(api, options = {}) {
   return {
     name: 'next-dialect',
     visitor: {
-      Program: { enter: intlCompatEnter },
-
       // t.locale -> a constant per locale
       MemberExpression(mp) {
         if (!isProduction) return
