@@ -119,7 +119,7 @@ test('generateTypes writes only when the content changes', () => {
 })
 
 test('withDialect generates the declarations, honours output and types: false', async () => {
-  const { withDialect } = await import('../src/config.mjs')
+  const { withDialect, DIALECT_CONFIG } = await import('../src/config.mjs')
   const output = path.join(SCRATCH, 'from-config.d.ts')
   const cfg = withDialect(
     {},
@@ -131,7 +131,7 @@ test('withDialect generates the declarations, honours output and types: false', 
     }
   )
   assert.ok(fs.readFileSync(output, 'utf8').includes('"home.cart.items"'))
-  assert.equal(typegen.resolveTypesOptions(cfg.__dialect).output, output)
+  assert.equal(typegen.resolveTypesOptions(cfg[DIALECT_CONFIG]).output, output)
 
   const defaultOutput = path.resolve(typegen.DEFAULT_OUTPUT)
   const existedBefore = fs.existsSync(defaultOutput)

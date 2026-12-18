@@ -9,7 +9,18 @@
     "strict": false,
     "noEmit": true,
     "skipLibCheck": true,
-    "types": ["node"]
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
+    "types": [
+      "node"
+    ]
   },
-  "include": ["dialect-messages.d.ts", "app/**/*.jsx", "components/**/*.jsx"]
+  "include": [
+    "dialect-messages.d.ts",
+    "app/**/*.jsx",
+    "components/**/*.jsx"
+  ]
 }

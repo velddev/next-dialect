@@ -14,6 +14,7 @@ export interface DialectOptions {
   localePrefix?: 'always' | 'as-needed'
   localeParam?: string
   compiler?: 'loader' | 'babel'
+  localeSource?: 'cookie' | 'url'
   detection?: {
     cookie?: string
     acceptLanguage?: boolean
@@ -21,4 +22,36 @@ export interface DialectOptions {
   types?: DialectTypesOptions | false
 }
 
-export declare function withDialect<C extends NextConfig>(nextConfig: C, dialect: DialectOptions): C
+export interface ResolvedDialectOptions {
+  locales: string[]
+  defaultLocale: string
+  messages: string
+  messagesPattern: string
+  intlSources: string[]
+  localePrefix: 'always' | 'as-needed'
+  localeParam: string
+  compiler: 'loader' | 'babel'
+  localeSource: 'cookie' | 'url'
+  detection: { cookie: string; acceptLanguage: boolean }
+  types: DialectTypesOptions | false | undefined
+}
+
+export declare const DIALECT_CONFIG: unique symbol
+
+export declare const TURBOPACK_GLOB: '*.{js,jsx,mjs,ts,tsx,mts}'
+
+type TurbopackRules = NonNullable<NonNullable<NextConfig['turbopack']>['rules']>
+
+export type TurbopackRule = Exclude<TurbopackRules[string], unknown[]>
+
+export declare function turbopackRules(): TurbopackRule[]
+
+export type DialectNextConfig<C extends NextConfig> = C &
+  Required<Pick<NextConfig, 'transpilePackages'>> & {
+    readonly [DIALECT_CONFIG]: ResolvedDialectOptions
+  }
+
+export declare function withDialect<C extends NextConfig>(
+  nextConfig: C,
+  dialect: DialectOptions
+): DialectNextConfig<C>
