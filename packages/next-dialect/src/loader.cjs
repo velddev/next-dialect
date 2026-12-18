@@ -32,17 +32,12 @@ function bundleTarget(loaderContext) {
 
 module.exports = function dialectLoader(source, inputSourceMap) {
   const callback = this.async()
-  // Cheap bail-out: modules that neither reference the package nor sit at a
-  // [locale] segment boundary cannot need this pass.
-  if (
-    !source.includes('next-dialect') &&
-    !createDialectTransform.isSegmentEntry(this.resourcePath)
-  ) {
+  if (!createDialectTransform.mayNeedTransform(source, this.resourcePath || '')) {
     return callback(null, source, inputSourceMap)
   }
 
   const isServer = bundleTarget(this) === 'server'
-  this.addDependency(createDialectTransform.defaultCatalogFile())
+  for (const file of createDialectTransform.catalogFiles()) this.addDependency(file)
   const file = this.resourcePath || ''
   const isTs = /\.[cm]?tsx?$/.test(file)
   const isJsx = /x$/.test(file) || /\.[cm]?jsx?$/.test(file)

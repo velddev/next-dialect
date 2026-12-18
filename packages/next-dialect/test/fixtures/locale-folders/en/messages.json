@@ -1,0 +1,13 @@
+{
+  "top": "Top level",
+  "home": {
+    "title": "Welcome",
+    "greeting": "Hello, {name}!",
+    "items": "{count, plural, one {# item} other {# items}}",
+    "terms": "Read the <link>terms</link>, {name}.",
+    "quoted": "It''s {name}",
+    "onlyEn": "English only",
+    "status": { "active": "Active", "closed": "Closed" },
+    "list": ["one", "two"]
+  }
+}
