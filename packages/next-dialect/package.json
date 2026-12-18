@@ -35,6 +35,7 @@
   "files": [
     "bin",
     "src",
+    "types",
     "README.md",
     "LICENSE.md"
   ],
@@ -44,25 +45,62 @@
   "bin": {
     "next-dialect": "./bin/next-dialect.mjs"
   },
+  "types": "./types/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "config": [
+        "./types/config.d.ts"
+      ],
+      "intl": [
+        "./types/intl.d.ts"
+      ],
+      "proxy": [
+        "./types/proxy.d.ts"
+      ],
+      "bundle-proxy": [
+        "./types/bundle-proxy.d.ts"
+      ],
+      "server": [
+        "./types/server.d.ts"
+      ]
+    }
+  },
   "scripts": {
-    "test": "node --test test/compiler.test.mjs test/intl.test.mjs"
+    "test": "node --test test/compiler.test.mjs test/intl.test.mjs test/types.test.mjs",
+    "test:types": "tsc -p test/types && tsc -p test/types/tsconfig.node10.json && tsc -p test/types/tsconfig.loose.json"
   },
   "exports": {
     ".": {
+      "types": "./types/index.d.ts",
       "react-server": "./src/runtime/t.server.js",
       "default": "./src/runtime/t.client.js"
     },
-    "./config": "./src/config.mjs",
+    "./config": {
+      "types": "./types/config.d.ts",
+      "default": "./src/config.mjs"
+    },
     "./internal": "./src/runtime/internal.server.js",
-    "./intl": "./src/runtime/intl.js",
+    "./intl": {
+      "types": "./types/intl.d.ts",
+      "default": "./src/runtime/intl.js"
+    },
     "./format": "./src/runtime/format.js",
     "./rich": "./src/runtime/rich.js",
     "./babel": "./src/babel-plugin.cjs",
     "./loader": "./src/loader.cjs",
-    "./proxy": "./src/next-proxy.mjs",
-    "./bundle-proxy": "./src/proxy.mjs",
+    "./proxy": {
+      "types": "./types/proxy.d.ts",
+      "default": "./src/next-proxy.mjs"
+    },
+    "./bundle-proxy": {
+      "types": "./types/bundle-proxy.d.ts",
+      "default": "./src/proxy.mjs"
+    },
     "./postbuild": "./src/postbuild.mjs",
-    "./server": "./src/server.mjs"
+    "./server": {
+      "types": "./types/server.d.ts",
+      "default": "./src/server.mjs"
+    }
   },
   "dependencies": {
     "@formatjs/icu-messageformat-parser": "^2.9.0"
@@ -70,5 +108,12 @@
   "peerDependencies": {
     "next": ">=15",
     "react": ">=19"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "next-intl": "^4.8.3",
+    "typescript": "^5.9.3"
   }
 }

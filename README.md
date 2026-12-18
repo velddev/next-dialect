@@ -106,7 +106,6 @@ Dev mode skips compilation entirely: runtime lookup with HMR, same evaluator.
 - The streaming HTML rewriter requires plaintext, so the dialect server asks Next not to compress; compression belongs to the CDN in front of it.
 - Custom servers do not run on Vercel. There the proxy's two jobs (locale-scoped asset URLs + HTML rewriting) move to edge config, which the build output is already shaped for.
 - Localized chunks keep their original content hash, so their source maps drift after substitution. Next disables browser source maps in production by default, so this is inert unless a project sets `productionBrowserSourceMaps: true` — in which case `withDialect` warns.
-- No generated TypeScript types yet (a key union plus per-key param types is the obvious next step).
 - ICU messages inline as AST JSON, so the browser pays a `JSON.parse` plus an AST walk per message. The benchmark puts this at +8 ms of JS execution versus +4 ms for Paraglide, which compiles messages to plain functions; emitting inline functions instead of JSON would close most of that gap.
 
 ## Contributing

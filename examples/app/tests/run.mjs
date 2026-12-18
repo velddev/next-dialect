@@ -9,6 +9,7 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createRequire } from 'node:module'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CLI = path.join(root, '..', '..', 'node_modules', 'next-dialect', 'bin', 'next-dialect.mjs')
@@ -117,6 +118,17 @@ await test('page chunk is a per-locale variant with inlined constants', () => {
   const nlSrc = fs.readFileSync(nl, 'utf8')
   assert.ok(nlSrc.includes('Wissel status'), 'nl variant lacks Dutch strings')
   assert.ok(!enSrc.includes('Wissel status') && !nlSrc.includes('Cycle status'), 'locales bled across variants')
+})
+
+await test('the build generated message declarations from the default-locale catalog', () => {
+  const compiler = path.join(path.dirname(CLI), '..', 'src', 'compiler')
+  const typegen = createRequire(import.meta.url)(path.join(compiler, 'types.cjs'))
+  const { loadResolved } = createRequire(import.meta.url)(path.join(compiler, 'catalog.cjs'))
+  const generated = fs.readFileSync(path.join(root, typegen.DEFAULT_OUTPUT), 'utf8')
+  assert.equal(generated, typegen.renderDeclarations(loadResolved(path.join(root, 'messages'), 'en', 'en')))
+  assert.ok(generated.includes('"cart.items": { params: { "count": number }; tags: never };'))
+  assert.ok(generated.includes('"legal.terms": { params: { "name": string | number }; tags: "link" | "em" };'))
+  assert.ok(generated.includes('"compat.status": true;'))
 })
 
 await test('compile-time fallback: nl variant carries default-locale string', () => {
