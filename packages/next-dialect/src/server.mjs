@@ -214,7 +214,7 @@ export async function createDialectServer({ port = 3000, dialect, dir = process.
     server.listen(port, resolve)
   })
   console.log(
-    `next-dialect on http://localhost:${port}/ — ${proxy.localized.size} localized chunk(s), ${locales.length} locales, localePrefix: ${prefix}`
+    `next-dialect on http://localhost:${server.address().port}/ — ${proxy.localized.size} localized chunk(s), ${locales.length} locales, localePrefix: ${prefix}`
   )
   return server
 }

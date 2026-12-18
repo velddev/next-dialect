@@ -3,11 +3,10 @@
 // hydration mismatches between server-rendered strings and the inlined
 // constants in the per-locale variant chunks.
 import { test, expect } from '@playwright/test'
-import { runPort } from '../ports.mjs'
 
 const TARGETS = [
-  { name: 'static', base: `http://localhost:${runPort('STATIC')}` },
-  { name: 'ssr', base: `http://localhost:${runPort('SSR')}` },
+  { name: 'static', base: `http://localhost:${process.env.E2E_STATIC_PORT}` },
+  { name: 'ssr', base: `http://localhost:${process.env.E2E_SSR_PORT}` },
 ]
 
 function trackConsole(page) {
@@ -196,7 +195,7 @@ for (const { name, base } of TARGETS) {
 }
 
 test.describe('ssr only', () => {
-  const base = `http://localhost:${runPort('SSR')}`
+  const base = `http://localhost:${process.env.E2E_SSR_PORT}`
 
   test('force-dynamic page re-renders per request and stays interactive', async ({ page }) => {
     const errors = trackConsole(page)

@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test'
-import { runPort } from '../ports.mjs'
 
 async function hydrated(locator) {
   await expect
@@ -10,7 +9,7 @@ async function hydrated(locator) {
   return locator
 }
 
-const base = `http://localhost:${runPort('SERVER')}`
+const base = `http://localhost:${process.env.E2E_PORT}`
 const TABLE = /^\/_next\/static\/dialect\/(en|nl)\.[0-9a-f]+\/[0-9a-f-]+\.js$/
 
 function trackConsole(page) {

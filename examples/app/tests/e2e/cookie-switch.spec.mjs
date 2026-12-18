@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test'
-import { runPort } from '../ports.mjs'
 
 async function hydrated(locator) {
   await expect
@@ -11,8 +10,8 @@ async function hydrated(locator) {
 }
 
 const SERVERS = [
-  { name: 'next-dialect start', base: `http://localhost:${runPort('SSR')}`, entryChunksByCookie: false },
-  { name: 'next start + createDialectProxy', base: `http://localhost:${runPort('NEXT_PROXY')}`, entryChunksByCookie: true },
+  { name: 'next-dialect start', base: `http://localhost:${process.env.E2E_SSR_PORT}`, entryChunksByCookie: false },
+  { name: 'next start + createDialectProxy', base: `http://localhost:${process.env.E2E_NEXT_PROXY_PORT}`, entryChunksByCookie: true },
 ]
 
 for (const { name, base } of SERVERS) {

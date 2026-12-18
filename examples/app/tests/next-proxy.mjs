@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
@@ -7,16 +6,16 @@ import vm from 'node:vm'
 import zlib from 'node:zlib'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
-import { freePort } from './ports.mjs'
+import { startServer } from '../../shared/servers.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const staticDir = path.join(root, '.next', 'static')
-const PORT = await freePort()
 const NEXT_BIN = createRequire(path.join(root, 'package.json')).resolve('next/dist/bin/next')
 
 function get(urlPath, headers = {}) {
+  const port = server.port
   return new Promise((resolve, reject) => {
-    const req = http.get({ host: 'localhost', port: PORT, path: urlPath, headers }, (res) => {
+    const req = http.get({ host: 'localhost', port, path: urlPath, headers }, (res) => {
       const parts = []
       res.on('data', (d) => parts.push(d))
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(parts) }))
@@ -24,17 +23,6 @@ function get(urlPath, headers = {}) {
     req.on('error', reject)
     req.setTimeout(20_000, () => req.destroy(new Error('timeout ' + urlPath)))
   })
-}
-
-async function waitReady() {
-  for (let i = 0; i < 80; i++) {
-    try {
-      return await get('/en')
-    } catch {
-      await new Promise((r) => setTimeout(r, 250))
-    }
-  }
-  throw new Error('next start did not become ready')
 }
 
 function walk(dir, out = []) {
@@ -61,15 +49,15 @@ const localized = walk(staticDir).find((f) => f.endsWith('.js') && fs.readFileSy
 assert.ok(localized, 'run npm run build:ssr first')
 const chunkUrl = '/_next/static/' + path.relative(staticDir, localized).split(path.sep).join('/')
 
-const server = spawn(process.execPath, [NEXT_BIN, 'start', '-p', String(PORT)], {
+const server = await startServer({
+  name: 'next start + createDialectProxy',
+  args: (port) => [NEXT_BIN, 'start', '-p', String(port)],
   cwd: root,
-  env: { ...process.env, NODE_ENV: 'production', DIALECT_SSR: '1', DIALECT_NEXT_PROXY: '1' },
-  stdio: ['ignore', 'ignore', 'inherit'],
+  env: { NODE_ENV: 'production', DIALECT_SSR: '1', DIALECT_NEXT_PROXY: '1' },
+  readyPath: '/en',
 })
-process.on('exit', () => server.kill())
 
 try {
-  await waitReady()
   console.log('createDialectProxy under plain `next start`, compression on')
 
   for (const [locale, text] of [
@@ -101,7 +89,7 @@ try {
     assert.ok(switched.body.toString().includes('Hello, {name}!'))
   })
 } finally {
-  server.kill()
+  await server.stop()
 }
 
 const failed = results.filter(([, e]) => e)
