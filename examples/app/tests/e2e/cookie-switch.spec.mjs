@@ -34,15 +34,20 @@ for (const { name, base, entryChunksByCookie } of SERVERS) {
   test(`${name}: a same-locale repeat visit only revalidates the chunks that carry messages, with bodiless 304s`, async ({ page }) => {
     await page.goto(base + '/nl')
     await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
-    const seen = []
-    page.on('requestfinished', async (req) => {
+    const reads = []
+    const record = (req) => {
       const { pathname } = new URL(req.url())
       if (!pathname.includes('/_next/static/')) return
-      const res = await req.response()
-      seen.push({ pathname, status: res.status(), cacheControl: res.headers()['cache-control'] || '' })
-    })
+      reads.push(
+        req.response().then((res) => ({ pathname, status: res.status(), cacheControl: res.headers()['cache-control'] || '' }))
+      )
+    }
+    page.on('requestfinished', record)
     await page.goto(base + '/nl')
     await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
+    await page.waitForLoadState('networkidle')
+    page.off('requestfinished', record)
+    const seen = await Promise.all(reads)
     const revalidated = seen.filter((s) => s.status === 304)
     if (entryChunksByCookie) expect(revalidated.length).toBeGreaterThan(0)
     else expect(revalidated).toEqual([])

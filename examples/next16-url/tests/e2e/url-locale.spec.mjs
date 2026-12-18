@@ -230,19 +230,27 @@ test('nl: what the browser really downloads matches the build-time byte estimate
     ...Object.fromEntries(Object.entries(estimate.files.chunks).map(([rel, p]) => ['/_next/static/' + (servedAs[rel] || rel), p])),
     ...estimate.files.tables,
   }
-  const seen = []
-  page.on('requestfinished', async (req) => {
+  const reads = []
+  const record = (req) => {
     const { pathname } = new URL(req.url())
     if (!predicted[pathname]) return
-    const res = await req.response()
-    const sizes = await req.sizes()
-    seen.push({ pathname, raw: (await res.body()).length, wire: sizes.responseBodySize, encoding: res.headers()['content-encoding'] })
-  })
+    reads.push(
+      (async () => {
+        const res = await req.response()
+        const [sizes, body] = await Promise.all([req.sizes(), res.body()])
+        return { pathname, raw: body.length, wire: sizes.responseBodySize, encoding: res.headers()['content-encoding'] }
+      })()
+    )
+  }
+  page.on('requestfinished', record)
   await page.goto(base + '/nl')
   await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
   await page.getByRole('button', { name: 'Laad lazy paneel' }).click()
   await expect(page.getByTestId('lazy-panel')).toContainText('Lazy geladen')
-  await expect.poll(() => seen.filter((s) => HOME_TABLE.test(s.pathname)).length).toBeGreaterThanOrEqual(2)
+  await page.waitForLoadState('networkidle')
+  page.off('requestfinished', record)
+  const seen = await Promise.all(reads)
+  expect(seen.filter((s) => HOME_TABLE.test(s.pathname)).length).toBeGreaterThanOrEqual(2)
   for (const s of seen) {
     const p = predicted[s.pathname]
     expect(s.raw, s.pathname).toBe(p.raw)
