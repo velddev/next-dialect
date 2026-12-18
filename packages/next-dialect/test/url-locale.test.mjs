@@ -18,10 +18,20 @@ const require_ = createRequire(import.meta.url)
 const tokens = require_('../src/compiler/tokens.cjs')
 const catalogs = require_('../src/compiler/catalog.cjs')
 const { NextRequest, NextResponse } = await import('next/server')
-const { tableLookup, buildTables, resolveTableSources, TABLE_GLOBAL } = await import(
-  '../src/url-locale.mjs'
-)
+const {
+  ancestorEntries,
+  buildLocaleTables,
+  chunkEpilogue,
+  chunkId,
+  neutralizeChunk,
+  segmentGroups,
+  segmentTableUrls,
+  tableFile,
+  urlLocaleState,
+  URL_LOCALE_MANIFEST,
+} = await import('../src/url-locale.mjs')
 const { emitUrlLocaleAssets } = await import('../src/url-locale-build.mjs')
+const { installUrlTables } = await import('../src/runtime/url-tables.js')
 const { createUrlLocaleProxy } = await import('../src/url-proxy.mjs')
 const { createDialectProxy } = await import('../src/next-proxy.mjs')
 
@@ -32,16 +42,17 @@ const LOCALES = ['en', 'nl']
 
 const lookup = (key) => `L[${JSON.stringify(key)}]`
 
-test('neutralize: a whole token literal becomes a table lookup, whatever the quote', () => {
+test('neutralize: a whole token literal becomes a lookup, whatever the quote', () => {
   const src = [
     `a("\\x01plain\\x01")`,
     `b('\\u0001params\\u0001')`,
     'c(`\u0001plural\u0001`)',
     `d("\\x01@locale\\x01")`,
+    `e("\\x01@raw.params\\x01")`,
   ].join(';')
   const { out, keys, errors } = tokens.neutralizeTokens(src, lookup)
-  assert.equal(out, 'a(L["plain"]);b(L["params"]);c(L["plural"]);d(L["@locale"])')
-  assert.deepEqual([...keys].sort(), ['@locale', 'params', 'plain', 'plural'])
+  assert.equal(out, 'a(L["plain"]);b(L["params"]);c(L["plural"]);d(L["@locale"]);e(L["@raw.params"])')
+  assert.deepEqual([...keys].sort(), ['@locale', '@raw.params', 'params', 'plain', 'plural'])
   assert.deepEqual(errors, [])
 })
 
@@ -54,55 +65,155 @@ test('neutralize: a token inside a larger literal is reported, not rewritten', (
   assert.match(errors[0], /"plain" is part of a larger literal/)
 })
 
-test('neutralized chunk + table evaluates to exactly what substitution inlines', () => {
+test('neutralizeChunk: lookups index the chunk table, @locale reads the document', () => {
+  const rel = 'chunks/a.js'
+  const { out } = neutralizeChunk(rel, `x("\\x01plain\\x01","\\x01@locale\\x01","\\x01hostile\\x01")`)
+  const id = JSON.stringify(chunkId(rel))
+  assert.equal(out, `x(self.__DIALECT__.g(${id},1),self.__DIALECT__.L(),self.__DIALECT__.g(${id},0))`)
+  assert.match(chunkEpilogue(rel), new RegExp(`^\\n;\\(self.__DIALECT__=self.__DIALECT__\\|\\|\\[\\]\\).push\\(${id}\\);\\n$`))
+})
+
+function browser(lang) {
+  const appended = []
+  const ctx = {
+    console: { error: () => {} },
+    document: {
+      documentElement: { lang },
+      head: { appendChild: (s) => appended.push(s) },
+      querySelectorAll: () => [],
+      createElement: () => ({ addEventListener() {} }),
+    },
+  }
+  ctx.self = ctx
+  vm.createContext(ctx)
+  return { ctx, appended }
+}
+
+test('neutralized chunk + its table evaluate to exactly what substitution inlines', () => {
   const keys = ['plain', 'params', 'hostile', 'script', 'plural', 'select', 'ordinal', 'rich', 'onlyInEn']
+  const rel = 'chunks/all.js'
   const chunk =
     'module.exports=[' +
-    keys.map((k) => JSON.stringify(TOK(k))).join(',') +
-    ',' +
-    JSON.stringify(TOK(tokens.LOCALE_KEY)) +
+    [...keys, tokens.LOCALE_KEY, tokens.RAW_PREFIX + 'plural'].map((k) => JSON.stringify(TOK(k))).join(',') +
     ']'
-  const { out: neutral } = tokens.neutralizeTokens(chunk, tableLookup)
-  const { files } = buildTables({
-    keys: [...keys, tokens.LOCALE_KEY],
+  const neutral = neutralizeChunk(rel, chunk)
+  assert.deepEqual(neutral.errors, [])
+  const built = buildLocaleTables({
+    chunkKeys: { [rel]: [...neutral.keys] },
     messages: FIXTURES,
     locales: LOCALES,
     defaultLocale: 'en',
   })
-  for (const [i, locale] of LOCALES.entries()) {
+  assert.deepEqual(built.errors, [])
+  for (const locale of LOCALES) {
     const catalog = catalogs.loadResolved(FIXTURES, locale, 'en')
-    const substituted = tokens.replaceTokens(chunk, { catalog, locale }).out
+    const inlined = tokens.replaceTokens(chunk, { catalog, locale }).out
     const run = (code, table) => {
-      const ctx = { module: { exports: null }, self: {} }
-      ctx.self = ctx
-      vm.createContext(ctx)
-      if (table) vm.runInContext(table, ctx)
+      const { ctx } = browser(locale)
+      ctx.module = { exports: null }
+      if (table) {
+        vm.runInContext(`(${installUrlTables.toString()})(undefined, "/b/")`, ctx)
+        vm.runInContext(table, ctx)
+      }
       vm.runInContext(code, ctx)
-      return JSON.stringify(ctx.module.exports)
+      return ctx.module.exports
     }
-    assert.equal(run(neutral, files[i][1]), run(substituted))
+    const [, table] = built.files.find(([f]) => f.startsWith(`dialect/${locale}.`))
+    const asJson = (v) => JSON.stringify(v)
+    const viaTable = run(neutral.out + chunkEpilogue(rel), table)
+    const viaInline = run(inlined)
+    assert.equal(viaTable.length, viaInline.length)
+    viaTable.forEach((v, i) => {
+      const expected = typeof v === 'string' ? viaInline[i] : JSON.parse(viaInline[i])
+      assert.equal(asJson(v), asJson(expected), `${locale} #${i}`)
+    })
   }
 })
 
 test('tables: content-hashed per locale, asset prefix applied, no raw "<"', () => {
-  const a = buildTables({ keys: ['script', 'plain'], messages: FIXTURES, locales: LOCALES, assetPrefix: '/base/' })
-  const b = buildTables({ keys: ['plain', 'script'], messages: FIXTURES, locales: LOCALES, assetPrefix: '/base/' })
-  assert.deepEqual(a.tables, b.tables)
-  assert.match(a.tables.en, /^\/base\/_next\/static\/dialect\/en\.[0-9a-f]{16}\.js$/)
-  assert.notEqual(a.tables.en, a.tables.nl)
-  assert.ok(a.files.every(([, body]) => !body.includes('<') && body.startsWith(`self.${TABLE_GLOBAL}=`)))
+  const chunkKeys = { 'chunks/a.js': ['script', 'plain'], 'chunks/b.js': ['params'] }
+  const a = buildLocaleTables({ chunkKeys, messages: FIXTURES, locales: LOCALES, assetPrefix: '/base/' })
+  const b = buildLocaleTables({
+    chunkKeys: { 'chunks/b.js': ['params'], 'chunks/a.js': ['plain', 'script'] },
+    messages: FIXTURES,
+    locales: LOCALES,
+    assetPrefix: '/base/',
+  })
+  assert.deepEqual(a.bases, b.bases)
+  assert.match(a.bases.en, /^\/base\/_next\/static\/dialect\/en\.[0-9a-f]{12}\/$/)
+  assert.notEqual(a.bases.en, a.bases.nl)
+  assert.equal(a.files.length, 4)
+  assert.ok(a.files.every(([, body]) => !body.includes('<') && body.startsWith('(self.__DIALECT__=')))
+})
+
+test('tables: a chunk only changes its own locale base when its strings change', () => {
+  const build = (keys) =>
+    buildLocaleTables({ chunkKeys: { 'chunks/a.js': keys }, messages: FIXTURES, locales: LOCALES }).bases
+  assert.deepEqual(build(['plain']), build(['plain', '@locale']))
+  assert.notDeepEqual(build(['plain']), build(['params']))
 })
 
 test('tables: an unknown key fails the build', () => {
-  const { errors } = buildTables({ keys: ['nope'], messages: FIXTURES, locales: LOCALES })
-  assert.deepEqual(errors, ['en: unknown message key "nope"', 'nl: unknown message key "nope"'])
+  const { errors } = buildLocaleTables({
+    chunkKeys: { 'chunks/a.js': ['nope', '@raw.nada'] },
+    messages: FIXTURES,
+    locales: LOCALES,
+  })
+  assert.equal(errors.length, 4)
+  assert.match(errors[0], /^en chunks\/a\.js: unknown message key "nada"/)
+})
+
+test('segment groups: a segment ships its own string chunks, minus what its layouts ship', () => {
+  const segments = {
+    '/[locale]/layout': ['chunks/main.js', 'chunks/nav.js'],
+    '/[locale]/page': ['chunks/main.js', 'chunks/nav.js', 'chunks/home.js', 'chunks/plain.js'],
+    '/[locale]/shop/page': ['chunks/main.js', 'chunks/nav.js', 'chunks/shop.js', 'chunks/home.js'],
+    '/_not-found/page': ['chunks/main.js'],
+  }
+  const chunkKeys = {
+    'chunks/nav.js': ['plain'],
+    'chunks/home.js': ['params'],
+    'chunks/shop.js': ['plural'],
+    'chunks/plain.js': ['@locale'],
+  }
+  assert.deepEqual(ancestorEntries(Object.keys(segments), '/[locale]/shop/page'), ['/[locale]/layout'])
+  const groups = segmentGroups(segments, chunkKeys)
+  assert.deepEqual(groups, {
+    '/[locale]/layout': ['chunks/nav.js'],
+    '/[locale]/page': ['chunks/home.js'],
+    '/[locale]/shop/page': ['chunks/home.js', 'chunks/shop.js'],
+  })
+  const state = { bases: { en: '/_next/static/dialect/en.x/' }, groups }
+  assert.deepEqual(segmentTableUrls(state, 'en', '[locale]/shop/page'), [
+    '/_next/static/dialect/en.x/' + tableFile(groups['/[locale]/shop/page']),
+  ])
+  assert.deepEqual(segmentTableUrls(state, 'fr', '[locale]/page'), [])
+})
+
+test('runtime: a lookup before its table arrives suspends, then resolves', async () => {
+  const { ctx, appended } = browser('nl')
+  vm.runInContext(`self.__DIALECT__=["abc"]`, ctx)
+  vm.runInContext(`(${installUrlTables.toString()})("nl", "/t/nl.1/")`, ctx)
+  assert.equal(appended.length, 1)
+  assert.equal(appended[0].src, '/t/nl.1/abc.js')
+  let thrown
+  try {
+    vm.runInContext(`self.__DIALECT__.g("abc",0)`, ctx)
+  } catch (e) {
+    thrown = e
+  }
+  assert.ok(thrown && typeof thrown.then === 'function')
+  vm.runInContext(`(self.__DIALECT__=self.__DIALECT__||[]).push(["abc",["Hallo"]])`, ctx)
+  await thrown
+  assert.equal(vm.runInContext(`self.__DIALECT__.g("abc",0)`, ctx), 'Hallo')
+  assert.equal(vm.runInContext(`self.__DIALECT__.L()`, ctx), 'nl')
 })
 
 function fakeBuild(files) {
   fs.mkdirSync(SCRATCH, { recursive: true })
   const distDir = fs.mkdtempSync(path.join(SCRATCH, 'dist-'))
   for (const [rel, content] of Object.entries(files)) {
-    const file = path.join(distDir, 'static', rel)
+    const file = path.join(distDir, rel)
     fs.mkdirSync(path.dirname(file), { recursive: true })
     fs.writeFileSync(file, content)
   }
@@ -111,34 +222,41 @@ function fakeBuild(files) {
 
 const settings = (distDir) => ({ distDir, messages: FIXTURES, locales: LOCALES, defaultLocale: 'en' })
 
-test('emit: neutralizes in place, writes tables + manifest, matches render-time sources', () => {
+test('emit: neutralizes in place, writes per-chunk and segment tables + manifest, idempotent', () => {
   const distDir = fakeBuild({
-    'chunks/a.js': `x("\\x01plain\\x01","\\x01@locale\\x01")`,
-    'chunks/b.js': `y("\\x01plural\\x01")`,
-    'chunks/shared.js': 'z()',
+    'static/chunks/a.js': `x("\\x01plain\\x01","\\x01@locale\\x01")`,
+    'static/chunks/b.js': `y("\\x01plural\\x01")`,
+    'static/chunks/shared.js': 'z()',
+    'app-build-manifest.json': JSON.stringify({
+      pages: { '/[locale]/page': ['static/chunks/shared.js', 'static/chunks/a.js', 'static/chunks/b.js'] },
+    }),
   })
-  const before = resolveTableSources(settings(distDir))
+  const before = urlLocaleState(settings(distDir))
   const report = emitUrlLocaleAssets(settings(distDir))
-  assert.deepEqual(report.tables, before)
+  assert.deepEqual(report.bases, before.bases)
   assert.equal(report.neutralized, 2)
-  assert.equal(report.keys, 3)
+  assert.equal(report.tables, 6)
   const a = fs.readFileSync(path.join(distDir, 'static/chunks/a.js'), 'utf8')
-  assert.equal(a, `x(self.${TABLE_GLOBAL}["plain"],self.${TABLE_GLOBAL}["@locale"])`)
+  assert.equal(a, neutralizeChunk('chunks/a.js', `x("\\x01plain\\x01","\\x01@locale\\x01")`).out + chunkEpilogue('chunks/a.js'))
   assert.equal(fs.readFileSync(path.join(distDir, 'static/chunks/shared.js'), 'utf8'), 'z()')
-  for (const src of Object.values(report.tables)) {
-    assert.ok(fs.existsSync(path.join(distDir, src.replace('/_next/', ''))))
+  const after = urlLocaleState(settings(distDir))
+  assert.deepEqual(after, JSON.parse(fs.readFileSync(path.join(distDir, URL_LOCALE_MANIFEST), 'utf8')))
+  assert.deepEqual(after.bases, before.bases)
+  assert.deepEqual(after.groups, { '/[locale]/page': ['chunks/a.js', 'chunks/b.js'] })
+  for (const url of segmentTableUrls(after, 'nl', '[locale]/page')) {
+    assert.ok(fs.existsSync(path.join(distDir, url.replace('/_next/', ''))), url)
   }
-  assert.deepEqual(resolveTableSources(settings(distDir)), before)
-  assert.deepEqual(emitUrlLocaleAssets(settings(distDir)).tables, before)
+  assert.deepEqual(emitUrlLocaleAssets(settings(distDir)).bases, before.bases)
+  assert.equal(fs.readFileSync(path.join(distDir, 'static/chunks/a.js'), 'utf8'), a)
   fs.rmSync(distDir, { recursive: true })
 })
 
 test('emit: refuses tokens it cannot turn into lookups and leaves the build untouched', () => {
   const chunk = `x("pre \\x01plain\\x01")`
-  const distDir = fakeBuild({ 'chunks/a.js': chunk, 'css/a.css': `a{content:"\\x01plain\\x01"}` })
-  assert.throws(() => emitUrlLocaleAssets(settings(distDir)), /larger literal[\s\S]*CSS/)
+  const distDir = fakeBuild({ 'static/chunks/a.js': chunk, 'static/css/a.css': `a{content:"\\x01plain\\x01"}` })
+  assert.throws(() => emitUrlLocaleAssets(settings(distDir)), /larger literal[\s\S]*CSS|CSS[\s\S]*larger literal/)
   assert.equal(fs.readFileSync(path.join(distDir, 'static/chunks/a.js'), 'utf8'), chunk)
-  assert.ok(!fs.existsSync(path.join(distDir, 'dialect-url-locale.json')))
+  assert.ok(!fs.existsSync(path.join(distDir, URL_LOCALE_MANIFEST)))
   fs.rmSync(distDir, { recursive: true })
 })
 

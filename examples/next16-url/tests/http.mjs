@@ -12,6 +12,7 @@ const distDir = path.join(root, '.next')
 const staticDir = path.join(distDir, 'static')
 const PORT = 4741
 const NEXT_BIN = createRequire(path.join(root, 'package.json')).resolve('next/dist/bin/next')
+const { chunkId, matchesSegment, segmentTableUrls } = await import('next-dialect/url-locale')
 const { TOKEN_RE } = createRequire(import.meta.url)(
   '../../../packages/next-dialect/src/compiler/tokens.cjs'
 )
@@ -88,7 +89,14 @@ try {
   console.log('url-locale mode on Next 16 (Turbopack build, proxy.js + next-intl)')
 
   const jsFiles = walk(staticDir).filter((f) => f.endsWith('.js'))
-  const neutral = jsFiles.filter((f) => fs.readFileSync(f, 'utf8').includes('self.__DIALECT_TABLE__['))
+  const rel = (f) => path.relative(staticDir, f).split(path.sep).join('/')
+  const neutral = jsFiles.filter((f) => fs.readFileSync(f, 'utf8').includes('self.__DIALECT__.g('))
+  const chunkWith = (key) => Object.keys(manifest.chunks).find((r) => manifest.chunks[r].includes(key))
+  const groupOf = (segment) => Object.keys(manifest.groups).find((entry) => matchesSegment(entry, segment))
+  const homeTables = (locale) => segmentTableUrls(manifest, locale, '[locale]/page')
+  const lazyRel = chunkWith('lazy.title')
+  const lazyTable = (locale) => manifest.bases[locale] + chunkId(lazyRel) + '.js'
+  const tableBody = (url) => fs.readFileSync(path.join(staticDir, url.replace('/_next/static/', '')), 'utf8')
 
   await test('no build artifact under static/ still carries a sentinel token', () => {
     for (const f of jsFiles) {
@@ -98,46 +106,49 @@ try {
   })
   await test('string-bearing chunks are locale-neutral: lookups, no message text', () => {
     assert.ok(neutral.length >= 2, 'expected the page chunk and the lazy chunk')
+    assert.deepEqual(neutral.map(rel).sort(), Object.keys(manifest.chunks).sort())
     const all = neutral.map((f) => fs.readFileSync(f, 'utf8')).join('\n')
     for (const text of ['Hello, {name}!', 'Hallo, {name}!', 'Lazy geladen', 'Lazily loaded']) {
       assert.ok(!all.includes(text), text)
     }
   })
-  await test('one content-hashed table per locale, with build-time fallback', () => {
-    const nl = fs.readFileSync(path.join(staticDir, manifest.tables.nl.replace('/_next/static/', '')), 'utf8')
-    assert.ok(nl.includes('"Hallo, {name}!"'))
-    assert.ok(nl.includes('"status.pending":"Pending"'))
-    assert.ok(nl.includes('"@locale":"nl"'))
-    assert.ok(manifest.keys.includes('lazy.title'))
+  await test('tables are per segment and per chunk, never a whole-catalog table', () => {
+    assert.ok(groupOf('[locale]/page') && groupOf('[locale]/compat/page'))
+    assert.ok(!Object.values(manifest.groups).flat().includes(lazyRel), 'lazy chunk is not in a segment table')
+    const [home] = homeTables('nl')
+    const body = tableBody(home)
+    assert.ok(body.includes('"Hallo, {name}!"'))
+    assert.ok(body.includes('"Pending"'))
+    assert.ok(!body.includes('Lazy geladen'))
+    assert.ok(!body.includes('Ruwe {braces}'))
+    assert.ok(tableBody(lazyTable('nl')).includes('Lazy geladen'))
+    assert.ok(!tableBody(lazyTable('nl')).includes('Hallo'))
   })
 
   const nlHtml = (await get('/nl')).body.toString()
   const enHtml = (await get('/en')).body.toString()
   const scripts = (html) => [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1])
   const chunkUrls = (html) => scripts(html).filter((u) => u.startsWith('/_next/static/chunks/'))
+  const tableUrls = (html) => scripts(html).filter((u) => u.startsWith('/_next/static/dialect/'))
 
-  await test('each locale page names its own table; chunk URLs are shared by every locale', () => {
-    assert.ok(scripts(nlHtml).includes(manifest.tables.nl))
-    assert.ok(scripts(enHtml).includes(manifest.tables.en))
-    assert.ok(!scripts(nlHtml).includes(manifest.tables.en))
+  await test('each locale page names only its own segment table; chunk URLs are shared by every locale', () => {
+    assert.deepEqual(tableUrls(nlHtml), homeTables('nl'))
+    assert.deepEqual(tableUrls(enHtml), homeTables('en'))
+    assert.ok(!nlHtml.includes(lazyTable('nl')))
     assert.deepEqual(chunkUrls(nlHtml), chunkUrls(enHtml))
     assert.ok(nlHtml.includes('Lever elke taal als zijn eigen bundel'))
     assert.ok(nlHtml.includes('Hallo, Ada!'))
   })
 
-  const assetUrl = (key) =>
-    '/_next/static/' +
-    path
-      .relative(staticDir, neutral.find((f) => fs.readFileSync(f, 'utf8').includes(`["${key}"]`)))
-      .split(path.sep)
-      .join('/')
-  const lazyChunk = assetUrl('lazy.title')
-  const pageChunk = assetUrl('home.greeting')
+  const lazyChunk = '/_next/static/' + lazyRel
+  const pageChunk = '/_next/static/' + chunkWith('home.greeting')
   const cacheable = [
     ['/nl', {}],
     ['/en', {}],
-    [manifest.tables.nl, {}],
-    [manifest.tables.en, {}],
+    ['/nl/compat', {}],
+    ...homeTables('nl').map((u) => [u, {}]),
+    ...homeTables('en').map((u) => [u, {}]),
+    [lazyTable('nl'), {}],
     [lazyChunk, {}],
     ...chunkUrls(nlHtml).map((u) => [decodeURI(u), {}]),
   ]
@@ -169,12 +180,12 @@ try {
       assert.equal(r.status, 200)
       assert.ok(!/cookie/i.test(r.headers.vary || ''))
       assert.equal(r.headers['set-cookie'], undefined)
-      assert.ok(r.body.toString().includes(manifest.tables.nl))
+      assert.ok(r.body.toString().includes(segmentTableUrls(manifest, 'nl', '[locale]/dynamic/page')[0]))
       assert.ok(r.body.toString().includes('Per verzoek gerenderd'))
     }
   })
 
-  for (const url of ['/nl', manifest.tables.nl, pageChunk]) {
+  for (const url of ['/nl', homeTables('nl')[0], pageChunk]) {
     await test(`${url}: Next compresses it, and the decompressed bytes are the identity bytes`, async () => {
       const gz = await get(url, { 'accept-encoding': 'gzip' })
       const plain = await get(url)
@@ -185,7 +196,7 @@ try {
   }
 
   await test('static chunks and tables are immutable', async () => {
-    for (const url of [manifest.tables.nl, lazyChunk]) {
+    for (const url of [homeTables('nl')[0], lazyTable('nl'), lazyChunk]) {
       assert.match((await get(url)).headers['cache-control'], /immutable/)
     }
   })

@@ -158,6 +158,27 @@ await test('as-needed: a non-default locale keeps its prefix', async () => {
   assert.equal(r.headers.get('location'), null)
 })
 
+const measure = await import('../../../packages/next-dialect/src/url-locale-measure.mjs')
+await test('url mode costs cookie mode at most its runtime plus a per-table and per-lookup allowance', async () => {
+  const bytes = measure.measureTranslationBytes({ ...settings, distDir: path.join(root, '.next') })
+  const pages = Object.entries(bytes.pages).filter(([, byLocale]) => byLocale.en.lookups)
+  assert.ok(pages.length >= 2, 'expected string-bearing pages in the build')
+  for (const [page, byLocale] of pages) {
+    for (const [locale, m] of Object.entries(byLocale)) {
+      console.log(
+        `       ${page} ${locale}: cookie ${m.cookie.raw}/${m.cookie.gzip} B, url ${m.url.raw}/${m.url.gzip} B ` +
+          `(raw/gzip, ${m.tables} table, ${m.lookups} lookups, +${measure.urlModeOverhead(m, bytes.runtime)} B gzip over runtime)`
+      )
+      assert.ok(m.tables <= 1, `${page} loads ${m.tables} tables`)
+    }
+  }
+  for (const [locale, t] of Object.entries(bytes.total)) {
+    console.log(`       total ${locale}: cookie ${t.cookie.raw}/${t.cookie.gzip} B, url ${t.url.raw}/${t.url.gzip} B`)
+  }
+  assert.ok(bytes.runtime.gzip < 1024, `runtime is ${bytes.runtime.gzip} B gzip`)
+  assert.deepEqual(measure.overBudget(bytes), [])
+})
+
 const failed = results.filter(([, e]) => e)
 console.log(`\n${results.length - failed.length}/${results.length} passed`)
 process.exit(failed.length ? 1 : 0)

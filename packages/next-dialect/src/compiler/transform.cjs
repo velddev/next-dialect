@@ -63,6 +63,11 @@ function segmentEntryRe() {
   )
 }
 
+function segmentId(file, param) {
+  const segment = file.indexOf('/[' + param + ']')
+  return file.slice(file.lastIndexOf('/app/', segment) + '/app/'.length).replace(/\.[cm]?[jt]sx?$/, '')
+}
+
 function isSegmentEntry(filename) {
   return segmentEntryRe().test((filename || '').split('\\').join('/'))
 }
@@ -73,6 +78,7 @@ function mayNeedTransform(source, filename) {
 
 module.exports = createDialectTransform
 module.exports.isSegmentEntry = isSegmentEntry
+module.exports.segmentId = segmentId
 module.exports.mayNeedTransform = mayNeedTransform
 
 function createDialectTransform(api, options = {}) {
@@ -160,6 +166,12 @@ function createDialectTransform(api, options = {}) {
                       ])
                     ),
                   ]),
+                  t.expressionStatement(
+                    t.callExpression(member('assets'), [
+                      t.cloneNode(loc),
+                      t.stringLiteral(segmentId(file, param)),
+                    ])
+                  ),
                   t.returnStatement(
                     isLayout
                       ? t.callExpression(member('el'), [
@@ -169,6 +181,10 @@ function createDialectTransform(api, options = {}) {
                             t.objectProperty(
                               t.identifier('messages'),
                               t.callExpression(member('dev'), [t.cloneNode(loc)])
+                            ),
+                            t.objectProperty(
+                              t.identifier('base'),
+                              t.callExpression(member('base'), [t.cloneNode(loc)])
                             ),
                           ]),
                           t.callExpression(member('el'), [t.cloneNode(orig), t.cloneNode(props)]),

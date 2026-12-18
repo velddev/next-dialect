@@ -1,36 +1,48 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { buildTables, manifestPath, scanTokenizedAssets, TABLE_DIR } from './url-locale.mjs'
+import {
+  buildLocaleTables,
+  chunkEpilogue,
+  manifestPath,
+  readSegmentChunks,
+  scanTokenizedChunks,
+  segmentGroups,
+  TABLE_DIR,
+} from './url-locale.mjs'
 
 export function emitUrlLocaleAssets({ distDir, messages, locales, defaultLocale = locales[0], assetPrefix = '' }) {
   const manifestFile = manifestPath(distDir)
-  const keys = new Set(
-    fs.existsSync(manifestFile) ? JSON.parse(fs.readFileSync(manifestFile, 'utf8')).keys : []
-  )
+  const previous = fs.existsSync(manifestFile) ? JSON.parse(fs.readFileSync(manifestFile, 'utf8')) : null
+  const chunkKeys = { ...(previous ? previous.chunks : {}) }
   const errors = []
-  const assets = scanTokenizedAssets(distDir)
-  for (const { rel, neutral } of assets) {
+  const chunks = scanTokenizedChunks(distDir)
+  for (const { rel, neutral } of chunks) {
     if (rel.endsWith('.css')) errors.push(`${rel}: message tokens in CSS cannot be looked up at runtime`)
     errors.push(...neutral.errors.map((e) => `${rel}: ${e}`))
-    for (const key of neutral.keys) keys.add(key)
+    chunkKeys[rel] = [...neutral.keys].sort()
   }
-  const built = buildTables({ keys, messages, locales, defaultLocale, assetPrefix })
+  const groups = segmentGroups(readSegmentChunks(distDir), chunkKeys)
+  const built = buildLocaleTables({ chunkKeys, groups, messages, locales, defaultLocale, assetPrefix })
   errors.push(...built.errors)
   if (errors.length) {
     throw new Error('[next-dialect] url locale build failed:\n  ' + errors.join('\n  '))
   }
 
-  for (const { file, neutral } of assets) fs.writeFileSync(file, neutral.out)
-  const tableDir = path.join(distDir, 'static', TABLE_DIR)
-  fs.rmSync(tableDir, { recursive: true, force: true })
-  fs.mkdirSync(tableDir, { recursive: true })
-  for (const [name, body] of built.files) fs.writeFileSync(path.join(tableDir, name), body)
-  fs.writeFileSync(manifestFile, JSON.stringify({ keys: built.keys, tables: built.tables }, null, 2))
+  for (const { file, rel, neutral } of chunks) fs.writeFileSync(file, neutral.out + chunkEpilogue(rel))
+  const staticDir = path.join(distDir, 'static')
+  fs.rmSync(path.join(staticDir, TABLE_DIR), { recursive: true, force: true })
+  for (const [rel, body] of built.files) {
+    const file = path.join(staticDir, rel)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, body)
+  }
+  const state = { bases: built.bases, chunks: chunkKeys, groups }
+  fs.writeFileSync(manifestFile, JSON.stringify(state, null, 2))
 
   return {
-    neutralized: assets.length,
-    keys: built.keys.length,
-    tables: built.tables,
-    tableBytes: Object.fromEntries(built.files.map(([name, body]) => [name, Buffer.byteLength(body)])),
+    neutralized: chunks.length,
+    chunks: Object.keys(chunkKeys).length,
+    tables: built.files.length,
+    bases: built.bases,
   }
 }
