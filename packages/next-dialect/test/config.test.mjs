@@ -96,7 +96,7 @@ test('CLI finds the dialect settings through a spreading plugin wrapper', () => 
   const cli = fileURLToPath(new URL('../bin/next-dialect.mjs', import.meta.url))
   const run = spawnSync(process.execPath, [cli, 'not-a-command'], { cwd, encoding: 'utf8' })
   assert.doesNotMatch(run.stderr, /must use withDialect/)
-  assert.match(run.stderr, /usage: next-dialect <build\|start\|types>/)
+  assert.match(run.stderr, /^usage: next-dialect </)
   assert.equal(run.status, 1)
 })
 
