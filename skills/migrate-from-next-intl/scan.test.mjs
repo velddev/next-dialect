@@ -9,8 +9,11 @@ import { classifyKey, readCallArgs, scanProject, scanSource } from './scripts/sc
 
 const SCRIPT = fileURLToPath(new URL('./scripts/scan.mjs', import.meta.url))
 
+const SCRATCH = path.join(os.homedir(), '.cache', 'next-dialect-tests')
+
 function project(files) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'scan-next-intl-'))
+  fs.mkdirSync(SCRATCH, { recursive: true })
+  const root = fs.mkdtempSync(path.join(SCRATCH, 'scan-next-intl-'))
   for (const [rel, content] of Object.entries(files)) {
     const file = path.join(root, rel)
     fs.mkdirSync(path.dirname(file), { recursive: true })

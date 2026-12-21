@@ -1,0 +1,353 @@
+schema = 1
+
+[defs]
+NONZERO_PORT = '''(#match? @port "^[1-9][0-9]*$")'''
+
+[[rule]]
+id = "dialect/client-runtime-stays-client"
+on = "edge"
+severity = "error"
+category = "architecture"
+where = { all = [
+  { field = "kind", eq = "imports" },
+  { field = "from.element", eq = "client-runtime" },
+  { field = "to.kind", eq = "file" },
+  { not = { all = [
+    { field = "to.element", known = true },
+    { field = "to.element", eq = "client-runtime" },
+  ] } },
+] }
+message = "client runtime imports ${to.id}, which is not client runtime"
+
+[rule.guidance]
+why = "Client runtime files ship to every visitor; importing the compiler, the server runtime or build code puts a catalog reader in the browser bundle."
+fix = "Move the shared code into a client-runtime file, or keep the import in the server runtime. A new client file must join the client-runtime element in aglint.toml."
+
+[[rule]]
+id = "dialect/client-runtime-no-catalog"
+on = "import"
+severity = "error"
+category = "architecture"
+scope = { elements = ["element:client-runtime"] }
+where = { field = "spec", matches = '\.json$' }
+message = "client runtime imports the JSON file ${spec}"
+
+[rule.guidance]
+why = "Dialect promises no client catalog: strings are compiled into the chunks that use them."
+fix = "Let the compiler inline the message, or read the catalog in the server runtime."
+
+[[rule]]
+id = "dialect/client-module-no-catalog"
+on = "syntax"
+severity = "error"
+category = "architecture"
+languages = ["javascript", "typescript", "tsx"]
+query = '''(program
+  (expression_statement (string (string_fragment) @_directive))
+  (import_statement source: (string (string_fragment) @spec)) @match
+  (#eq? @_directive "use client")
+  (#match? @spec "(^|/)messages(/.*)?/[^/]+[.]json$|^next-dialect/(babel|loader|postbuild)$|next-dialect/src/compiler/"))'''
+scope = { include = ["packages/**", "examples/**", "website/**"] }
+message = "'use client' module imports ${spec}"
+
+[rule.guidance]
+why = "A catalog or compiler import in a client module ships whole catalogs or build code to the browser."
+fix = "Call t() with the key and let the compiler inline the string."
+
+[[rule.tests]]
+name = "catalog in a client module"
+lang = "javascript"
+path = "examples/app/components/A.jsx"
+code = '''
+'use client'
+import en from '../messages/en/messages.json'
+'''
+expect = ["2:1"]
+
+[[rule.tests]]
+name = "catalog in a server module and t in a client module"
+lang = "javascript"
+path = "examples/app/components/A.jsx"
+code = '''
+'use client'
+import { t } from 'next-dialect'
+'''
+expect = []
+
+[[rule]]
+id = "dialect/no-next-intl"
+on = "import"
+severity = "error"
+category = "architecture"
+scope = { include = ["packages/next-dialect/**"] }
+where = { field = "spec", matches = '^(next-intl|use-intl)(/|$)' }
+message = "next-dialect imports ${spec}"
+
+[rule.guidance]
+why = "The next-intl compatibility layer was dropped; the package has to work in apps that do not install next-intl."
+fix = "Use dialect's own API. The next-intl composition is exercised in examples/next16-url."
+
+[[rule.tests]]
+lang = "javascript"
+path = "packages/next-dialect/src/a.mjs"
+code = "import { useTranslations } from 'next-intl'"
+expect = ["1:1"]
+
+[[rule]]
+id = "dialect/example-servers-use-start-server"
+on = "call"
+severity = "error"
+category = "reliability"
+scope = { include = ["examples/**"], exclude = ["examples/shared/servers.mjs"] }
+where = { any = [
+  { field = "name", in = ["spawn", "fork", "execFile"] },
+  { all = [
+    { field = "name", eq = "exec" },
+    { any = [
+      { field = "receiver", known = false },
+      { field = "receiver", in = ["cp", "childProcess", "child_process"] },
+    ] },
+  ] },
+] }
+message = "${name}() starts a process outside examples/shared/servers.mjs"
+
+[rule.guidance]
+why = "startServer lets each server bind its own port, waits until it answers and stops it; hand-started servers collide and leak."
+fix = "Use startServer from examples/shared/servers.mjs, or spawnSync for a command that is not a server."
+
+[[rule.tests]]
+lang = "javascript"
+path = "examples/app/tests/a.mjs"
+code = '''
+spawn('next', ['start'])
+cp.exec('next start')
+exec('next start')
+'''
+expect = ["1:1", "2:4", "3:1"]
+
+[[rule.tests]]
+lang = "javascript"
+path = "examples/app/tests/a.mjs"
+code = '''
+spawnSync(process.execPath, ['-e', script])
+const a = /a/.exec(body)
+PATTERN.exec(body)
+'''
+expect = []
+
+[[rule]]
+id = "dialect/no-playwright-web-server"
+on = "syntax"
+severity = "error"
+category = "reliability"
+languages = ["javascript", "typescript"]
+query = '''(pair key: (property_identifier) @key (#eq? @key "webServer")) @match'''
+scope = { include = ["examples/**/playwright.config.*"] }
+message = "webServer starts servers outside examples/shared/servers.mjs"
+
+[rule.guidance]
+why = "Playwright's webServer needs a port chosen ahead of the bind, so parallel runs collide or reuse each other's server."
+fix = "Start the server with startServer in the globalSetup file."
+
+[[rule.tests]]
+lang = "javascript"
+path = "examples/app/playwright.config.mjs"
+code = '''
+export default { webServer: { command: 'next start' } }
+'''
+expect = ["1:18"]
+
+[[rule]]
+id = "dialect/no-fixed-port"
+on = "syntax"
+severity = "error"
+category = "reliability"
+languages = ["javascript", "typescript"]
+query = '''
+[
+  (call_expression
+    function: (member_expression property: (property_identifier) @_listen)
+    arguments: (arguments . (number) @port)
+    (#eq? @_listen "listen") %NONZERO_PORT%)
+  (pair
+    key: (property_identifier) @_env
+    value: [(string (string_fragment) @port) (number) @port]
+    (#match? @_env "^(PORT|port)$") %NONZERO_PORT%)
+  (array
+    (string (string_fragment) @_flag) . (string (string_fragment) @port)
+    (#match? @_flag "^(-p|--port)$") %NONZERO_PORT%)
+] @match
+'''
+report = "port"
+scope = { include = ["examples/**"] }
+message = "fixed port ${port}"
+
+[rule.guidance]
+why = "Two worktrees or CI jobs running the examples at once fight over a fixed port, or test each other's server."
+fix = "Bind port 0 through startServer in examples/shared/servers.mjs and use the port it returns."
+
+[[rule.tests]]
+lang = "javascript"
+path = "examples/app/tests/a.mjs"
+code = '''
+server.listen(4321)
+start({ env: { PORT: '4321' } })
+start(['next', 'start', '-p', '4321'])
+'''
+expect = ["1:15", "2:23", "3:32"]
+
+[[rule.tests]]
+lang = "javascript"
+path = "examples/app/tests/a.mjs"
+code = '''
+server.listen(0)
+start({ env: { PORT: '0' } })
+start(['next', 'start', '-p', String(port)])
+'''
+expect = []
+
+[[rule]]
+id = "dialect/no-fixed-port-url"
+on = "syntax"
+severity = "error"
+category = "reliability"
+languages = ["javascript", "typescript"]
+query = '''((string_fragment) @match (#match? @match "(localhost|127[.]0[.]0[.]1):[0-9]"))'''
+scope = { include = ["examples/*/tests/**"], exclude = ["examples/app/tests/proxy.mjs"] }
+message = "test addresses a server on the fixed port in ${match}"
+
+[rule.guidance]
+why = "A fixed address can reach a server left over from another run."
+fix = "Build the URL from the port or url that startServer returns."
+
+[[rule.tests]]
+lang = "javascript"
+path = "examples/app/tests/a.mjs"
+code = '''
+fetch('http://localhost:4321/en')
+fetch(`http://localhost:${port}/en`)
+'''
+expect = ["1:8"]
+
+[[rule]]
+id = "dialect/no-symlinks"
+on = "call"
+severity = "error"
+category = "reliability"
+where = { field = "name", in = ["symlink", "symlinkSync"] }
+message = "${name}() creates a symlink"
+
+[rule.guidance]
+why = "With core.symlinks=false a symlink is checked out as a text file holding its target path, and the catalog reader then parses that path as JSON."
+fix = "Write or copy the file, as examples/app/next.config.mjs does for the flat catalogs."
+
+[[rule.tests]]
+lang = "javascript"
+path = "packages/next-dialect/test/a.mjs"
+code = '''
+fs.symlinkSync(a, b)
+fs.copyFileSync(a, b)
+'''
+expect = ["1:4"]
+
+[[rule]]
+id = "dialect/no-tmpdir"
+on = "call"
+severity = "error"
+category = "maintainability"
+where = { field = "name", eq = "tmpdir" }
+message = "scratch directory comes from os.tmpdir()"
+
+[rule.guidance]
+why = "This project keeps scratch work under ~/.cache, never under /tmp."
+fix = "Use path.join(os.homedir(), '.cache', 'next-dialect-tests')."
+
+[[rule.tests]]
+lang = "javascript"
+path = "packages/next-dialect/test/a.mjs"
+code = '''
+os.tmpdir()
+os.homedir()
+'''
+expect = ["1:4"]
+
+[[rule]]
+id = "dialect/no-tmp-path"
+on = "syntax"
+severity = "error"
+category = "maintainability"
+languages = ["javascript", "typescript", "tsx"]
+query = '''((string_fragment) @match (#match? @match "^/(var/)?tmp(/|$)"))'''
+message = "scratch path ${match} is under /tmp"
+
+[rule.guidance]
+why = "This project keeps scratch work under ~/.cache, never under /tmp."
+fix = "Use path.join(os.homedir(), '.cache', 'next-dialect-tests')."
+
+[[rule.tests]]
+lang = "javascript"
+path = "packages/next-dialect/test/a.mjs"
+code = '''
+const a = '/tmp/x'
+const b = `/tmp/${x}`
+const c = '/template'
+'''
+expect = ["1:12", "2:12"]
+
+[[rule]]
+id = "dialect/token-patterns-live-in-tokens"
+on = "syntax"
+severity = "error"
+category = "maintainability"
+languages = ["javascript"]
+query = '''((regex_pattern) @match (#match? @match "\\\\u0001|\\\\x01|\\x01"))'''
+scope = { include = ["packages/next-dialect/src/**"], exclude = ["packages/next-dialect/src/compiler/tokens.cjs"] }
+message = "message token pattern outside src/compiler/tokens.cjs"
+
+[rule.guidance]
+why = "Minifiers re-emit the U+0001 marker in three spellings, and tokens.cjs is the one place that accepts them all."
+fix = "Export the matcher from src/compiler/tokens.cjs and use it here."
+
+[[rule.tests]]
+lang = "javascript"
+path = "packages/next-dialect/src/a.cjs"
+code = '''
+const a = /\u0001x/
+const b = /\x01x/
+const c = '\u0001'
+'''
+expect = ["1:12", "2:12"]
+
+[[rule]]
+id = "dialect/e2e-fails-on-console-errors"
+on = "syntax"
+severity = "error"
+category = "reliability"
+languages = ["javascript", "typescript"]
+query = '''(program) @match'''
+where = { not = { capture = "match", has = '''(call_expression
+  function: (member_expression property: (property_identifier) @_on)
+  arguments: (arguments . (string (string_fragment) @_event))
+  (#eq? @_on "on") (#eq? @_event "console"))''' } }
+scope = { include = ["examples/*/tests/e2e/**/*.spec.*"] }
+message = "e2e spec never listens for browser console errors"
+
+[rule.guidance]
+why = "Hydration mismatches only show up as console errors, so a spec without the listener passes while server and client disagree."
+fix = "Collect page.on('console') errors and assert there are none, as examples/app/tests/e2e/i18n.spec.mjs does."
+
+[[rule.tests]]
+lang = "javascript"
+path = "examples/app/tests/e2e/a.spec.mjs"
+code = '''
+test('a', ({ page }) => page.goto(base))
+'''
+expect = ["1:1"]
+
+[[rule.tests]]
+lang = "javascript"
+path = "examples/app/tests/e2e/a.spec.mjs"
+code = '''
+page.on('console', collect)
+'''
+expect = []
