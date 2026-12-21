@@ -30,6 +30,11 @@ function bundleTarget(loaderContext) {
   return BROWSER_LAYERS.has(layer) ? 'client' : 'server'
 }
 
+function devCatalogStamp(isServer, file) {
+  if (process.env.NODE_ENV === 'production' || !isServer || !createDialectTransform.isSegmentEntry(file)) return ''
+  return '\n;' + JSON.stringify('next-dialect catalogs ' + createDialectTransform.catalogStamp()) + '\n'
+}
+
 module.exports = function dialectLoader(source, inputSourceMap) {
   const callback = this.async()
   if (!createDialectTransform.mayNeedTransform(source, this.resourcePath || '')) {
@@ -63,7 +68,8 @@ module.exports = function dialectLoader(source, inputSourceMap) {
         },
       ],
     })
-    callback(null, result && result.code != null ? result.code : source, inputSourceMap)
+    const code = result && result.code != null ? result.code : source
+    callback(null, code + devCatalogStamp(isServer, file), inputSourceMap)
   } catch (err) {
     callback(err)
   }

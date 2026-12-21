@@ -41,6 +41,7 @@ for (const scale of scales) {
     process.exit(1)
   }
 
+  fs.rmSync(path.join(here, 'results.json'), { force: true })
   const r = spawnSync(
     process.execPath,
     [path.join(here, 'run.mjs'), ...(only ? ['--only', only] : [])],
@@ -107,6 +108,7 @@ for (const name of names) {
     if (!row || !base || row.skipped || base.skipped) {
       return (row && row.skipped ? row.skipped.slice(0, 18) : '—').padStart(20)
     }
+    if (row.bundler !== base.bundler || row.next !== base.next) return 'env mismatch'.padStart(20)
     return ('+' + kb(row.first.total - base.first.total) + 'KB').padStart(20)
   })
   console.log(name.padEnd(16) + cells.join(''))
