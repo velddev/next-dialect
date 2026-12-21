@@ -9,6 +9,41 @@ async function hydrated(locator) {
   return locator
 }
 
+const headerOf = (headers, name) =>
+  Object.entries(headers).find(([key]) => key.toLowerCase() === name)?.[1] ?? ''
+
+async function recordStaticReads(page) {
+  const cdp = await page.context().newCDPSession(page)
+  const received = new Map()
+  const onWire = new Map()
+  const fromMemoryCache = new Set()
+  cdp.on('Network.requestServedFromCache', ({ requestId }) => fromMemoryCache.add(requestId))
+  cdp.on('Network.responseReceivedExtraInfo', ({ requestId, statusCode, headers }) =>
+    onWire.set(requestId, { status: statusCode, headers })
+  )
+  cdp.on('Network.responseReceived', ({ requestId, response, hasExtraInfo }) => {
+    const { pathname } = new URL(response.url)
+    if (pathname.includes('/_next/static/')) received.set(requestId, { pathname, headers: response.headers, hasExtraInfo })
+  })
+  await cdp.send('Network.enable')
+  return async function finish() {
+    const awaitingWire = () =>
+      [...received]
+        .filter(([id, { hasExtraInfo }]) => hasExtraInfo && !fromMemoryCache.has(id) && !onWire.has(id))
+        .map(([, { pathname }]) => pathname)
+    await expect.poll(awaitingWire, { message: 'responses whose status on the wire is unknown' }).toEqual([])
+    await cdp.detach()
+    return [...received].map(([id, { pathname, headers }]) => {
+      const wire = onWire.get(id)
+      return {
+        pathname,
+        wireStatus: wire ? wire.status : 'none, reused from cache',
+        cacheControl: headerOf(wire ? wire.headers : headers, 'cache-control'),
+      }
+    })
+  }
+}
+
 const SERVERS = [
   { name: 'next-dialect start', base: `http://localhost:${process.env.E2E_SSR_PORT}`, entryChunksByCookie: false },
   { name: 'next start + createDialectProxy', base: `http://localhost:${process.env.E2E_NEXT_PROXY_PORT}`, entryChunksByCookie: true },
@@ -43,25 +78,16 @@ for (const { name, base, entryChunksByCookie } of SERVERS) {
   test(`${name}: a same-locale repeat visit only revalidates the chunks that carry messages, with bodiless 304s`, async ({ page }) => {
     await page.goto(base + '/nl')
     await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
-    const reads = []
-    const record = (req) => {
-      const { pathname } = new URL(req.url())
-      if (!pathname.includes('/_next/static/')) return
-      reads.push(
-        req.response().then((res) => ({ pathname, status: res.status(), cacheControl: res.headers()['cache-control'] || '' }))
-      )
-    }
-    page.on('requestfinished', record)
+    const finishRecording = await recordStaticReads(page)
     await page.goto(base + '/nl')
     await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
     await page.waitForLoadState('networkidle')
-    page.off('requestfinished', record)
-    const seen = await Promise.all(reads)
-    const revalidated = seen.filter((s) => s.status === 304)
+    const seen = await finishRecording()
+    const revalidated = seen.filter((s) => s.wireStatus === 304)
     if (entryChunksByCookie) expect(revalidated.length).toBeGreaterThan(0)
     else expect(revalidated).toEqual([])
     for (const s of revalidated) expect(s.cacheControl, s.pathname).toBe('private, no-cache')
-    const refetched = seen.filter((s) => s.status === 200 && s.cacheControl === 'private, no-cache')
-    expect(refetched.map((s) => s.pathname)).toEqual([])
+    const byCookie = seen.filter((s) => s.cacheControl === 'private, no-cache')
+    expect(byCookie.filter((s) => s.wireStatus !== 304)).toEqual([])
   })
 }
