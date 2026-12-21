@@ -23,7 +23,7 @@ for (const { name, base } of TARGETS) {
       await page.goto(base + '/nl/')
       await expect(page.getByTestId('status-template')).toHaveText('Actief')
       await page.getByRole('button', { name: 'Wissel status' }).click()
-      // status.pending is missing from nl.json — the en string is baked in.
+      // status.pending is missing from nl/messages.json — the en string is baked in.
       await expect(page.getByTestId('status-template')).toHaveText('Pending')
       await expect(page.getByTestId('status-dynamic')).toHaveText('Pending')
       await page.getByRole('button', { name: 'Wissel status' }).click()
@@ -137,7 +137,7 @@ for (const { name, base } of TARGETS) {
       await page.goto(base + '/nl/')
       await expect(page.getByTestId('multi')).toHaveText('Ann, Ben en Chi ontmoetten elkaar in Delft')
       await expect(page.getByTestId('party')).toHaveText('Er komt niemand')
-      // complex.escapes is missing from nl.json — en string baked into the nl bundle
+      // complex.escapes is missing from nl/messages.json — en string baked into the nl bundle
       await expect(page.getByTestId('escapes')).toHaveText(
         'He said: "don\'t `break` \\ <this> & that" — 100% $done'
       )
@@ -169,7 +169,7 @@ for (const { name, base } of TARGETS) {
       await expect(page.getByTestId('dynamic')).toHaveText('Het verzoek duurde te lang.')
       await page.getByTestId('error-next').click()
       await expect(page.getByTestId('dynamic')).toHaveText('Je hebt daar geen toegang toe.')
-      // errors.unknown is missing from nl.json -> en baked in at build time.
+      // errors.unknown is missing from nl/messages.json -> en baked in at build time.
       await page.getByTestId('error-next').click()
       await expect(page.getByTestId('dynamic')).toHaveText('Something went wrong.')
       expect(errors).toEqual([])
