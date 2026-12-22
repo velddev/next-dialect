@@ -1,18 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
+import { scratchParent } from './scratch.mjs'
 import { withDialect, DIALECT_CONFIG, TURBOPACK_GLOB, turbopackRules } from '../src/config.mjs'
 
 const require_ = createRequire(import.meta.url)
 const { PLUGIN_MISSING } = require_('../src/compiler/babel-stamp.cjs')
 const PLUGIN_GUARD = ` require(${JSON.stringify(PLUGIN_MISSING)})\n`
 const LOADER = require_.resolve('../src/loader.cjs')
-const SCRATCH = path.join(os.homedir(), '.cache', 'next-dialect-tests')
+const SCRATCH = scratchParent()
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures')
 const { compilerFingerprint } = require_('../src/compiler/fingerprint.cjs')
 const dialect = { locales: ['en', 'nl'], messages: FIXTURES, types: false }
@@ -149,8 +149,9 @@ test('compiler fingerprint: follows the contents of every compiler file, not the
   const copy = copyPackageSource(scratch)
   const original = compilerFingerprint()
   const compilerFiles = fs.readdirSync(copy, { recursive: true }).filter((file) => file.endsWith('.cjs'))
-  for (const file of ['loader.cjs', 'babel-plugin.cjs', path.join('compiler', 'transform.cjs')]) {
-    assert.ok(compilerFiles.includes(file), file)
+  for (const file of ['loader.cjs', 'babel-plugin.cjs']) assert.ok(compilerFiles.includes(file), file)
+  for (const name of ['transform', 'translator-refs', 'static-params', 'token-literals', 'babel', 'babel-stamp', 'icu', 'tokens', 'catalog']) {
+    assert.ok(compilerFiles.includes(path.join('compiler', `${name}.cjs`)), name)
   }
   assert.match(original, /^[0-9a-f]{16}$/)
   assert.equal(compilerFingerprint({ sourceDir: copy }), original)

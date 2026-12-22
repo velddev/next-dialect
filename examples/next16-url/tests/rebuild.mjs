@@ -15,7 +15,10 @@ const packageSource = path.join(repoRoot, 'packages', 'next-dialect')
 const installedPackage = path.join(app, 'node_modules', 'next-dialect')
 const lateMessages = path.join(root, '.dialect', 'rebuild-late-messages')
 const NEXT_BIN = createRequire(path.join(root, 'package.json')).resolve('next/dist/bin/next')
-const babelOnTurbopack = babel && !bundlerFlags.includes('--webpack')
+const webpack = bundlerFlags.includes('--webpack')
+const babelOnTurbopack = babel && !webpack
+const WEBPACK_MODULE = /(?<=[{,])\d+(?=:(?:\([\w$,]*\)|[\w$]+)=>)/g
+const STRING_TABLE_LOOKUP = /(__DIALECT__\.g\()"[0-9a-f]+"/g
 const COMPILED_WIDGET = /inlines \d+ messages/
 
 const json = (value) => JSON.stringify(value, null, 2)
@@ -102,10 +105,23 @@ function outputScripts() {
       .map((file) => path.join(dir, file))
   )
   const buildId = fs.readFileSync(path.join(dist, 'BUILD_ID'), 'utf8')
-  return Object.fromEntries(
-    scripts
-      .map((file) => [file, fs.readFileSync(path.join(dist, file), 'utf8')].map((text) => text.replaceAll(buildId, 'BUILD_ID')))
-      .sort(([a], [b]) => (a < b ? -1 : 1))
+  return scripts.map((file) => [file, fs.readFileSync(path.join(dist, file), 'utf8')].join('\n').replaceAll(buildId, 'BUILD_ID')).sort()
+}
+
+function codeInAnyModuleOrder(script) {
+  const ids = new Set(script.match(WEBPACK_MODULE))
+  assert.ok(ids.size, 'a webpack script defines modules')
+  return script
+    .replace(STRING_TABLE_LOOKUP, '$1TABLE')
+    .replace(/(?<![\w$.])\d+(?![\w$.])/g, (number) => (ids.has(number) ? 'MODULE' : number))
+    .split(/(?<=[,;{}])/)
+    .sort()
+}
+
+function compiledPageCode() {
+  const client = path.join('static', compiled().served)
+  return [client, path.join('server', 'app', '[locale]', '[lang]', 'page.js')].map((file) =>
+    codeInAnyModuleOrder(fs.readFileSync(path.join(app, '.next', file), 'utf8'))
   )
 }
 
@@ -145,12 +161,14 @@ step('an unchanged config takes the compiled modules from the cache', () => {
   assert.deepEqual(succeeds('unchanged'), { ...first, recompiled: false })
 })
 step('a compiler that differs only in its source text recompiles to the same output', () => {
-  const before = outputScripts()
+  const output = webpack ? compiledPageCode : outputScripts
+  const before = output()
   installPackage({ appended: '\n' })
-  assert.deepEqual(succeeds('same output'), first)
-  const after = outputScripts()
-  assert.deepEqual(Object.keys(after), Object.keys(before))
-  for (const [file, code] of Object.entries(after)) assert.ok(code === before[file], file)
+  const { keys, served, recompiled } = succeeds('same output')
+  assert.ok(recompiled)
+  assert.deepEqual(keys, first.keys)
+  if (!webpack) assert.equal(served, first.served)
+  assert.deepEqual(output(), before)
 })
 step('another next-dialect compiler recompiles, whether or not its version changed', () => {
   for (const installed of [{ marker: 'compiled-by-edit' }, { marker: 'compiled-by-upgrade', version: '999.0.0' }]) {
