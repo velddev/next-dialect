@@ -73,13 +73,13 @@ function createApp() {
   }
 }
 
-function installPackage({ marker, version }) {
+function installPackage({ marker, version, appended = '' }) {
   const compiler = path.join('src', 'compiler', 'transform.cjs')
   const original = fs.readFileSync(path.join(packageSource, compiler), 'utf8')
   const emittedParams = 't.callExpression(icu, [lookup, params,'
   assert.equal(original.split(emittedParams).length, 2, 'the compiler emits t.dynamic from one place')
   const markedParams = `t.callExpression(icu, [lookup, t.logicalExpression('||', params, t.stringLiteral('${marker}')),`
-  fs.writeFileSync(path.join(installedPackage, compiler), marker ? original.replace(emittedParams, markedParams) : original)
+  fs.writeFileSync(path.join(installedPackage, compiler), (marker ? original.replace(emittedParams, markedParams) : original) + appended)
   const manifest = JSON.parse(fs.readFileSync(path.join(packageSource, 'package.json'), 'utf8'))
   fs.writeFileSync(path.join(installedPackage, 'package.json'), json({ ...manifest, version: version || manifest.version }))
 }
@@ -88,6 +88,22 @@ function compilerMarkers() {
   const chunks = path.join(app, '.next', 'static')
   const scripts = fs.readdirSync(chunks, { recursive: true }).filter((file) => file.endsWith('.js'))
   return [...new Set(scripts.flatMap((file) => fs.readFileSync(path.join(chunks, file), 'utf8').match(/compiled-by-\w+/g) || []))]
+}
+
+function outputScripts() {
+  const dist = path.join(app, '.next')
+  const scripts = ['static', 'server/app', 'server/chunks'].flatMap((dir) =>
+    fs
+      .readdirSync(path.join(dist, dir), { recursive: true })
+      .filter((file) => file.endsWith('.js'))
+      .map((file) => path.join(dir, file))
+  )
+  const buildId = fs.readFileSync(path.join(dist, 'BUILD_ID'), 'utf8')
+  return Object.fromEntries(
+    scripts
+      .map((file) => [file, fs.readFileSync(path.join(dist, file), 'utf8')].map((text) => text.replaceAll(buildId, 'BUILD_ID')))
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+  )
 }
 
 function build(settings = {}) {
@@ -124,6 +140,14 @@ assert.deepEqual(first.keys.filter((key) => key !== '@locale'), ['greeting', 'st
 
 step('an unchanged config takes the compiled modules from the cache', () => {
   assert.deepEqual(succeeds('unchanged'), { ...first, recompiled: false })
+})
+step('a compiler that differs only in its source text recompiles to the same output', () => {
+  const before = outputScripts()
+  installPackage({ appended: '\n' })
+  assert.deepEqual(succeeds('same output'), first)
+  const after = outputScripts()
+  assert.deepEqual(Object.keys(after), Object.keys(before))
+  for (const [file, code] of Object.entries(after)) assert.ok(code === before[file], file)
 })
 step('another next-dialect compiler recompiles, whether or not its version changed', () => {
   for (const installed of [{ marker: 'compiled-by-edit' }, { marker: 'compiled-by-upgrade', version: '999.0.0' }]) {

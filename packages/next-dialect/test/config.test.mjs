@@ -153,19 +153,25 @@ test('compiler fingerprint: follows the contents of every compiler file, not the
     assert.ok(compilerFiles.includes(file), file)
   }
   assert.match(original, /^[0-9a-f]{16}$/)
-  assert.equal(compilerFingerprint(copy), original)
+  assert.equal(compilerFingerprint({ sourceDir: copy }), original)
   for (const file of [...compilerFiles].reverse()) {
     const target = path.join(copy, file)
     const content = fs.readFileSync(target)
     fs.appendFileSync(target, '\n')
-    assert.notEqual(compilerFingerprint(copy), original, file)
+    assert.notEqual(compilerFingerprint({ sourceDir: copy }), original, file)
     fs.rmSync(target)
     fs.writeFileSync(target, content)
     fs.utimesSync(target, 0, 0)
-    assert.equal(compilerFingerprint(copy), original, file)
+    assert.equal(compilerFingerprint({ sourceDir: copy }), original, file)
   }
   fs.renameSync(path.join(copy, 'compiler', 'icu.cjs'), path.join(copy, 'compiler', 'renamed.cjs'))
-  assert.notEqual(compilerFingerprint(copy), original)
+  assert.notEqual(compilerFingerprint({ sourceDir: copy }), original)
+})
+
+test('compiler fingerprint: changes with the version of the message parser', () => {
+  const { version } = require_('@formatjs/icu-messageformat-parser/package.json')
+  assert.equal(compilerFingerprint({ parserVersion: version }), compilerFingerprint())
+  assert.notEqual(compilerFingerprint({ parserVersion: version + '-other' }), compilerFingerprint())
 })
 
 test('loader: the compiler fingerprint never reaches the emitted output', async () => {
