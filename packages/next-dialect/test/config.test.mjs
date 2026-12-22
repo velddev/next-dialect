@@ -149,6 +149,10 @@ test('babel compiler front-end: both bundlers track its settings and catalogs, a
     return { code, dependencies }
   }
   const { code, dependencies } = await compiled(tracked)
+  for (const target of ['client', 'server']) {
+    const stamped = await runLoader({ getOptions: () => ({ ...tracked, target }) }, CLIENT_SOURCE)
+    assert.match(stamped.code.slice(CLIENT_SOURCE.length), new RegExp(`^\\n/\\* next-dialect ${target} [0-9a-f]{16} \\*/\\n$`))
+  }
   assert.deepEqual(dependencies, [path.join(FIXTURES, 'en.json'), path.join(FIXTURES, 'nl.json')])
   assert.equal((await compiled(tracked)).code, code)
   for (const change of [{ localeParam: 'lang' }, { locales: ['en'] }, { messagesPattern: 'locale-folders/{locale}/messages.json' }]) {
@@ -291,6 +295,49 @@ test('babel front-end: still compiles from the environment', () => {
   } finally {
     process.env.NODE_ENV = previous
   }
+})
+
+function turbopackBabel() {
+  const babel = require_('next/dist/compiled/babel/core')
+  const sharedByEveryFile = babel.loadOptions({
+    plugins: [require_.resolve('../src/babel-plugin.cjs')],
+    caller: { name: 'next-babel-turbo-loader', transformMode: 'standalone', isServer: undefined },
+    parserOpts: { plugins: ['jsx', 'typescript'] },
+    configFile: false,
+    babelrc: false,
+    filename: 'basename.jsx',
+  })
+  return (code, filename) => babel.transformSync(code, { ...sharedByEveryFile, filename }).code
+}
+
+test('babel front-end on turbopack: one shared plugin compiles each module for the bundle its loader stamped', async () => {
+  const cfg = withDialect({}, { ...dialect, compiler: 'babel' })
+  const [client, server] = turbopackLoaderOptions(cfg)
+  const transform = turbopackBabel()
+  await inNodeEnv('production', async () => {
+    const compile = async (options, source, resourcePath) =>
+      transform((await runLoader({ resourcePath, getOptions: () => options }, source)).code, resourcePath)
+    const widget = '/repo/components/Widget.tsx'
+    const page = '/repo/app/[locale]/page.tsx'
+    const pageSource = "import { t } from 'next-dialect'\nexport default function Page() {\n  return t('plain')\n}\n"
+    for (let round = 0; round < 2; round++) {
+      assert.match(await compile(server, CLIENT_SOURCE, widget), /t\('plain'\)/)
+      assert.doesNotMatch(await compile(client, CLIENT_SOURCE, widget), /t\('plain'\)/)
+      const entry = await compile(server, pageSource, page)
+      assert.match(entry, /DialectLocaleEntry/)
+      assert.match(entry, /t\('plain'\)/)
+    }
+  })
+})
+
+test('babel front-end on turbopack: an unstamped module that uses dialect is an error naming the setting', () => {
+  withDialect({}, dialect)
+  const transform = turbopackBabel()
+  const namesSetting = /cannot tell whether Turbopack[\s\S]*Set `compiler: 'babel'` in withDialect/
+  assert.throws(() => transform(CLIENT_SOURCE, '/repo/components/Widget.tsx'), namesSetting)
+  assert.throws(() => transform(LAYOUT_SOURCE, LAYOUT.resourcePath), namesSetting)
+  const unrelated = "import { withDialect } from 'next-dialect/config';\nexport const other = withDialect;"
+  assert.equal(transform(unrelated, '/repo/lib/other.js'), unrelated)
 })
 
 test('loader: without options the webpack layer decides', async () => {

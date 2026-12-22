@@ -13,5 +13,6 @@ export default withDialect(
     messagesPattern: '{locale}/messages.json',
     localePrefix: 'always',
     localeSource: 'url',
+    compiler: process.env.EXAMPLE_COMPILER,
   }
 )

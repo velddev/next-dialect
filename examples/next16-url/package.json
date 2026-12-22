@@ -4,8 +4,9 @@
   "type": "module",
   "scripts": {
     "build": "next build",
+    "build:babel": "node tests/build-babel.mjs",
     "start": "next start",
-    "test": "node ../shared/steps.mjs build test:http test:rebuild \"test:rebuild -- --babel\" test:e2e --",
+    "test": "node ../shared/steps.mjs build test:http test:rebuild \"test:rebuild -- --babel\" test:e2e build:babel test:http test:e2e --",
     "test:webpack": "node ../shared/steps.mjs \"build -- --webpack\" test:http \"test:rebuild -- --webpack\" \"test:rebuild -- --webpack --babel\" test:e2e --",
     "test:http": "node tests/http.mjs",
     "test:rebuild": "node tests/rebuild.mjs",
