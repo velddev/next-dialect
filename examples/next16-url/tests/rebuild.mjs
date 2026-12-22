@@ -108,9 +108,13 @@ function outputScripts() {
   return scripts.map((file) => [file, fs.readFileSync(path.join(dist, file), 'utf8')].join('\n').replaceAll(buildId, 'BUILD_ID')).sort()
 }
 
-function codeInAnyModuleOrder(script) {
-  const ids = new Set(script.match(WEBPACK_MODULE))
-  assert.ok(ids.size, 'a webpack script defines modules')
+function webpackModuleIds(script) {
+  const ids = script.match(WEBPACK_MODULE)
+  assert.ok(ids, 'a webpack script defines modules')
+  return ids
+}
+
+function codeInAnyModuleOrder(script, ids) {
   return script
     .replace(STRING_TABLE_ID, 'STRING_TABLE')
     .replace(/(?<![\w$.])\d+(?![\w$.])/g, (number) => (ids.has(number) ? 'MODULE' : number))
@@ -128,11 +132,17 @@ function onlyInFirst(fragments, others) {
   })
 }
 
-function compiledPageCode() {
+function compiledPageScripts() {
   const client = path.join('static', compiled().served)
-  return [client, path.join('server', 'app', '[locale]', '[lang]', 'page.js')].flatMap((file) =>
-    codeInAnyModuleOrder(fs.readFileSync(path.join(app, '.next', file), 'utf8'))
+  return [client, path.join('server', 'app', '[locale]', '[lang]', 'page.js')].map((file) =>
+    fs.readFileSync(path.join(app, '.next', file), 'utf8')
   )
+}
+
+function comparableOutputs(...builds) {
+  if (!webpack) return builds
+  const idsOfEveryBuild = new Set(builds.flat().flatMap(webpackModuleIds))
+  return builds.map((scripts) => scripts.flatMap((script) => codeInAnyModuleOrder(script, idsOfEveryBuild)))
 }
 
 function build(settings = {}) {
@@ -171,14 +181,14 @@ step('an unchanged config takes the compiled modules from the cache', () => {
   assert.deepEqual(succeeds('unchanged'), { ...first, recompiled: false })
 })
 step('a compiler that differs only in its source text recompiles to the same output', () => {
-  const output = webpack ? compiledPageCode : outputScripts
-  const before = output()
+  const output = webpack ? compiledPageScripts : outputScripts
+  const scriptsBefore = output()
   installPackage({ appended: '\n' })
   const { keys, served, recompiled } = succeeds('same output')
   assert.ok(recompiled)
   assert.deepEqual(keys, first.keys)
   if (!webpack) assert.equal(served, first.served)
-  const after = output()
+  const [before, after] = comparableOutputs(scriptsBefore, output())
   assert.deepEqual({ added: onlyInFirst(after, before), removed: onlyInFirst(before, after) }, { added: [], removed: [] })
 })
 step('another next-dialect compiler recompiles, whether or not its version changed', () => {

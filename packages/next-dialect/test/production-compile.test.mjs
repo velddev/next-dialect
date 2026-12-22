@@ -125,31 +125,6 @@ function compiledApp(t) {
   return { distDir, configure }
 }
 
-async function asForkedExport(run) {
-  process.env.DIALECT_EXPORT_FORK = '1'
-  try {
-    return await run()
-  } finally {
-    delete process.env.DIALECT_EXPORT_FORK
-  }
-}
-
-for (const localeSource of ['cookie', 'url']) {
-  test(`export forked by the CLI, ${localeSource} mode: only the app's own hook runs, the fork owns the rest`, async (t) => {
-    const distDir = compiledDist(t)
-    const before = snapshot(distDir)
-    let userRan = false
-    const compiler = { runAfterProductionCompile: async () => { userRan = true } }
-    const config = await asForkedExport(() => withDialect({ output: 'export', compiler }, dialect(localeSource)))
-    assert.equal(process.env.DIALECT_LOCALE_SOURCE, 'cookie')
-    assert.equal(process.env.DIALECT_STATIC_EXPORT, '')
-    const lines = await runHook(t, config, distDir)
-    assert.deepEqual(lines, [])
-    assert.equal(userRan, true)
-    assert.deepEqual(snapshot(distDir), before)
-  })
-}
-
 for (const localeSource of [undefined, 'cookie', 'url']) {
   test(`static export under plain next build, localeSource ${localeSource}: tables for every locale, whatever distDir names`, async (t) => {
     const { distDir, configure } = compiledApp(t)

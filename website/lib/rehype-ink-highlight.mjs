@@ -16,7 +16,7 @@ const KEYWORDS = new Set([
 ])
 
 const COMMANDS = new Set([
-  'npm', 'npx', 'yarn', 'pnpm', 'node', 'next', 'next-dialect', 'set', 'cd',
+  'npm', 'npx', 'yarn', 'pnpm', 'node', 'next', 'set', 'cd',
 ])
 
 const JS_RE = new RegExp(

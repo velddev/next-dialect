@@ -2,14 +2,10 @@ import type { NextConfig } from 'next'
 import { NextResponse, type NextRequest } from 'next/server'
 import {
   withDialect,
-  DIALECT_CONFIG,
   TURBOPACK_GLOB,
   turbopackRules,
-  type ResolvedDialectOptions,
 } from 'next-dialect/config'
 import { createDialectProxy } from 'next-dialect/proxy'
-import { createDialectServer, type DialectServerOptions } from 'next-dialect/server'
-import { createBundleProxy, type BundleProxy } from 'next-dialect/bundle-proxy'
 // @ts-expect-error
 import { __icu } from 'next-dialect/format'
 // @ts-expect-error
@@ -30,9 +26,6 @@ const config = withDialect(
 )
 const output: 'export' = config.output
 const asNext: NextConfig = config
-const resolved: ResolvedDialectOptions = config[DIALECT_CONFIG]
-const source: 'cookie' | 'url' = resolved.localeSource
-const timeZone: string | undefined = resolved.timeZone
 const transpiled: string[] = config.transpilePackages
 const rules: NextConfig = { turbopack: { rules: { [TURBOPACK_GLOB]: turbopackRules() } } }
 
@@ -73,21 +66,6 @@ const id: string = chunkId('chunks/app/page.js')
 const urls: string[] = segmentTableUrls(currentUrlLocaleState(), 'en', '[locale]/page')
 const matches: boolean = matchesSegment('/[locale]/page', '[locale]/page')
 
-export { output, asNext, source, timeZone, transpiled, rules, id, urls, matches }
+export { output, asNext, transpiled, rules, id, urls, matches }
 
-const serverOptions: DialectServerOptions = { port: 3000, dialect: { locales: ['en', 'nl'], defaultLocale: 'en' } }
-const server: Promise<import('node:http').Server> = createDialectServer(serverOptions)
-// @ts-expect-error
-createDialectServer({ dialect: { locales: ['en'] } })
-const bundleProxy: BundleProxy = createBundleProxy({
-  staticDir: 'dist',
-  messagesDir: 'messages',
-  locales: ['en', 'nl'],
-  defaultLocale: 'en',
-})
-const localized: Set<string> = bundleProxy.localized
-const html: string = bundleProxy.rewriteHtml('<html></html>', 'nl')
-// @ts-expect-error
-createBundleProxy({ staticDir: 'dist', locales: ['en'], defaultLocale: 'en' })
-
-export { server, localized, html, __icu, bind }
+export { __icu, bind }

@@ -1,11 +1,10 @@
-// next-dialect/proxy: the Next Proxy handler that replaces `next-dialect
-// start` for server deployments. Driven against the real SSR build, so what
-// is asserted here is the actual emitted chunks, not a fixture.
+// next-dialect/proxy: the Next Proxy handler for server deployments. Driven
+// against the real SSR build, so what is asserted here is the actual emitted
+// chunks, not a fixture.
 //
 // Requires the SSR build to exist (npm run build:ssr); `npm test` does that.
 //
-// The custom-server equivalents of these assertions live in run.mjs, against
-// live HTTP. This layer is deliberately in-process: it is the only way to
+// The live HTTP equivalents of these assertions live in run.mjs. This layer is deliberately in-process: it is the only way to
 // exercise the handler without a Next 16 runtime, and it keeps the branchy
 // negotiation logic honest without booting anything.
 import assert from 'node:assert/strict'
@@ -25,11 +24,11 @@ const { TOKEN_RE } = (await import('node:module')).createRequire(import.meta.url
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const staticDir = path.join(root, '.next', 'static')
 process.env.DIALECT_SSR = '1'
-const dialect = (await import('../next.config.mjs')).default[Symbol.for('next-dialect.config')]
+await import('../next.config.mjs')
 const settings = {
-  locales: dialect.locales,
-  defaultLocale: dialect.defaultLocale,
-  messages: path.resolve(root, dialect.messages),
+  locales: process.env.DIALECT_LOCALES.split(','),
+  defaultLocale: process.env.DIALECT_DEFAULT,
+  messages: process.env.DIALECT_MESSAGES,
   staticDir,
 }
 

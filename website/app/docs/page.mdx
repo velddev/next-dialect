@@ -14,7 +14,7 @@ catalog to fetch, no provider to mount and nothing to look up at runtime — by
 the time a page loads, the strings are already constants inside the JavaScript
 that renders them.
 
-It needs Next 15 or newer on the App Router, and React 19.
+It needs Next 16 or newer on the App Router, and React 19.
 
 ## 1. Install the package
 
@@ -22,15 +22,14 @@ It needs Next 15 or newer on the App Router, and React 19.
 npm install next-dialect
 ```
 
-Then point your build and start scripts at the CLI. `next dev` stays exactly
-as it was — dev mode skips compilation entirely and looks messages up at
-runtime, so hot reload keeps working while you edit a catalog.
+Your scripts stay plain Next. Dev mode skips compilation entirely and looks
+messages up at runtime, so hot reload keeps working while you edit a catalog.
 
 ```json
 {
   "scripts": {
     "dev": "next dev",
-    "build": "next-dialect build",
+    "build": "next build",
     "start": "next start"
   }
 }
@@ -39,8 +38,8 @@ runtime, so hot reload keeps working while you edit a catalog.
 ## 2. Set up next.config
 
 `withDialect` is the only configuration surface. It publishes your settings to
-the compiler, the runtimes, the proxy and the CLI, and installs the loader that
-rewrites `t()` call sites.
+the compiler, the runtimes and the proxy, and installs the loader that rewrites
+`t()` call sites.
 
 ```js
 // next.config.mjs
@@ -166,12 +165,11 @@ cannot bound.
 
 ## Run it
 
-For a static host, set `output: 'export'` and build. The export has no
-request-time hook to rewrite anything, so the CLI forks it into one complete
-site per locale:
+For a static host, set `output: 'export'` and build. One folder holds every
+locale:
 
 ```bash
-next-dialect build      # -> dist/en/, dist/nl/
+next build      # -> out/en.html, out/nl.html, ...
 ```
 
 For a server deployment, leave `output` alone and mount the
@@ -190,8 +188,7 @@ export const config = {
 }
 ```
 
-That needs the Node.js runtime, which proxy files use by default in Next 16; on
-15.5 or newer the same code works as `middleware.ts`.
+That needs the Node.js runtime, which proxy files use by default in Next 16.
 
 ```bash
 next build && next start

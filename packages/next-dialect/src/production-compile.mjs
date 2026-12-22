@@ -65,18 +65,16 @@ function assertRunFromApp(projectDir) {
   )
 }
 
-export function productionCompileHook({ localeSource, exportForked, standalone, runtimeDistDir, userHook, ...settings }) {
+export function productionCompileHook({ localeSource, standalone, runtimeDistDir, userHook, ...settings }) {
   return async function dialectAfterProductionCompile(metadata) {
     warnAboutMachineTimeZone(settings)
-    if (!exportForked) {
-      if (standalone) assertRunFromApp(metadata.projectDir)
-      reportMissingKeys(settings)
-      if (localeSource === 'url') {
-        assertRuntimeReadsDistDir(runtimeDistDir, metadata.distDir)
-        await emitUrlLocale({ ...settings, distDir: metadata.distDir })
-      }
-      if (!settings.staticExport) traceRuntimeFiles({ ...settings, distDir: metadata.distDir, withStaticFiles: standalone })
+    if (standalone) assertRunFromApp(metadata.projectDir)
+    reportMissingKeys(settings)
+    if (localeSource === 'url') {
+      assertRuntimeReadsDistDir(runtimeDistDir, metadata.distDir)
+      await emitUrlLocale({ ...settings, distDir: metadata.distDir })
     }
+    if (!settings.staticExport) traceRuntimeFiles({ ...settings, distDir: metadata.distDir, withStaticFiles: standalone })
     if (userHook) await userHook(metadata)
   }
 }

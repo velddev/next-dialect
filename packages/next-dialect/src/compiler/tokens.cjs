@@ -1,8 +1,7 @@
 // Sentinel tokens and the locale-substitution pass.
 //
-// The compiler emits `<key>` in place of message text. Whatever
-// consumes the build later — the on-disk fork (postbuild) or the request-time
-// bundle proxy — replaces those tokens with one locale's content using
+// The compiler emits `<key>` in place of message text. The
+// request-time proxy replaces those tokens with one locale's content using
 // replaceTokens() below, so there is exactly one implementation of the
 // substitution rules.
 const { analyze } = require('./icu.cjs')
@@ -31,10 +30,6 @@ const joinsPrecedingText = (content, offset, text) =>
 
 const hexEscapeFirst = (text) => '\\x' + text.charCodeAt(0).toString(16) + text.slice(1)
 
-function htmlEscape(s) {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-
 function hasTokens(content) {
   return content.search(TOKEN_RE) !== -1
 }
@@ -42,20 +37,19 @@ function hasTokens(content) {
 // Replaces every token with `catalog`'s content for `locale`. ICU messages
 // are emitted as precompiled AST JSON (consumed by __icu/__icuRich);
 // everything else is emitted as the message text.
-function resolveToken(key, { catalog, locale, allowIcu = true }) {
+function resolveToken(key, { catalog, locale }) {
   if (key === LOCALE_KEY) return { value: locale }
   const msg = catalog[key]
   if (msg === undefined) return { error: `unknown message key "${key}"` }
   const { kind, ast, text } = analyze(msg, locale)
-  if (kind === 'icu' && !allowIcu) return { error: `ICU token "${key}" in a text-only context` }
   return { value: kind === 'icu' ? JSON.stringify(ast) : text }
 }
 
-function replaceTokens(content, { catalog, locale, escape = jsEscape, allowIcu = true }) {
+function replaceTokens(content, { catalog, locale, escape = jsEscape }) {
   const errors = []
   let count = 0
   const out = content.replace(TOKEN_RE, (match, key, offset) => {
-    const { value, error } = resolveToken(key, { catalog, locale, allowIcu })
+    const { value, error } = resolveToken(key, { catalog, locale })
     if (error) {
       errors.push(error)
       return match
@@ -78,7 +72,6 @@ module.exports = {
   LOCALE_KEY,
   LOCALE_TOK,
   jsEscape,
-  htmlEscape,
   hasTokens,
   resolveToken,
   replaceTokens,

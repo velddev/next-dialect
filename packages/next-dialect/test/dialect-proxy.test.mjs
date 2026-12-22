@@ -1,0 +1,127 @@
+import { after, before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { register } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import { withDialect } from '../src/config.mjs'
+import { scratchParent } from './scratch.mjs'
+
+register(
+  'data:text/javascript,' +
+    encodeURIComponent(
+      `export async function resolve(s, c, n) { return n(s === 'next/server' ? 'next/server.js' : s, c) }`
+    )
+)
+
+const { NextRequest } = await import('next/server')
+const { createDialectProxy } = await import('../src/next-proxy.mjs')
+
+const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures')
+const SCRATCH = scratchParent()
+const SECRET = 'outside-the-static-root'
+const TOKEN = '\u0001plain\u0001'
+const LOCALIZED = '/_next/static/chunks/localized.js'
+const SHARED = '/_next/static/chunks/shared.js'
+
+let dir
+
+before(() => {
+  fs.mkdirSync(SCRATCH, { recursive: true })
+  dir = fs.mkdtempSync(path.join(SCRATCH, 'assets-'))
+  const files = {
+    'package.json': JSON.stringify({ name: 'fixture', description: SECRET + TOKEN }),
+    '.env': SECRET + TOKEN,
+    '.next/BUILD_ID': SECRET + TOKEN,
+    '.next/static-sibling/file.js': SECRET + TOKEN,
+    '.next/static/chunks/localized.js': `const s = "${TOKEN}"`,
+    '.next/static/chunks/shared.js': 'const shared = true',
+  }
+  for (const [name, content] of Object.entries(files)) {
+    const file = path.join(dir, name)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, content)
+  }
+})
+after(() => fs.rmSync(dir, { recursive: true, force: true }))
+
+const proxyWith = (options = {}) =>
+  createDialectProxy({
+    locales: ['en', 'nl'],
+    defaultLocale: 'en',
+    messages: FIXTURES,
+    staticDir: path.join(dir, '.next', 'static'),
+    ...options,
+  })
+
+const request = (url, headers = {}) => new NextRequest(new URL(url, 'http://localhost:3000'), { headers })
+
+const OUTSIDE = {
+  'encoded slashes': '..%2f..%2fpackage.json',
+  'uppercase encoded slashes': '..%2F..%2Fpackage.json',
+  'encoded dots and slashes': '%2e%2e%2f%2e%2e%2f.env',
+  'a dotted path below a real directory': 'chunks/..%2f..%2fBUILD_ID',
+  'a sibling directory sharing the root name': '..%2fstatic-sibling%2ffile.js',
+  'encoded backslashes': '..%5c..%5cpackage.json',
+  'mixed backslashes and slashes': '..%5c..%2fpackage.json',
+  'double-encoded slashes': '..%252f..%252fpackage.json',
+  'double-encoded dots': '%252e%252e%252f%252e%252e%252fpackage.json',
+  'a trailing null byte': '..%2f..%2fpackage.json%00',
+  'a null byte before an allowed extension': '..%2f..%2fpackage.json%00.js',
+  'a null byte inside the root': 'chunks/localized.js%00',
+  'the root itself': 'chunks%2f..',
+}
+
+for (const [kind, suffix] of Object.entries(OUTSIDE)) {
+  test(`an asset URL with ${kind} is left to Next, never read by the proxy`, () => {
+    assert.equal(proxyWith()(request('/_next/static/' + suffix)), undefined)
+  })
+}
+
+test('an undecodable asset URL answers 400', () => {
+  for (const suffix of ['%', '%zz.js', '%c3%28']) {
+    assert.equal(proxyWith()(request('/_next/static/' + suffix)).status, 400, suffix)
+  }
+})
+
+const REDIRECTS = [
+  ['always', '/%0d%0ax-injected:1', 307, '/en/%0d%0ax-injected:1'],
+  ['always', '/%e4%b8%ad', 307, '/en/%e4%b8%ad'],
+  ['always', '/about@team', 307, '/en/about@team'],
+  ['always', '/%zz', 307, '/en/%zz'],
+  ['as-needed', '/en/%0d%0ax-injected:1', 308, '/%0d%0ax-injected:1'],
+  ['as-needed', '/en/%e4%b8%ad', 308, '/%e4%b8%ad'],
+  ['as-needed', '/en/%5cexample.com', 308, '/%5cexample.com'],
+  ['as-needed', '/en//example.com', 308, '/example.com'],
+]
+
+for (const [localePrefix, url, status, location] of REDIRECTS) {
+  test(`${localePrefix}: ${url} redirects on the same origin to an encoded location`, () => {
+    const response = proxyWith({ localePrefix })(request(url))
+    assert.equal(response.status, status)
+    assert.equal(response.headers.get('location'), 'http://localhost:3000' + location)
+    assert.equal(response.headers.get('x-injected'), null)
+  })
+}
+
+test('a localized chunk follows the cookie and revalidates; a shared chunk is left to Next', async () => {
+  const proxy = proxyWith()
+  const first = proxy(request(LOCALIZED, { cookie: 'DIALECT_LOCALE=nl' }))
+  assert.equal(await first.text(), 'const s = "Hallo wereld"')
+  assert.equal(first.headers.get('cache-control'), 'private, no-cache')
+  const etag = first.headers.get('etag')
+  assert.equal(proxy(request(LOCALIZED, { cookie: 'DIALECT_LOCALE=nl', 'if-none-match': etag })).status, 304)
+  assert.equal(proxy(request(LOCALIZED, { cookie: 'DIALECT_LOCALE=en', 'if-none-match': etag })).status, 200)
+  assert.equal(proxy(request(SHARED, { cookie: 'DIALECT_LOCALE=nl' })), undefined)
+})
+
+test('detection.acceptLanguage in withDialect reaches the proxy, and its own option wins', () => {
+  const landsOn = (proxy) => new URL(proxy(request('/', { 'accept-language': 'nl' })).headers.get('location')).pathname
+  const configure = (detection) => withDialect({}, { locales: ['en', 'nl'], messages: FIXTURES, types: false, detection })
+  configure({ acceptLanguage: false })
+  assert.equal(landsOn(proxyWith()), '/en')
+  assert.equal(landsOn(proxyWith({ acceptLanguage: true })), '/nl')
+  configure({})
+  assert.equal(landsOn(proxyWith()), '/nl')
+  assert.equal(landsOn(proxyWith({ acceptLanguage: false })), '/en')
+})

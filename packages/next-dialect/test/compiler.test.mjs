@@ -4,7 +4,6 @@
 //   node --test packages/next-dialect/test/
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -44,8 +43,7 @@ function withPattern(pattern, fn) {
   }
 }
 
-test('locale-folder layout: locales are listed from <locale>/messages.json folders', () => {
-  assert.deepEqual(catalogs.listLocales(LOCALE_FOLDERS, FOLDER_PATTERN).sort(), ['en', 'nl'])
+test('locale-folder layout: a locale is read from its <locale>/messages.json folder', () => {
   assert.equal(
     catalogs.localeFile(LOCALE_FOLDERS, 'nl', FOLDER_PATTERN),
     path.join(LOCALE_FOLDERS, 'nl', 'messages.json')
@@ -60,18 +58,6 @@ test('locale-folder layout: default-locale fallback is merged per key', () => {
     assert.equal(folderNl['home.status.closed'], 'Closed')
     assert.deepEqual(catalogs.missingKeys(LOCALE_FOLDERS, 'nl', 'en'), ['home.onlyEn', 'home.status.closed'])
   })
-})
-
-test('locale-folder layout: a directory where the catalog file should be is not a locale', () => {
-  assert.ok(fs.statSync(path.join(LOCALE_FOLDERS, 'de', 'messages.json')).isDirectory())
-  assert.ok(!catalogs.listLocales(LOCALE_FOLDERS, FOLDER_PATTERN).includes('de'))
-})
-
-test('locale-folder layout: a repeated {locale} in the first segment is rejected', () => {
-  assert.throws(
-    () => catalogs.listLocales(LOCALE_FOLDERS, '{locale}-{locale}/messages.json'),
-    /exactly one \{locale\} in its first path segment/
-  )
 })
 
 test('locale-folder layout: a pattern without {locale} is rejected', () => {
@@ -124,16 +110,6 @@ test('replaceTokens: ICU messages are inlined as precompiled ASTs', () => {
   const ast = JSON.parse(json.replace(/\\(.)/g, '$1'))
   assert.ok(Array.isArray(ast))
   assert.equal(ast[0].type, 6, 'expected a plural node')
-
-  // A text-only context (HTML) must refuse an AST rather than emit JSON there.
-  const html = tokens.replaceTokens(`${TOK('plural')}`, {
-    catalog: en,
-    locale: 'en',
-    escape: tokens.htmlEscape,
-    allowIcu: false,
-  })
-  assert.equal(html.errors.length, 1)
-  assert.match(html.errors[0], /text-only context/)
 })
 
 test('substituted output round-trips through the escaping it was given', () => {

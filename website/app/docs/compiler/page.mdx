@@ -91,15 +91,14 @@ one build serves every locale. It writes a sentinel instead: the key, wrapped
 in `U+0001` on both sides. Whatever consumes the build later replaces those
 tokens with one locale's content.
 
-Substitution has exactly one implementation, shared by the static fork and the
+Substitution has exactly one implementation, shared by the static export and the
 [proxy](/docs/proxy), and it has to survive minification: a minifier
 re-emits the control character as an escape sequence, so the matcher accepts
 the raw character and both textual spellings. Escaping is equally paranoid —
 the replacement is escaped so it stays valid inside double-quoted,
 single-quoted and template-literal contexts alike, and a literal `<` is escaped
 along with them, so a message can never open a tag from inside an inline
-script. HTML contexts get HTML escaping instead, and reject ICU tokens
-outright — an AST has no business in a text node.
+script.
 
 If message text itself contained the sentinel, substitution would match
 translator content and corrupt the bundle. That is checked when catalogs load,

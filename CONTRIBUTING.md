@@ -20,7 +20,7 @@ and the website. Node 18.18 or newer.
 
 | Path | What it is |
 | --- | --- |
-| `packages/next-dialect` | The package. Compiler in `src/compiler/`, runtimes in `src/runtime/`, plus the bundle proxy, server and CLI. |
+| `packages/next-dialect` | The package. Compiler in `src/compiler/`, runtimes in `src/runtime/`, plus the proxy. |
 | `examples/app` | App Router demo in English and Dutch, and the integration + e2e test host. |
 | `benchmarks` | The same 600-message app in five libraries, measured in a real browser. |
 | `website` | The landing page and the docs, in MDX. |
@@ -29,7 +29,7 @@ and the website. Node 18.18 or newer.
 
 ```bash
 npm run dev              # the example app in dev mode (no compilation, HMR)
-npm run build            # static export -> examples/app/dist/<locale>/
+npm run build            # static export -> examples/app/out/
 npm run serve            # serve that at http://localhost:4321/
 npm run website          # the docs site at http://localhost:3300/
 ```
@@ -60,9 +60,9 @@ Four layers, and they check genuinely different things:
   catalog fallback, ICU plural/select/ordinal semantics, and rejection of
   sentinel characters in translator content.
 - **`examples/app/tests/run.mjs`** — HTTP and artifact assertions against both
-  live flows: per-locale inlining, per-bundle isolation including lazy chunks,
+  live flows: per-locale strings, per-bundle isolation including lazy chunks,
   the no-global-catalog guarantee, token-leak scans, `force-dynamic`, ISR,
-  locale negotiation and the proxy's selective prefixing.
+  locale negotiation and the proxy's chunk handling.
 - **`examples/app/tests/proxy.mjs`** — the `next-dialect/proxy` handler, driven
   in-process against the real SSR build: cookie-resolved chunks, pass-through
   for chunks with no messages, cache headers, and every negotiation branch in

@@ -40,8 +40,8 @@ body:
     attributes:
       label: Which flow
       options:
-        - Static export (next-dialect build with output 'export')
-        - Server (next-dialect start)
+        - Static export (next build with output 'export')
+        - Server (next start)
         - Dev (next dev)
         - More than one
     validations:
@@ -64,6 +64,6 @@ body:
     attributes:
       label: Versions
       description: next-dialect, next, react, node — `npx envinfo --system --npmPackages next,next-dialect,react` covers it.
-      placeholder: next-dialect 0.2.0, next 15.1.6, react 19.0.0, node 22.11.0
+      placeholder: next-dialect 0.2.0, next 16.4.6, react 19.0.0, node 22.11.0
     validations:
       required: true

@@ -101,8 +101,8 @@ export default function Home() {
 
         <h2 className={h2}>Every locale is its own bundle</h2>
         <p className={para}>
-          The build emits one set of chunks per language. Someone in Rotterdam gets the Dutch
-          ones and nothing else. Strings sit in the chunk that uses them, so a lazy-loaded panel
+          One build serves every language. Someone in Rotterdam gets the Dutch strings and
+          nothing else. Strings belong to the chunk that uses them, so a lazy-loaded panel
           brings its own text along and nobody else pays for it. When a translation is missing,
           the default-locale string is baked in at build time and the build prints which keys
           fell back.

@@ -50,7 +50,7 @@ export default withDialect(nextConfig, {
 })
 ```
 
-Plus one build command, `next-dialect build`, and a three-line `proxy.ts` that mounts `next-dialect/proxy`. There is no provider, no `useT`, no `getT(locale)` — the compiler binds the locale from the `[locale]` segment automatically.
+Plus a three-line `proxy.ts` that mounts `next-dialect/proxy`. You build and serve with plain `next build` and `next start`. There is no provider, no `useT`, no `getT(locale)` — the compiler binds the locale from the `[locale]` segment automatically.
 
 ```ts
 // proxy.ts
@@ -78,18 +78,18 @@ export const config = { matcher: '/((?!_next/image|favicon.ico).*)' }
 2. **ICU.** Full MessageFormat — plurals with `offset:`, ordinals, selects, number/date skeletons, and tags for rich text. The formatjs parser runs at build time only; the browser gets a compact AST and a ~70-line walker over native `Intl`.
 
 3. **Serve.**
-   - **Server deployments**: mount [`next-dialect/proxy`](packages/next-dialect/src/next-proxy.mjs) in a `proxy.ts` and keep plain `next build` / `next start`. It finds the chunks that actually contain message tokens and rewrites *only those* per request (cached, raw and gzipped); framework and vendor chunks keep a single shared URL and a single cache entry for every locale, so switching language re-downloads kilobytes rather than the whole app. Needs the Node runtime — Next 16, or 15.5 as `middleware.ts`.
-   - **Static export**: no request-time hook exists, so `next-dialect build` forks the export into one complete site per locale under `dist/<locale>/`.
-   - Both paths negotiate un-prefixed URLs (sticky cookie → `Accept-Language` → default) and support `localePrefix: 'as-needed'`.
+   - **Server deployments**: mount [`next-dialect/proxy`](packages/next-dialect/src/next-proxy.mjs) in a `proxy.ts` and keep plain `next build` / `next start`. It finds the chunks that actually contain message tokens and rewrites *only those* per request (cached in memory); framework and vendor chunks keep a single shared URL and a single cache entry for every locale, so switching language re-downloads kilobytes rather than the whole app. Needs Next 16 or newer; proxy files run on Node there by default.
+   - **Static export**: `next build` with `output: 'export'` writes one `out/` folder that holds every locale (`/en`, `/nl`, …). Chunks are shared by all locales; each page loads a small table with the strings of its own chunks in its own locale.
+   - The proxy negotiates un-prefixed URLs (sticky cookie → `Accept-Language` → default) and supports `localePrefix: 'as-needed'`. A static host decides for itself what `/` serves.
 
 Dev mode skips compilation entirely: runtime lookup with HMR, same evaluator.
 
 ## Repo layout
 
-- [packages/next-dialect](packages/next-dialect) — compiler (`src/compiler/`), runtimes, the proxy, CLI
+- [packages/next-dialect](packages/next-dialect) — compiler (`src/compiler/`), runtimes, the proxy
 - [examples/app](examples/app) — App Router demo (en/nl) in two flows:
   - static: `npm run build` then `npm run serve` → http://localhost:4321/
-  - server: `npm run build:ssr` then `npm run start:ssr` → http://localhost:3100/en
+  - server: `npm run build:ssr` then `npm run start:ssr` → http://localhost:3000/en
 - [benchmarks](benchmarks) — the same 600-message app implemented with no i18n at all (the control), then in next-dialect, Paraglide, next-intl, react-intl and i18next, measured in a real browser. Measured against the no-i18n build, next-dialect's total i18n cost is **+1.8 KB, flat from 600 messages to 60,000**. The honest comparison is against a *correctly configured* competitor, not a default one: next-intl restricted to the namespaces its client components use is also flat, at +14.9 KB (+13.2 KB if you hand-pick the exact keys). So the real margin is **~13 KB, flat** — meaningful but not an order of magnitude, and the durable difference is that a compiler gets there automatically where namespace picking needs discipline that decays. Default-configured runtime libraries do degrade linearly (+819 to +918 KB at 60,000 messages), which is what most apps actually ship. Paraglide lands at +8.6 KB flat but is the only target whose build scales badly: 26 s → 55 s → 120 s. It is also the most expensive on a locale switch (+12.4 KB, because inlining ties strings to the code chunk) — but a visitor has to switch 3 times before next-intl catches up and 6.5 times before i18next does, so that cost only matters for products whose users genuinely change language. Full tables, runtime costs and blind spots in [benchmarks/README.md](benchmarks/README.md).
 - [website](website) — the landing page
 
@@ -98,13 +98,11 @@ Dev mode skips compilation entirely: runtime lookup with HMR, same evaluator.
 `npm test -w next-dialect` runs the unit layer; `npm test -w example-app` builds both flows and runs the integration layers. Three layers in total:
 
 - [packages/next-dialect/test](packages/next-dialect/test) — 14 unit tests for the pieces a full build hides: escaping in all three JS string contexts, token substitution and its escaped spellings, catalog fallback, ICU plural/select/ordinal semantics, and rejection of sentinel characters in translator content.
-- [tests/run.mjs](examples/app/tests/run.mjs) — 22 HTTP/artifact assertions: per-locale constant inlining, per-bundle isolation (including lazy chunks), compile-time fallback, the no-global-catalog guarantee, token-leak scans, `t.rich` and `t.dynamic` output and bounding, `force-dynamic` rendering, ISR, locale negotiation, `localePrefix: 'as-needed'`, and the proxy's selective prefixing (localized chunks locale-scoped, shared chunks shared, cookie-resolved lazy chunks carrying `Vary`).
+- [tests/run.mjs](examples/app/tests/run.mjs) — 22 HTTP/artifact assertions: per-locale strings, per-bundle isolation (including lazy chunks), compile-time fallback, the no-global-catalog guarantee, token-leak scans, `t.rich` and `t.dynamic` output and bounding, `force-dynamic` rendering, ISR, locale negotiation, `localePrefix: 'as-needed'`, and the proxy's chunk handling (localized chunks resolved by cookie and carrying `Vary`, shared chunks shared).
 - [tests/e2e/i18n.spec.mjs](examples/app/tests/e2e/i18n.spec.mjs) — 26 Playwright UX tests against both live servers: hydration and interaction, lazy chunks delivering the right locale, ICU plurals per locale's rules, complex ICU (offset plurals, ordinals, nested args, hostile characters), rich text producing real DOM, dynamic keys with fallback, cross-tree locale navigation, and per-request rendering — every test failing on any browser console error, which is the hydration-mismatch tripwire.
 
 ## Status / known limitations
 
-- The streaming HTML rewriter requires plaintext, so the dialect server asks Next not to compress; compression belongs to the CDN in front of it.
-- Custom servers do not run on Vercel. There the proxy's two jobs (locale-scoped asset URLs + HTML rewriting) move to edge config, which the build output is already shaped for.
 - Localized chunks keep their original content hash, so their source maps drift after substitution. Next disables browser source maps in production by default, so this is inert unless a project sets `productionBrowserSourceMaps: true` — in which case `withDialect` warns.
 - ICU messages inline as AST JSON, so the browser pays a `JSON.parse` plus an AST walk per message. The benchmark puts this at +8 ms of JS execution versus +4 ms for Paraglide, which compiles messages to plain functions; emitting inline functions instead of JSON would close most of that gap.
 

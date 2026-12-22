@@ -3,7 +3,7 @@
 // beyond the [locale] segment convention.
 //
 // Client production bundles — call sites compile to sentinel tokens that the
-// bundle proxy (or the static fork) resolves per locale:
+// proxy (or the url-mode build step) resolves per locale:
 //   static message           -> "key"                (bare literal)
 //   simple {arg} message     -> __fmt("key", params)
 //   ICU (plural/select/...)  -> __icu("key", params, "@locale")

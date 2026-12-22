@@ -87,8 +87,8 @@ Two rules are enforced while loading:
 
 ## What withDialect publishes
 
-The options have to reach four different places: the webpack loader, the server
-runtime, the proxy and the CLI. They travel as environment variables, set when
+The options have to reach three different places: the loader, the server runtime
+and the proxy. They travel as environment variables, set when
 the config is evaluated:
 
 | Variable | From |
@@ -99,11 +99,9 @@ the config is evaluated:
 | `DIALECT_PARAM` | `localeParam` |
 | `DIALECT_PREFIX` | `localePrefix` |
 | `DIALECT_COOKIE` | `detection.cookie` |
+| `DIALECT_ACCEPT_LANGUAGE` | `detection.acceptLanguage`, as `1` or `0` |
 
-The returned config also adds `next-dialect` to `transpilePackages`, and
-carries the resolved settings on a non-enumerable `__dialect` property that the
-CLI reads back — non-enumerable so Next's own config validation does not warn
-about an unknown key.
+The returned config also adds `next-dialect` to `transpilePackages`.
 
 ## Static export or server
 
@@ -113,9 +111,9 @@ The same configuration covers both; the difference is Next's own `output`.
 export default withDialect({ output: 'export' }, { locales: ['en', 'nl'] })
 ```
 
-With `output: 'export'`, `next-dialect build` forks the export into a complete
-site per locale under `dist/<locale>/`. A static host has no request-time hook,
-so every asset is duplicated and asset URLs are prefixed wholesale.
+With `output: 'export'`, `next build` writes one `out/` folder that holds every
+locale. Chunks are shared by all of them, and each page loads the strings of its
+own chunks, in its own locale, from small table scripts.
 
 Without it, the chunks stay as built and the [proxy](/docs/proxy) rewrites the
 localized ones per request. One environment variable matters at that point:

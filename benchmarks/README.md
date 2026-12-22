@@ -54,8 +54,8 @@ over-the-wire sizes and a cache hit correctly counts as zero.
 Every target must serve gzip, or the comparison is meaningless — the first
 run of this suite had next-dialect looking 30 KB *worse* purely because its
 server was stripping `accept-encoding` to get plaintext for rewriting and
-never re-compressing. That is now fixed (the server gzips after rewriting and
-the proxy caches compressed chunks); if you add a target, check its
+never re-compressing. That server is gone (`next start` compresses what the
+proxy returns); if you add a target, check its
 `content-encoding` before trusting its numbers.
 
 It reports:
@@ -118,7 +118,7 @@ dominates the result*:
   a property of the library.
 - **Our real advantage over best practice is 13.1 KB** (+1.8 vs +14.9), and
   11.4 KB against their theoretical floor. Flat, but small. It does not on its
-  own justify a custom server and a bespoke serving layer.
+  own justify a bespoke serving layer.
 - **The defensible claim is ergonomic, not architectural.** next-intl reaches
   flatness only while someone keeps the namespace list correct as the app
   grows; a compiler reaches it because it cannot do otherwise. Automatic
@@ -234,8 +234,8 @@ And one thing it exposed:
 
 ### 4. Still not measured
 
-- **Serverless/edge deployability** — categorical rather than a metric: the
-  proxy needs a custom server, so Vercel needs the equivalent in edge config.
+- **Serverless deployability** — categorical rather than a metric: the proxy
+  is a Next proxy file and needs the Node.js runtime.
 - **Scaling of the proxy cache** beyond 2 locales × 2 localized chunks.
 - **Source-map fidelity.** Verified as a non-issue by default: no target ships
   client `.map` files, because Next sets `productionBrowserSourceMaps: false`.
@@ -249,7 +249,7 @@ Numbers regenerate into `harness/results.json`.
 | directory | library | strategy |
 | --- | --- | --- |
 | `baseline/` | none | strings pre-rendered to literals; the control |
-| `dialect/` | next-dialect | compile-time inlining + bundle proxy |
+| `dialect/` | next-dialect | compile-time inlining + `next-dialect/proxy` |
 | `next-intl/` | next-intl | runtime catalog per locale |
 | `paraglide/` | Paraglide (inlang) | compile-time per-message modules |
 | `react-intl/` | react-intl (FormatJS) | runtime catalog + runtime ICU parser |

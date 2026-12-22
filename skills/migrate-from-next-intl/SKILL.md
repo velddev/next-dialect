@@ -27,7 +27,7 @@ t.locale                                          // current locale string
 - In production client bundles each `t(...)` call is replaced by its message. The compiler only recognises calls made **directly on the imported `t` binding** (aliasing the import is fine; passing `t` around, or calling it through a wrapper, is not compiled).
 - Keys must be statically bounded in client code: a string literal, or a template literal with exactly one `${...}` and a non-empty static prefix. Anything else in a client module is a build error. `t.dynamic(expr, params, prefix)` is the opt-in escape hatch; it inlines every message under `prefix` into that chunk and logs the size.
 - On the server, `t` is a runtime lookup over the precompiled catalog. Unbounded keys work there at runtime, but they fail the typecheck once types are generated.
-- Catalogs are flattened to dot keys. Missing keys in a locale fall back to the default locale **at build time**; `next-dialect build` lists them per locale.
+- Catalogs are flattened to dot keys. Missing keys in a locale fall back to the default locale **at build time**; `next build` lists them per locale.
 - An unknown literal key in client code is a build error (`Unknown message key "..."`). On the server an unknown key renders the key itself.
 
 ## Phase 1: Discovery
@@ -126,11 +126,11 @@ Options (from `next-dialect/config`):
 
 Turbopack needs nothing extra: with the default `compiler: 'loader'`, `withDialect` adds `turbopack.rules` for `*.{js,jsx,mjs,ts,tsx,mts}` (app source only, not `node_modules`) and merges with rules you already have under that glob. It also adds a webpack `enforce: 'pre'` rule and calls your own `webpack` function afterwards. If you need the rules yourself (for a hand-built `turbopack` object), `turbopackRules()` and `TURBOPACK_GLOB` are exported from `next-dialect/config`. Keep `turbopack.root` if the app is in a monorepo.
 
-`withDialect` must be the **outermost** wrapper: the `next-dialect` CLI reads its settings from a non-enumerable property on the exported object, and plugins that spread the config (`createNextIntlPlugin`, bundle analyzers, Sentry, ...) drop it, so `next-dialect build` fails with `next.config must use withDialect(...)`. Write `withDialect(withOtherPlugins(nextConfig), options)`. Only `next.config.mjs` and `next.config.js` are read by the CLI.
+Make `withDialect` the **outermost** wrapper, `withDialect(withOtherPlugins(nextConfig), options)`: it merges with the `turbopack.rules`, `webpack` function and `compiler.runAfterProductionCompile` hook it is given, while a plugin applied after it could replace them.
 
 ### Choose `localeSource`
 
-- **`'url'`** (recommended when the app already has a proxy/middleware, a CDN, or caches keyed by URL): the locale comes from the first path segment. Client chunks are built locale-neutral and each localized chunk gets a small per-locale table script. HTML and chunks are cacheable by URL, nothing varies on cookies, and Next's own compression stays on. Requires the post-build step and composes with an existing proxy.
+- **`'url'`** (recommended when the app already has a proxy/middleware, a CDN, or caches keyed by URL): the locale comes from the first path segment. Client chunks are built locale-neutral and each localized chunk gets a small per-locale table script. HTML and chunks are cacheable by URL, nothing varies on cookies, and Next's own compression stays on. Composes with an existing proxy.
 - **`'cookie'`**: `createDialectProxy()` from `next-dialect/proxy` serves localized chunks per request by cookie (`Vary: Cookie`) and does locale redirects itself. Simple for an app with no proxy of its own, worse for shared caches.
 
 ### URL mode: compose with the existing proxy
@@ -181,18 +181,7 @@ Notes:
 - The matcher may keep excluding `_next`: in url mode chunks need no proxy.
 - `next-intl/middleware` is routing-only here (no messages, no provider) and may stay as the router. To drop the `next-intl` dependency entirely, replace it with your own redirect: if the first path segment is not a locale, negotiate one (cookie, then `Accept-Language`, then default) and `NextResponse.redirect` to `/<locale><path>`; then `return dialect(request, response)`.
 
-Change the build script to run the post-build step, and keep `next start`:
-
-```json
-{
-  "scripts": {
-    "build": "next-dialect build",
-    "start": "next start"
-  }
-}
-```
-
-`next-dialect build` runs `next build` (extra arguments pass through, e.g. `next-dialect build --webpack`), reports missing keys per locale, then neutralizes localized chunks and emits the per-locale tables (`next-dialect: N chunk(s) made locale-neutral, M per-chunk table(s)...`). A plain `next build` in url mode leaves message tokens in the chunks: never deploy that. CI/deploy pipelines that call `next build` directly must call `next-dialect build` instead.
+Keep the build and start scripts as they are: plain `next build` and `next start`. During `next build`, `withDialect` reports missing keys per locale, then neutralizes localized chunks and emits the per-locale tables (`next-dialect: N chunk(s) made locale-neutral, M per-chunk table(s)...`).
 
 ### Cookie mode instead
 
@@ -205,13 +194,13 @@ export const proxy = createDialectProxy()
 export const config = { matcher: '/((?!_next/image|favicon.ico).*)' }
 ```
 
-The matcher must include `/_next/static/` (the proxy serves localized chunks). To combine with your own logic, call `createDialectProxy()` once and route `/_next/static/` requests to it before anything else. Build with `next-dialect build`; serve with `next start` behind this proxy.
+The matcher must include `/_next/static/` (the proxy serves localized chunks). To combine with your own logic, call `createDialectProxy()` once and route `/_next/static/` requests to it before anything else. Build with `next build`; serve with `next start` behind this proxy.
 
 ### Static export
 
-With `output: 'export'`, `next-dialect build` forks `out/` into one complete static site per locale under `dist/`. No proxy is involved.
+With `output: 'export'`, `next build` writes one `out/` folder that holds every locale (`/en`, `/nl`, ...). No proxy is involved; the host decides what `/` serves.
 
-Check: `next-dialect build` succeeds with the config in place and next-intl still wired (see Phase 7 for running both).
+Check: `next build` succeeds with the config in place and next-intl still wired (see Phase 7 for running both).
 
 ## Phase 3: Rewrite call sites
 
@@ -454,7 +443,7 @@ dialect has no public way to bind a locale by hand (`next-dialect/internal` is n
 2. **Route handler / OG image / sitemap needing text**: move the text into a page or server component if possible. Otherwise this is an API gap: keep that one handler on next-intl's `createTranslator({ locale, messages, namespace })` (from `next-intl`, loading the catalog JSON yourself) and record it in the migration notes, so `next-intl` stays a dependency only for it.
 3. Static strings in such handlers that never needed ICU can be read from the default catalog JSON directly; do not add a second lookup mechanism for anything that renders in pages.
 
-Check after each batch: `next-dialect build` passes on Turbopack (the Next 16 default) with no `Unknown message key` or `needs a statically bounded key` errors, and the migrated routes render the same text as before in two locales.
+Check after each batch: `next build` passes on Turbopack (the Next 16 default) with no `Unknown message key` or `needs a statically bounded key` errors, and the migrated routes render the same text as before in two locales.
 
 ## Phase 4: Remove next-intl
 
@@ -507,7 +496,7 @@ Check: `grep -rn "next-intl" src` returns only the proxy (or nothing), and the b
 `withDialect` writes `dialect-messages.d.ts` in the project root whenever next.config loads (and regenerates it on catalog changes in `next dev`). To generate it explicitly, e.g. in CI before `tsc`:
 
 ```bash
-npx next-dialect types
+npx next typegen
 ```
 
 It is generated from the default-locale catalog and augments `next-dialect`:
@@ -527,7 +516,7 @@ With it, `t('home.greetng')` is a type error, missing or wrong params are type e
 Steps:
 
 1. Make sure `tsconfig.json` includes it: add `"dialect-messages.d.ts"` to `include` if `include` doesn't already cover the project root.
-2. Decide whether to commit it. Committing keeps `tsc` working without loading next.config; otherwise run `next-dialect types` before `tsc` in CI.
+2. Decide whether to commit it. Committing keeps `tsc` working without loading next.config; otherwise run `next typegen` before `tsc` in CI.
 3. Change the output path with `types: { output: 'src/types/dialect-messages.d.ts' }`; disable with `types: false`.
 4. Run `tsc --noEmit`. Fix every error: they are real (unknown keys, wrong params, `unbounded` server keys typed as `string`).
    - For a server-side key that is truly dynamic, narrow it to a union of known keys, or use `t.dynamic(key)` which accepts `string`.
@@ -539,8 +528,8 @@ Check: `tsc --noEmit` passes.
 1. **Both bundlers.** Next 16 builds with Turbopack by default.
 
    ```bash
-   npx next-dialect build            # Turbopack
-   npx next-dialect build --webpack  # webpack
+   npx next build            # Turbopack
+   npx next build --webpack  # webpack
    ```
 
    Both must pass, and both must report the same missing-key list.

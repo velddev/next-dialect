@@ -4,9 +4,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
-import { spawnSync } from 'node:child_process'
 import { scratchParent } from './scratch.mjs'
-import { withDialect, DIALECT_CONFIG, TURBOPACK_GLOB, turbopackRules } from '../src/config.mjs'
+import { withDialect, TURBOPACK_GLOB, turbopackRules } from '../src/config.mjs'
 
 const require_ = createRequire(import.meta.url)
 const { PLUGIN_MISSING } = require_('../src/compiler/babel-stamp.cjs')
@@ -216,11 +215,12 @@ test('babel compiler front-end: both bundlers track its settings and catalogs, a
   }
 })
 
-test('dialect settings ride on a symbol, invisible to Next config validation', () => {
+test('the wrapped config holds only keys Next validates', () => {
   const cfg = withDialect({ output: 'export' }, dialect)
-  assert.deepEqual(cfg[DIALECT_CONFIG].locales, ['en', 'nl'])
+  assert.deepEqual(Object.getOwnPropertySymbols(cfg), [])
   assert.deepEqual(Object.keys(cfg).sort(), ['compiler', 'output', 'transpilePackages', 'turbopack', 'webpack'])
   assert.equal(process.env.DIALECT_MESSAGES, FIXTURES)
+  assert.equal(process.env.DIALECT_LOCALES, 'en,nl')
 })
 
 test('compiled settings: the server bundle gets every published setting, with no path of the build machine', () => {
@@ -283,20 +283,6 @@ test('compiled settings: every setting the segment runtime reads is replaced, so
     const reads = source.match(/process\.env\b(\.\w+)?/g) || []
     assert.deepEqual(reads.filter((read) => !['process.env.NODE_ENV', 'process.env.NEXT_PHASE'].includes(read)), [], file)
   }
-})
-
-test('dialect settings survive a plugin that spreads the config', () => {
-  const withPlugin = (config) => ({ ...config, env: { PLUGIN: '1' } })
-  assert.deepEqual(withPlugin(withDialect({}, dialect))[DIALECT_CONFIG].locales, ['en', 'nl'])
-})
-
-test('CLI finds the dialect settings through a spreading plugin wrapper', () => {
-  const cwd = path.join(FIXTURES, 'wrapped-config')
-  const cli = fileURLToPath(new URL('../bin/next-dialect.mjs', import.meta.url))
-  const run = spawnSync(process.execPath, [cli, 'not-a-command'], { cwd, encoding: 'utf8' })
-  assert.doesNotMatch(run.stderr, /must use withDialect/)
-  assert.match(run.stderr, /^usage: next-dialect </)
-  assert.equal(run.status, 1)
 })
 
 function runLoader(context, source) {
@@ -645,7 +631,7 @@ test('timeZone: a zone Intl does not know fails the config, a known one reaches 
   for (const timeZone of ['Mars/Olympus', '', null, 60]) {
     assert.throws(() => withDialect({}, { ...dialect, timeZone }), /timeZone must be an IANA time zone/, String(timeZone))
   }
-  assert.equal(withDialect({}, { ...dialect, timeZone: 'Asia/Tokyo' })[DIALECT_CONFIG].timeZone, 'Asia/Tokyo')
+  withDialect({}, { ...dialect, timeZone: 'Asia/Tokyo' })
   assert.equal(process.env.DIALECT_TIME_ZONE, 'Asia/Tokyo')
   withDialect({}, dialect)
   assert.equal(process.env.DIALECT_TIME_ZONE, '')

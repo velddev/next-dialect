@@ -8,7 +8,7 @@ out/
 next-env.d.ts
 .vercel/
 
-# next-dialect build output
+# example build output
 dist/
 .dialect/
 examples/.next16-url-babel/

@@ -1,18 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { staticParams } from '../src/runtime/static-params.js'
-import { scratchParent } from './scratch.mjs'
 
 const require_ = createRequire(import.meta.url)
 const babel = require_('next/dist/compiled/babel/core')
 const createDialectTransform = require_('../src/compiler/transform.cjs')
-const SCRATCH = scratchParent()
-const POSTBUILD = fileURLToPath(new URL('../src/postbuild.mjs', import.meta.url))
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures')
 
 const settings = { messages: FIXTURES, locales: ['en', 'nl'], defaultLocale: 'en', localeParam: 'locale' }
@@ -95,15 +90,4 @@ test("rows without the locale, or that are no rows at all, are left to Next's ow
       assert.equal(await staticParams(() => rows, 'locale')({}), rows)
     }
   })
-})
-
-test('the fork refuses an export that already holds every locale', (t) => {
-  fs.mkdirSync(SCRATCH, { recursive: true })
-  const cwd = fs.mkdtempSync(path.join(SCRATCH, 'fork-'))
-  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }))
-  fs.mkdirSync(path.join(cwd, 'out', '_next', 'static', 'dialect'), { recursive: true })
-  const run = spawnSync(process.execPath, [POSTBUILD, '--messages', FIXTURES, '--locales', 'en,nl'], { cwd, encoding: 'utf8' })
-  assert.equal(run.status, 1)
-  assert.match(run.stderr, /already holds every locale/)
-  assert.ok(!fs.existsSync(path.join(cwd, 'dist')))
 })
