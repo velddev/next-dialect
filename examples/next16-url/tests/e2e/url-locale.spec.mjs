@@ -280,18 +280,144 @@ async function homeTableUrl(request) {
   return [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]).find((src) => HOME_TABLE.test(src))
 }
 
-test('nl: a table that 404s before hydration is fetched again and the page still works', async ({ page, request }) => {
-  const table = await homeTableUrl(request)
-  let served = 0
-  await page.route('**' + table, (route) => (served++ === 0 ? route.fulfill({ status: 404, body: '' }) : route.continue()))
+const isTable = (url) => TABLE.test(url.pathname)
+
+async function failTables(page, { fails = () => true } = {}) {
+  const requested = []
+  await page.route(isTable, (route) => {
+    const url = route.request().url()
+    requested.push(url)
+    return fails(url, requested.length - 1) ? route.fulfill({ status: 404, body: '' }) : route.continue()
+  })
+  return requested
+}
+
+const ownErrors = (errors) => errors.filter((e) => !/404/.test(e))
+const FAILED_TABLE = /\[next-dialect\] messages for chunk [0-9a-f]+: .*\/dialect\/.* failed to load/
+
+for (const path of ['/nl', '/nl/notices']) {
+  test(`${path}: a table that fails once is fetched again from another address and the page works`, async ({ page }) => {
+    const requested = await failTables(page, { fails: (url, index) => index === 0 })
+    const errors = trackConsole(page)
+    await page.goto(base + path)
+    await (await hydrated(page.getByLabel('name'))).fill('Grace')
+    await expect(page.getByTestId('greeting')).toHaveText('Hallo, Grace!')
+    expect(requested.length).toBeGreaterThanOrEqual(2)
+    expect(new Set(requested).size).toBe(requested.length)
+    expect(ownErrors(errors)).toEqual([])
+  })
+}
+
+for (const path of ['/en', '/en/notices', '/en/dynamic']) {
+  test(`${path}: when no table ever loads, the server text stays and the console says why`, async ({ page }) => {
+    const requested = await failTables(page)
+    const errors = trackConsole(page)
+    await page.goto(base + path)
+    const rendered = await page.locator('main').innerText()
+    await expect.poll(() => errors.some((e) => FAILED_TABLE.test(e))).toBe(true)
+    await page.waitForLoadState('networkidle')
+    await expect(page.getByTestId('greeting')).toHaveText('Hello, Ada!')
+    expect(await page.locator('main').innerText()).toBe(rendered)
+    await expect(page.getByTestId('dialect-error')).toHaveCount(0)
+    expect(new Set(requested).size).toBe(requested.length)
+  })
+}
+
+for (const [locale, text] of [['en', 'Back home'], ['nl', 'Terug naar home']]) {
+  test(`${locale}: t works on the first click in a lazily imported module that is not a component`, async ({ page }) => {
+    const errors = trackConsole(page)
+    let arrive
+    const arrived = new Promise((resolve) => (arrive = resolve))
+    await page.goto(`${base}/${locale}/notices`)
+    const button = await hydrated(page.getByTestId('notify'))
+    await page.waitForLoadState('networkidle')
+    const held = []
+    await page.route(isTable, async (route) => {
+      held.push(route.request().url())
+      await arrived
+      await route.continue()
+    })
+    await button.click()
+    await expect.poll(() => held.length).toBe(1)
+    await button.click()
+    await expect(page.getByTestId('notice')).toHaveText('')
+    arrive()
+    await expect(page.getByTestId('notice')).toHaveText(text)
+    expect(errors).toEqual([])
+  })
+}
+
+test('nl: a lazily imported module whose table never loads rejects with the reason, and the page stays usable', async ({ page }) => {
+  await page.goto(base + '/nl/notices')
+  const button = await hydrated(page.getByTestId('notify'))
+  await failTables(page)
+  const uncaught = page.waitForEvent('pageerror')
+  await button.click()
+  expect((await uncaught).message).toMatch(FAILED_TABLE)
+  await page.getByLabel('name').fill('Grace')
+  await expect(page.getByTestId('greeting')).toHaveText('Hallo, Grace!')
+  await expect(page.getByTestId('notice')).toHaveText('')
+})
+
+test('nl: a lazy component whose table never loads stays absent, and the page stays usable', async ({ page }) => {
   const errors = trackConsole(page)
   await page.goto(base + '/nl')
-  await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
-  await (await hydrated(page.getByRole('button', { name: 'Wissel status' }))).click()
-  await expect(page.getByTestId('status-template')).toHaveText('Pending')
-  expect(served).toBe(2)
+  const button = await hydrated(page.getByRole('button', { name: 'Laad lazy paneel' }))
+  await failTables(page)
+  await button.click()
+  await expect.poll(() => errors.some((e) => FAILED_TABLE.test(e))).toBe(true)
+  await page.getByLabel('name').fill('Grace')
+  await expect(page.getByTestId('greeting')).toHaveText('Hallo, Grace!')
+  await expect(page.getByTestId('lazy-panel')).toHaveCount(0)
   await expect(page.getByTestId('dialect-error')).toHaveCount(0)
-  expect(errors.filter((e) => !/404/.test(e))).toEqual([])
+})
+
+for (const [target, link] of [['a page', 'shop-link'], ['another locale', 'soft-switch']]) {
+  test(`en: navigating to ${target} whose table never loads keeps the current page readable, usable and in its own locale`, async ({ page }) => {
+    const errors = trackConsole(page)
+    await page.goto(base + '/en/notices')
+    await hydrated(page.getByLabel('name'))
+    await page.evaluate(() => (window.__softNav = true))
+    await failTables(page)
+    await page.getByTestId(link).click()
+    await expect.poll(() => errors.some((e) => FAILED_TABLE.test(e))).toBe(true)
+    for (const name of ['Grace', 'Edsger']) {
+      await page.getByLabel('name').fill(name)
+      await expect(page.getByTestId('greeting')).toHaveText(`Hello, ${name}!`)
+    }
+    await expect(page.getByTestId('notices-title')).toHaveText('Page not found')
+    await expect(page).toHaveURL(/\/en\/notices$/)
+    await page.getByTestId('browse-link').click()
+    await expect(page.getByTestId('browse-title')).toHaveText('Visit the shop')
+    expect(await page.evaluate(() => window.__softNav)).toBe(true)
+  })
+}
+
+test('en: while a locale switch waits for its table the page keeps its locale, then changes completely', async ({ page }) => {
+  const errors = trackConsole(page)
+  await page.goto(base + '/en/notices')
+  await hydrated(page.getByLabel('name'))
+  await page.evaluate(() => (window.__softNav = true))
+  let arrive
+  const arrived = new Promise((resolve) => (arrive = resolve))
+  const held = []
+  await page.route(isTable, async (route) => {
+    held.push(route.request().url())
+    await arrived
+    await route.continue()
+  })
+  await page.getByTestId('soft-switch').click()
+  await expect.poll(() => held.length).toBeGreaterThan(0)
+  await page.getByLabel('name').fill('Grace')
+  await expect(page.getByTestId('greeting')).toHaveText('Hello, Grace!')
+  arrive()
+  await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
+  await page.getByLabel('name').fill('Grace')
+  await expect(page.getByTestId('greeting')).toHaveText('Hallo, Grace!')
+  await page.getByTestId('notify').click()
+  await expect(page.getByTestId('notice')).toHaveText('Terug naar home')
+  expect(await page.evaluate(() => window.__softNav)).toBe(true)
+  expect(errors).toEqual([])
 })
 
 const TABLE_TIMEOUT_REASON = 'timed out'
@@ -310,32 +436,37 @@ async function holdTableTimeouts(page, { expireUpToMs = 0 } = {}) {
   }, { reason: TABLE_TIMEOUT_REASON, expireUpToMs })
 }
 
-test('nl: a malformed table ends in a visible error instead of suspending forever', async ({ page, request }) => {
+test('nl: a malformed table is reported in the console and the server text stays', async ({ page, request }) => {
   const table = await homeTableUrl(request)
   let served = 0
-  await page.route('**' + table, (route) => {
+  const file = table.slice(table.lastIndexOf('/'))
+  const errors = trackConsole(page)
+  await page.route((url) => url.pathname.endsWith(file), (route) => {
     served++
     return route.fulfill({ status: 200, contentType: 'text/javascript', body: 'void "not a table"' })
   })
   await holdTableTimeouts(page)
   await page.goto(base + '/nl', { waitUntil: 'commit' })
-  await expect(page.getByTestId('dialect-error')).toContainText('registered no messages', { timeout: 0 })
+  await expect.poll(() => errors.some((e) => e.includes('registered no messages')), { timeout: 0 }).toBe(true)
+  await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
+  await expect(page.getByTestId('dialect-error')).toHaveCount(0)
   expect(served).toBeGreaterThanOrEqual(1)
-  const file = table.slice(table.lastIndexOf('/'))
-  expect(await page.evaluate((f) => document.querySelectorAll(`script[src$="${f}"]`).length, file)).toBe(2)
 })
 
-test('nl: a table that never answers ends in a visible timeout error', async ({ page, request }) => {
+test('nl: a table that never answers is reported as a timeout and the server text stays', async ({ page, request }) => {
   const table = await homeTableUrl(request)
   let requested = 0
   await page.route('**' + table, () => void requested++)
   await holdTableTimeouts(page)
+  const errors = trackConsole(page)
   await page.goto(base + '/nl', { waitUntil: 'commit' })
   const error = page.getByTestId('dialect-error')
   await expect.poll(() => page.evaluate(() => window.__heldTableTimeouts()), { timeout: 0 }).toBeGreaterThan(0)
   await expect(error).toHaveCount(0)
   await page.evaluate(() => window.__expireTableTimeouts())
-  await expect(error).toContainText(TABLE_TIMEOUT_REASON, { timeout: 0 })
+  await expect.poll(() => errors.some((e) => e.includes(TABLE_TIMEOUT_REASON)), { timeout: 0 }).toBe(true)
+  await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
+  await expect(error).toHaveCount(0)
   expect(requested).toBe(1)
 })
 

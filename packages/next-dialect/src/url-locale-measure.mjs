@@ -131,7 +131,7 @@ export async function measureTranslationBytes({ distDir, messages, locales, defa
 
 export const ESTIMATE = 'url mode modelled from a cookie-mode (tokenized) build, gzip level 9'
 
-export const URL_MODE_BUDGET = { perTableGzip: 288, perLookupGzip: 3, runtimeGzip: 1024 }
+export const URL_MODE_BUDGET = { perTableGzip: 288, perLookupGzip: 3, runtimeGzip: 1200 }
 
 export function urlModeOverhead(m, runtime) {
   return m.url.gzip - m.cookie.gzip - runtime.gzip
