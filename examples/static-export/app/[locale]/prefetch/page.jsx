@@ -6,10 +6,10 @@ export default function PrefetchPage() {
   const other = t.locale === 'en' ? 'nl' : 'en'
   return (
     <main>
-      <Demo />
       <Link href={`/${other}/prefetch`} data-testid="locale-switch">
         {t('nav.switch')}
       </Link>
+      <Demo />
     </main>
   )
 }

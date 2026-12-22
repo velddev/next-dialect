@@ -100,6 +100,7 @@ for (const { name, mount, portVariable } of SITES) {
       test(`${locale}: a prefetched ${OTHER[locale]} table never reaches this page's text`, async ({ page }) => {
         const { problems, tableLocales, tablesHolding } = track(page)
         await page.goto(home(locale) + '/prefetch')
+        await expect(page.getByTestId('locale-switch')).toBeInViewport()
         await expect.poll(tableLocales).toEqual(['en', 'nl'])
         await greets(page, locale)
         await (await hydrated(page.getByRole('button', { name: text.lazyToggle }))).click()
