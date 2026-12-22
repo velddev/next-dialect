@@ -10,6 +10,12 @@
     "pending": "Pending",
     "closed": "Closed"
   },
+  "notFound": {
+    "title": "Page not found",
+    "body": "There is nothing at this address.",
+    "retry": "Search again",
+    "searched": "Still nothing"
+  },
   "nav": {
     "switch": "View in Dutch",
     "dynamic": "SSR test page",

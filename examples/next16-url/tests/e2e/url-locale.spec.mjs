@@ -321,3 +321,21 @@ test('nl: what the browser really downloads matches the build-time byte estimate
   }
   expect(seen.some((s) => !HOME_TABLE.test(s.pathname))).toBe(true)
 })
+
+for (const [path, title, body, retry, searched] of [
+  ['/none.png', 'Page not found', 'There is nothing at this address.', 'Search again', 'Still nothing'],
+  ['/nl/nope', 'Pagina niet gevonden', 'Op dit adres staat niets.', 'Zoek opnieuw', 'Nog steeds niets'],
+]) {
+  test(`${path} renders the app's not-found page with working strings`, async ({ page }) => {
+    const pageErrors = []
+    page.on('pageerror', (error) => pageErrors.push(error.message))
+    const response = await page.goto(base + path)
+    expect(response.status()).toBe(404)
+    await expect(page.getByTestId('not-found')).toHaveText(title)
+    await expect(page.getByText(body)).toBeVisible()
+    await expect(page.getByTestId('search-again')).toHaveText(retry)
+    await page.getByTestId('search-again').click()
+    await expect(page.getByTestId('search-again')).toHaveText(searched)
+    expect(pageErrors).toEqual([])
+  })
+}

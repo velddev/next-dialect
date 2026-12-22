@@ -9,6 +9,12 @@
     "active": "Actief",
     "closed": "Gesloten"
   },
+  "notFound": {
+    "title": "Pagina niet gevonden",
+    "body": "Op dit adres staat niets.",
+    "retry": "Zoek opnieuw",
+    "searched": "Nog steeds niets"
+  },
   "nav": {
     "switch": "View in English",
     "dynamic": "SSR-testpagina",

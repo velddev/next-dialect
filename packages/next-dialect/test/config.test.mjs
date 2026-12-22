@@ -236,6 +236,42 @@ test('loader: its options win over the environment, for the catalog, the locales
   assert.equal((await entry('locale')).code, page)
 })
 
+const segmentEntry = async (name, source) =>
+  (await runLoader({ resourcePath: `/repo/app/[locale]/${name}.jsx`, getOptions: () => ({ ...LOADER_OPTIONS, target: 'server' }) }, source)).code
+
+test('loader: only a page turns an unknown locale into a 404, so layouts can still render the not-found page', async () => {
+  const component = 'export default function Entry() {\n  return null\n}\n'
+  assert.match(await segmentEntry('page', component), /\.bindPage\(/)
+  for (const name of ['layout', 'template']) assert.match(await segmentEntry(name, component), /\.bind\(/)
+})
+
+test('loader: every way to export generateMetadata binds the locale first', async () => {
+  const component = 'export default function Entry() { return null }\n'
+  const forms = {
+    function: 'export async function generateMetadata() { return {} }\n',
+    constant: 'export const generateMetadata = () => ({}), revalidate = 60\n',
+    renamed: 'const build = () => ({})\nexport { build as generateMetadata }\n',
+    reexported: "export { build as generateMetadata, revalidate } from './metadata'\n",
+    viewport: 'export function generateViewport() { return {} }\n',
+  }
+  for (const name of ['layout', 'page', 'not-found']) {
+    for (const [form, source] of Object.entries(forms)) {
+      const code = await segmentEntry(name, source + component)
+      const exported = form === 'viewport' ? 'generateViewport' : 'generateMetadata'
+      assert.match(code, /\.bindMetadata\(\w+, "locale"\)/, `${name} ${form}`)
+      assert.equal(code.match(new RegExp(`export \\{ \\w+ as ${exported} \\}`, 'g')).length, 1, `${name} ${form}`)
+      assert.doesNotMatch(code, new RegExp(`export (async )?(function|const) ${exported}`))
+      if (code.includes('revalidate')) assert.match(code, /export \{ revalidate \}/)
+    }
+  }
+})
+
+test('loader: a not-found component is left alone, since Next gives it no params', async () => {
+  const source = "'use client'\nexport default function NotFound() { return null }\n"
+  assert.equal(await segmentEntry('not-found', source), source)
+  assert.doesNotMatch(await segmentEntry('not-found', 'export const generateMetadata = () => ({})\n' + source), /DialectLocaleEntry/)
+})
+
 const OUTSIDE_APP = '/app'
 async function runTracked(rootContext, overrides, source) {
   const registered = []

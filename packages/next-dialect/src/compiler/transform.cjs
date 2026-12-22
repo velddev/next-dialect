@@ -93,13 +93,19 @@ function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+const SEGMENT_ENTRIES = 'layout|page|template'
+const METADATA_ENTRIES = SEGMENT_ENTRIES + '|not-found|forbidden|unauthorized'
+const METADATA_EXPORTS = ['generateMetadata', 'generateViewport']
+
 // Entries under the [locale] segment must be wrapped even when they never
 // import `t` themselves — they are where the request locale gets bound.
-function segmentEntryRe(param) {
+function segmentEntryRe(param, entries = SEGMENT_ENTRIES) {
   return new RegExp(
     '/app/(?:.*/)?\\[' +
       escapeRe(param) +
-      '\\](?:/.*)?/(layout|page|template)(?:\\.[a-z0-9]+)?\\.[jt]sx?$'
+      '\\](?:/.*)?/(' +
+      entries +
+      ')(?:\\.[a-z0-9]+)?\\.[jt]sx?$'
   )
 }
 
@@ -112,8 +118,52 @@ function isSegmentEntry(filename, { localeParam } = settingsFromEnv()) {
   return segmentEntryRe(localeParam).test((filename || '').split('\\').join('/'))
 }
 
+function exportsSegmentMetadata(source, filename, { localeParam } = settingsFromEnv()) {
+  return (
+    METADATA_EXPORTS.some((name) => source.includes(name)) &&
+    segmentEntryRe(localeParam, METADATA_ENTRIES).test((filename || '').split('\\').join('/'))
+  )
+}
+
 function mayNeedTransform(source, filename, settings) {
-  return source.includes(PKG) || isSegmentEntry(filename, settings)
+  return source.includes(PKG) || isSegmentEntry(filename, settings) || exportsSegmentMetadata(source, filename, settings)
+}
+
+function takeMetadataExports(t, programPath) {
+  const taken = []
+  for (const statement of programPath.get('body')) {
+    if (!statement.isExportNamedDeclaration() || statement.node.exportKind === 'type') continue
+    const { declaration, specifiers, source } = statement.node
+    if (t.isFunctionDeclaration(declaration) || t.isVariableDeclaration(declaration)) {
+      const names = Object.keys(t.getBindingIdentifiers(declaration, false, true))
+      const metadata = names.filter((name) => METADATA_EXPORTS.includes(name))
+      if (!metadata.length) continue
+      const others = names.filter((name) => !metadata.includes(name))
+      const exportOf = (name) => t.exportSpecifier(t.identifier(name), t.identifier(name))
+      taken.push(...metadata.map((name) => ({ exported: name, local: t.identifier(name) })))
+      statement.replaceWithMultiple([
+        declaration,
+        ...(others.length ? [t.exportNamedDeclaration(null, others.map(exportOf))] : []),
+      ])
+      continue
+    }
+    const isMetadata = (s) =>
+      t.isExportSpecifier(s) && s.exportKind !== 'type' && METADATA_EXPORTS.includes(s.exported.name)
+    const metadata = specifiers.filter(isMetadata)
+    if (!metadata.length) continue
+    const imported = []
+    for (const { local, exported } of metadata) {
+      const id = source ? programPath.scope.generateUidIdentifier(exported.name) : local
+      if (source) imported.push(t.importSpecifier(id, local))
+      taken.push({ exported: exported.name, local: id })
+    }
+    const kept = specifiers.filter((s) => !isMetadata(s))
+    statement.replaceWithMultiple([
+      ...(imported.length ? [t.importDeclaration(imported, t.cloneNode(source))] : []),
+      ...(kept.length ? [t.exportNamedDeclaration(null, kept, source)] : []),
+    ])
+  }
+  return taken
 }
 
 module.exports = createDialectTransform
@@ -149,17 +199,41 @@ function createDialectTransform(api, options = {}) {
             // Segments render independently (a page can execute before its
             // layout), so every segment entry binds the locale itself; only
             // the layout mounts the client provider.
-            const m = segmentEntryRe(settings.localeParam).exec(file)
-            if (!m) return
+            const m = segmentEntryRe(settings.localeParam, METADATA_ENTRIES).exec(file)
+            if (!m || programPath.node.__dialectWrapped) return
+            programPath.node.__dialectWrapped = true
             const isLayout = m[1] === 'layout'
             const param = settings.localeParam
 
-            const exportPath = programPath
-              .get('body')
-              .find((p) => p.isExportDefaultDeclaration())
-            if (!exportPath) return
-            if (programPath.node.__dialectWrapped) return
-            programPath.node.__dialectWrapped = true
+            const ns = programPath.scope.generateUidIdentifier('dialect')
+            const member = (name) => t.memberExpression(t.cloneNode(ns), t.identifier(name))
+            const importInternal = () =>
+              programPath.unshiftContainer(
+                'body',
+                t.importDeclaration([t.importNamespaceSpecifier(t.cloneNode(ns))], t.stringLiteral(PKG + '/internal'))
+              )
+
+            const metadataExports = takeMetadataExports(t, programPath)
+            for (const { exported, local } of metadataExports) {
+              const bound = programPath.scope.generateUidIdentifier('bound_' + exported)
+              programPath.pushContainer('body', [
+                t.variableDeclaration('const', [
+                  t.variableDeclarator(
+                    bound,
+                    t.callExpression(member('bindMetadata'), [t.cloneNode(local), t.stringLiteral(param)])
+                  ),
+                ]),
+                t.exportNamedDeclaration(null, [t.exportSpecifier(t.cloneNode(bound), t.identifier(exported))]),
+              ])
+            }
+
+            const exportPath =
+              SEGMENT_ENTRIES.split('|').includes(m[1]) &&
+              programPath.get('body').find((p) => p.isExportDefaultDeclaration())
+            if (!exportPath) {
+              if (metadataExports.length) importInternal()
+              return
+            }
 
             const decl = exportPath.node.declaration
             const origExpr =
@@ -167,12 +241,10 @@ function createDialectTransform(api, options = {}) {
                 ? t.toExpression(decl)
                 : decl
 
-            const ns = programPath.scope.generateUidIdentifier('dialect')
             const orig = programPath.scope.generateUidIdentifier('DialectOrigEntry')
             const props = t.identifier('props')
             const p = t.identifier('__dialect_params')
             const loc = t.identifier('__dialect_locale')
-            const member = (name) => t.memberExpression(t.cloneNode(ns), t.identifier(name))
 
             const wrapper = t.exportDefaultDeclaration(
               t.functionDeclaration(
@@ -191,7 +263,7 @@ function createDialectTransform(api, options = {}) {
                   t.variableDeclaration('const', [
                     t.variableDeclarator(
                       loc,
-                      t.callExpression(member('bind'), [
+                      t.callExpression(member(m[1] === 'page' ? 'bindPage' : 'bind'), [
                         t.logicalExpression(
                           '&&',
                           t.cloneNode(p),
@@ -235,13 +307,7 @@ function createDialectTransform(api, options = {}) {
               t.variableDeclaration('const', [t.variableDeclarator(orig, origExpr)]),
               wrapper,
             ])
-            programPath.unshiftContainer(
-              'body',
-              t.importDeclaration(
-                [t.importNamespaceSpecifier(t.cloneNode(ns))],
-                t.stringLiteral(PKG + '/internal')
-              )
-            )
+            importInternal()
           },
         },
       },

@@ -43,20 +43,34 @@ export function __compiled(locale) {
   return messages
 }
 
+const CONFIG_HINT = 'Check `locales` and `localeParam` in withDialect.'
+const warned = new Set()
+
+function warnUnknownInDev(locale, segment) {
+  if (process.env.NODE_ENV !== 'development' || warned.has(locale)) return
+  warned.add(locale)
+  console.warn(
+    `[next-dialect] "${locale}" from the ${segment} segment is not a configured locale, so its page is not found. ${CONFIG_HINT}`
+  )
+}
+
 export function __bind(locale) {
+  const segment = `[${process.env.DIALECT_PARAM || 'locale'}]`
+  if (!locale) throw new Error(`[next-dialect] No locale in the route params: there is no ${segment} segment. ${CONFIG_HINT}`)
   const known = knownLocales()
-  if (!locale || (known.length && !known.includes(locale))) {
-    throw new Error(
-      `[next-dialect] Unknown locale "${locale}" from the [${
-        process.env.DIALECT_PARAM || 'locale'
-      }] segment.`
-    )
+  const isKnown = !known.length || known.includes(locale)
+  if (!isKnown) {
+    if (process.env.NEXT_PHASE === 'phase-production-build') {
+      throw new Error(`[next-dialect] Unknown locale "${locale}" from the ${segment} segment. ${CONFIG_HINT}`)
+    }
+    warnUnknownInDev(locale, segment)
   }
-  store().locale = locale
+  const bound = isKnown ? locale : defaultLocale()
+  store().locale = bound
   // Registry for SSR of client components (separate module graph).
   const reg = (globalThis.__DIALECT_MSGS__ = globalThis.__DIALECT_MSGS__ || {})
-  reg[locale] = __compiled(locale)
-  return locale
+  reg[bound] = __compiled(bound)
+  return bound
 }
 
 function currentLocale() {

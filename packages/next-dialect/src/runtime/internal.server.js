@@ -2,6 +2,7 @@
 // Not public API.
 import { createElement } from 'react'
 import { preinit } from 'react-dom'
+import { notFound } from 'next/navigation'
 import { currentUrlLocaleState, segmentTableUrls } from '../url-locale.mjs'
 import { __bind, __compiled } from './t.server.js'
 
@@ -10,6 +11,23 @@ export { default as Provider } from './provider.js'
 
 export function bind(locale) {
   return __bind(locale)
+}
+
+export function bindPage(locale) {
+  const bound = __bind(locale)
+  if (bound !== locale) notFound()
+  return bound
+}
+
+const isServerReference = (value) => value.$$typeof !== undefined
+
+export function bindMetadata(generate, param) {
+  if (typeof generate !== 'function' || isServerReference(generate)) return generate
+  return async (props, parent) => {
+    const params = await props.params
+    __bind(params && params[param])
+    return generate(props, parent)
+  }
 }
 
 // Dev only: the catalog crosses to the client for HMR runtime lookup.

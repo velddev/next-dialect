@@ -249,6 +249,34 @@ try {
     }
   })
 
+  const NOT_FOUND_TITLES = { en: 'Page not found', nl: 'Pagina niet gevonden' }
+  const NOT_FOUND_BODIES = { en: 'There is nothing at this address.', nl: 'Op dit adres staat niets.' }
+  const notFoundPaths = [
+    ['/none.png', 'en', 'an unknown segment that skips the proxy'],
+    ['/pictures/none.png', 'en', 'a deeper unknown segment under a catch-all'],
+    ...['en', 'nl'].flatMap((locale) => [
+      [`/${locale}/nope`, locale, 'an unmatched path'],
+      [`/${locale}/gone`, locale, 'notFound() from a page'],
+      [`/${locale}/gone/metadata`, locale, 'notFound() from generateMetadata'],
+    ]),
+  ]
+  for (const [url, locale, reason] of notFoundPaths) {
+    await test(`${url}: ${reason} keeps the ${locale} title, noindex and manifest`, async () => {
+      for (const userAgent of ['Mozilla/5.0 Chrome/140', 'Googlebot']) {
+        const { status, body } = await get(url, { 'user-agent': userAgent })
+        const html = body.toString()
+        const markup = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '')
+        if (!url.endsWith('/metadata')) {
+          assert.equal(status, 404)
+          assert.ok(html.includes(NOT_FOUND_BODIES[locale]))
+        }
+        assert.deepEqual(markup.match(/<title>[^<]*<\/title>/g), [`<title>${NOT_FOUND_TITLES[locale]} | next-dialect</title>`])
+        assert.match(markup, /<meta name="robots" content="noindex"/)
+        assert.match(markup, /<link rel="manifest" href="\/site\.webmanifest"/)
+      }
+    })
+  }
+
   await test('composition: next-intl still runs and owns redirects; dialect adds no cookie', async () => {
     const page = await get('/nl')
     assert.equal(page.headers['content-language'], 'nl')
