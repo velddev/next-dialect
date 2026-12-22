@@ -3,6 +3,7 @@
 // and wires the chosen compiler front-end.
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { compilerFingerprint } from './compiler/fingerprint.cjs'
 import typegen from './compiler/types.cjs'
 import { productionCompileHook } from './production-compile.mjs'
 
@@ -22,6 +23,7 @@ function compilerOptions({ messages, messagesPattern, locales, defaultLocale, lo
     locales,
     defaultLocale,
     localeParam,
+    compilerFingerprint: compilerFingerprint(),
     ...(compiler === 'babel' && { trackOnly: true }),
   }
 }

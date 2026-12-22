@@ -11,6 +11,8 @@ const bundlerFlags = flags.filter((flag) => flag !== '--babel')
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const app = path.join(root, '.dialect', 'rebuild-app')
 const repoRoot = path.resolve(root, '..', '..')
+const packageSource = path.join(repoRoot, 'packages', 'next-dialect')
+const installedPackage = path.join(app, 'node_modules', 'next-dialect')
 const lateMessages = path.join(root, '.dialect', 'rebuild-late-messages')
 const NEXT_BIN = createRequire(path.join(root, 'package.json')).resolve('next/dist/bin/next')
 const SERVER_ENTRIES_UNSUPPORTED =
@@ -67,6 +69,26 @@ function createApp() {
     fs.mkdirSync(path.dirname(path.join(app, rel)), { recursive: true })
     fs.writeFileSync(path.join(app, rel), content)
   }
+  for (const part of ['package.json', 'src', 'types']) {
+    fs.cpSync(path.join(packageSource, part), path.join(installedPackage, part), { recursive: true })
+  }
+}
+
+function installPackage({ marker, version }) {
+  const compiler = path.join('src', 'compiler', 'transform.cjs')
+  const original = fs.readFileSync(path.join(packageSource, compiler), 'utf8')
+  const emittedParams = 't.callExpression(icu, [lookup, params,'
+  assert.equal(original.split(emittedParams).length, 2, 'the compiler emits t.dynamic from one place')
+  const markedParams = `t.callExpression(icu, [lookup, t.logicalExpression('||', params, t.stringLiteral('${marker}')),`
+  fs.writeFileSync(path.join(installedPackage, compiler), marker ? original.replace(emittedParams, markedParams) : original)
+  const manifest = JSON.parse(fs.readFileSync(path.join(packageSource, 'package.json'), 'utf8'))
+  fs.writeFileSync(path.join(installedPackage, 'package.json'), json({ ...manifest, version: version || manifest.version }))
+}
+
+function compilerMarkers() {
+  const chunks = path.join(app, '.next', 'static')
+  const scripts = fs.readdirSync(chunks, { recursive: true }).filter((file) => file.endsWith('.js'))
+  return [...new Set(scripts.flatMap((file) => fs.readFileSync(path.join(chunks, file), 'utf8').match(/compiled-by-\w+/g) || []))]
 }
 
 function build(settings = {}) {
@@ -104,6 +126,14 @@ assert.deepEqual(first.keys.filter((key) => key !== '@locale'), ['greeting', 'st
 
 step('an unchanged config takes the compiled modules from the cache', () => {
   assert.deepEqual(succeeds('unchanged'), { ...first, recompiled: false })
+})
+step('another next-dialect compiler recompiles, whether or not its version changed', () => {
+  for (const installed of [{ marker: 'compiled-by-edit' }, { marker: 'compiled-by-upgrade', version: '999.0.0' }]) {
+    installPackage(installed)
+    assert.ok(succeeds(installed.marker).recompiled, installed.marker)
+    assert.deepEqual(compilerMarkers(), [installed.marker])
+  }
+  installPackage({})
 })
 step('a wrong messages path outside the bundler root fails, and correcting it builds again', () => {
   const wrong = build({ messages: path.join(path.dirname(repoRoot), 'missing-messages') })

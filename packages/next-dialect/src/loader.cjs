@@ -26,7 +26,7 @@ function getBabel() {
 
 const BROWSER_LAYERS = new Set(['app-pages-browser', 'client', 'pages-dir-browser'])
 
-function loaderSettings({ target, trackOnly, messages, ...settings }) {
+function loaderSettings({ target, trackOnly, compilerFingerprint, messages, ...settings }) {
   if (messages === undefined) return createDialectTransform.settingsFromEnv()
   return { ...settings, messages: path.resolve(__dirname, messages) }
 }

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -8,7 +9,9 @@ import { spawnSync } from 'node:child_process'
 import { withDialect, DIALECT_CONFIG, TURBOPACK_GLOB, turbopackRules } from '../src/config.mjs'
 
 const require_ = createRequire(import.meta.url)
+const { compilerFingerprint } = require_('../src/compiler/fingerprint.cjs')
 const LOADER = require_.resolve('../src/loader.cjs')
+const SCRATCH = path.join(os.homedir(), '.cache', 'next-dialect-tests')
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures')
 const dialect = { locales: ['en', 'nl'], messages: FIXTURES, types: false }
 const LOADER_OPTIONS = {
@@ -17,6 +20,7 @@ const LOADER_OPTIONS = {
   locales: ['en', 'nl'],
   defaultLocale: 'en',
   localeParam: 'locale',
+  compilerFingerprint: compilerFingerprint(),
 }
 
 test('turbopack: one rule per bundle, browser = client, everything else = server', () => {
@@ -130,6 +134,46 @@ test('cache key: holds no absolute path and tells apart one relative path seen f
   }
 })
 
+function copyPackageSource(dir) {
+  const copy = path.join(dir, 'src')
+  fs.cpSync(path.dirname(LOADER), copy, { recursive: true })
+  return copy
+}
+
+test('compiler fingerprint: follows the contents of every compiler file, not their folder, times or creation order', (t) => {
+  fs.mkdirSync(SCRATCH, { recursive: true })
+  const scratch = fs.mkdtempSync(path.join(SCRATCH, 'fingerprint-'))
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }))
+  const copy = copyPackageSource(scratch)
+  const original = compilerFingerprint()
+  const compilerFiles = fs.readdirSync(copy, { recursive: true }).filter((file) => file.endsWith('.cjs'))
+  for (const file of ['loader.cjs', 'babel-plugin.cjs', path.join('compiler', 'transform.cjs')]) {
+    assert.ok(compilerFiles.includes(file), file)
+  }
+  assert.match(original, /^[0-9a-f]{16}$/)
+  assert.equal(compilerFingerprint(copy), original)
+  for (const file of [...compilerFiles].reverse()) {
+    const target = path.join(copy, file)
+    const content = fs.readFileSync(target)
+    fs.appendFileSync(target, '\n')
+    assert.notEqual(compilerFingerprint(copy), original, file)
+    fs.rmSync(target)
+    fs.writeFileSync(target, content)
+    fs.utimesSync(target, 0, 0)
+    assert.equal(compilerFingerprint(copy), original, file)
+  }
+  fs.renameSync(path.join(copy, 'compiler', 'icu.cjs'), path.join(copy, 'compiler', 'renamed.cjs'))
+  assert.notEqual(compilerFingerprint(copy), original)
+})
+
+test('loader: the compiler fingerprint never reaches the emitted output', async () => {
+  for (const target of ['client', 'server']) {
+    const compiled = (compilerFingerprint) =>
+      runLoader({ getOptions: () => ({ ...LOADER_OPTIONS, compilerFingerprint, target }) }, CLIENT_SOURCE)
+    assert.deepEqual(await compiled('other'), await compiled(LOADER_OPTIONS.compilerFingerprint))
+  }
+})
+
 test('turbopackRules without arguments leaves the settings to the environment', () => {
   assert.deepEqual(
     turbopackRules().map((rule) => rule.loaders[0].options),
@@ -151,7 +195,7 @@ test('babel compiler front-end: both bundlers track its settings and catalogs, a
   const { code, dependencies } = await compiled(tracked)
   assert.deepEqual(dependencies, [path.join(FIXTURES, 'en.json'), path.join(FIXTURES, 'nl.json')])
   assert.equal((await compiled(tracked)).code, code)
-  for (const change of [{ localeParam: 'lang' }, { locales: ['en'] }, { messagesPattern: 'locale-folders/{locale}/messages.json' }]) {
+  for (const change of [{ compilerFingerprint: 'other' }, { localeParam: 'lang' }, { locales: ['en'] }, { messagesPattern: 'locale-folders/{locale}/messages.json' }]) {
     assert.notEqual((await compiled({ ...tracked, ...change })).code, code)
   }
 })
