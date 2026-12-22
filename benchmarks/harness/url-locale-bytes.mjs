@@ -25,8 +25,8 @@ const results = { budget: URL_MODE_BUDGET, scales: {} }
 for (const scale of scales) {
   run([path.join(repo, 'benchmarks', 'shared', 'gen-messages.mjs'), '--scale', String(scale)], repo)
   run(['gen.mjs'], app)
-  run([path.join(app, 'node_modules', 'next-dialect', 'bin', 'next-dialect.mjs'), 'build'], app)
-  const measured = measureTranslationBytes({
+  run([path.join(app, 'node_modules', 'next', 'dist', 'bin', 'next'), 'build'], app)
+  const measured = await measureTranslationBytes({
     distDir: path.join(app, '.next'),
     messages: path.join(repo, 'benchmarks', 'shared', 'messages'),
     locales: ['en', 'nl'],

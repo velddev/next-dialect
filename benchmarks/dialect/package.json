@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "gen": "node gen.mjs",
-    "build": "node gen.mjs && next-dialect build",
-    "build:webpack": "node gen.mjs && next-dialect build --webpack",
+    "build": "node gen.mjs && next build",
+    "build:webpack": "node gen.mjs && next build --webpack",
     "start": "next-dialect start"
   },
   "dependencies": {

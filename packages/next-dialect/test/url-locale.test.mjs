@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import vm from 'node:vm'
 import { createRequire, register } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { scratchParent } from './scratch.mjs'
 
 register(
   'data:text/javascript,' +
@@ -24,7 +24,6 @@ const {
   buildLocaleTables,
   chunkEpilogue,
   chunkId,
-  neutralizeChunk,
   neutralChunkSource,
   readSegmentChunks,
   segmentGroups,
@@ -33,39 +32,15 @@ const {
   urlLocaleState,
   URL_LOCALE_MANIFEST,
 } = await import('../src/url-locale.mjs')
-const { emitUrlLocaleAssets, versionedName } = await import('../src/url-locale-build.mjs')
+const { emitUrlLocaleAssets, neutralizeChunk, versionedName } = await import('../src/url-locale-build.mjs')
 const { installUrlTables } = await import('../src/runtime/url-tables.js')
 const { createUrlLocaleProxy } = await import('../src/url-proxy.mjs')
 const { createDialectProxy } = await import('../src/next-proxy.mjs')
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures')
 const TOK = tokens.TOK
-const SCRATCH = path.join(os.homedir(), '.cache', 'next-dialect-tests')
+const SCRATCH = scratchParent()
 const LOCALES = ['en', 'nl']
-
-const lookup = (key) => `L[${JSON.stringify(key)}]`
-
-test('neutralize: a whole token literal becomes a lookup, whatever the quote', () => {
-  const src = [
-    `a("\\x01plain\\x01")`,
-    `b('\\u0001params\\u0001')`,
-    'c(`\u0001plural\u0001`)',
-    `d("\\x01@locale\\x01")`,
-  ].join(';')
-  const { out, keys, errors } = tokens.neutralizeTokens(src, lookup)
-  assert.equal(out, 'a(L["plain"]);b(L["params"]);c(L["plural"]);d(L["@locale"])')
-  assert.deepEqual([...keys].sort(), ['@locale', 'params', 'plain', 'plural'])
-  assert.deepEqual(errors, [])
-})
-
-test('neutralize: a token inside a larger literal is reported, not rewritten', () => {
-  const src = `a="pre \\x01plain\\x01";b="say \\"\\x01params\\x01"`
-  const { out, keys, errors } = tokens.neutralizeTokens(src, lookup)
-  assert.equal(out, src)
-  assert.equal(keys.size, 0)
-  assert.equal(errors.length, 2)
-  assert.match(errors[0], /"plain" is part of a larger literal/)
-})
 
 test('neutralizeChunk: lookups index the chunk table, @locale reads the document', () => {
   const rel = 'chunks/a.js'
@@ -782,13 +757,46 @@ test('versionedName keeps the name shape and changes with content and rewrite ve
   assert.equal(versionedName('chunks/a.js', 'one'), null)
 })
 
-test('emit: refuses tokens it cannot turn into lookups and leaves the build untouched', () => {
-  const chunk = `x("pre \\x01plain\\x01")`
-  const distDir = fakeBuild({ 'static/chunks/a.js': chunk, 'static/css/a.css': `a{content:"\\x01plain\\x01"}` })
-  assert.throws(() => emitUrlLocaleAssets(settings(distDir)), /larger literal[\s\S]*CSS|CSS[\s\S]*larger literal/)
+test('emit: refuses tokens it cannot turn into lookups, names their source files and leaves the build untouched', () => {
+  const chunk = 'tag`pre \\x01plain\\x01`;x("\\x01status.open\\x01");tag`\\x01status.open\\x01`;tag`\\x01gone\\x01`'
+  const app = fakeBuild({
+    'package.json': '{}',
+    'package-lock.json': '{}',
+    'components/Shelf.jsx': "import { t } from 'next-dialect'\n\nexport const shelf = () => tag`pre ${t('plain')}`\n",
+    'components/Status.tsx': 'import { t } from "next-dialect"\nexport const status = (s) => tag`${t(`status.${s}`)}`\n',
+    'components/Unrelated.jsx': "export const plain = 'plain'\n",
+    'node_modules/lib/index.js': "import { t } from 'next-dialect'\nt('plain')\n",
+    '.next/static/chunks/a.js': chunk,
+    '.next/static/css/a.css': `a{content:"\\x01plain\\x01"}`,
+  })
+  const distDir = path.join(app, '.next')
+  assert.throws(() => emitUrlLocaleAssets(settings(distDir)), ({ message }) => {
+    assert.match(message, /chunks\/a\.js: token "plain" \(used in components\/Shelf\.jsx:3\) is part of a tagged template/)
+    assert.match(message, /chunks\/a\.js: token "status\.open" \(used in components\/Status\.tsx:2\) is part of a tagged template/)
+    assert.match(message, /chunks\/a\.js: token "gone" \(source file not found\)/)
+    assert.match(message, /css\/a\.css: token "plain" \(used in components\/Shelf\.jsx:3\) is in CSS/)
+    return true
+  })
   assert.equal(fs.readFileSync(path.join(distDir, 'static/chunks/a.js'), 'utf8'), chunk)
   assert.ok(!fs.existsSync(path.join(distDir, URL_LOCALE_MANIFEST)))
-  fs.rmSync(distDir, { recursive: true })
+  fs.rmSync(app, { recursive: true })
+})
+
+test('emit: sources are still named for a chunk that fails after chunks sharing a hash were renamed', () => {
+  const page = (dir) => `.next/static/chunks/app/${dir}/page-${SHARED_HASH}.js`
+  const app = fakeBuild({
+    'package.json': '{}',
+    'package-lock.json': '{}',
+    'components/Shelf.jsx': "import { t } from 'next-dialect'\nexport const shelf = () => tag`${t('plain')}`\n",
+    [page('shop')]: 'x("\\x01plain\\x01")',
+    [page('stand')]: 'y("\\x01plain\\x01")',
+  })
+  const distDir = path.join(app, '.next')
+  emitUrlLocaleAssets(settings(distDir))
+  assert.ok(!fs.existsSync(path.join(app, page('shop'))))
+  fs.writeFileSync(path.join(distDir, 'static/chunks/late.js'), 'tag`\\x01plain\\x01`')
+  assert.throws(() => emitUrlLocaleAssets(settings(distDir)), /late\.js: token "plain" \(used in components\/Shelf\.jsx:2\) is part of a tagged template/)
+  fs.rmSync(app, { recursive: true })
 })
 
 const req = (url, headers = {}) =>

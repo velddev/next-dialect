@@ -25,18 +25,22 @@ const config = withDialect(
     messagesPattern: '{locale}/messages.json',
     localeSource: 'url',
     types: { output: './types/dialect-messages.d.ts' },
+    timeZone: 'Europe/Amsterdam',
   }
 )
 const output: 'export' = config.output
 const asNext: NextConfig = config
 const resolved: ResolvedDialectOptions = config[DIALECT_CONFIG]
 const source: 'cookie' | 'url' = resolved.localeSource
+const timeZone: string | undefined = resolved.timeZone
 const transpiled: string[] = config.transpilePackages
 const rules: NextConfig = { turbopack: { rules: { [TURBOPACK_GLOB]: turbopackRules() } } }
 
 withDialect({}, { locales: ['en'], types: false, localeSource: 'cookie' })
 // @ts-expect-error
 withDialect({}, {})
+// @ts-expect-error
+withDialect({}, { locales: ['en'], timeZone: 60 })
 // @ts-expect-error
 withDialect({}, { locales: ['en'], localeSource: 'path' })
 // @ts-expect-error
@@ -69,7 +73,7 @@ const id: string = chunkId('chunks/app/page.js')
 const urls: string[] = segmentTableUrls(currentUrlLocaleState(), 'en', '[locale]/page')
 const matches: boolean = matchesSegment('/[locale]/page', '[locale]/page')
 
-export { output, asNext, source, transpiled, rules, id, urls, matches }
+export { output, asNext, source, timeZone, transpiled, rules, id, urls, matches }
 
 const serverOptions: DialectServerOptions = { port: 3000, dialect: { locales: ['en', 'nl'], defaultLocale: 'en' } }
 const server: Promise<import('node:http').Server> = createDialectServer(serverOptions)

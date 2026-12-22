@@ -31,13 +31,12 @@ const { measureTranslationBytes, overBudget } = await import(
 const DIALECT_PAGE_GZIP_BOUND = { cookie: 10 * 1024, url: 12 * 1024 }
 
 const NEXT_BIN = path.join(repo, 'node_modules', 'next', 'dist', 'bin', 'next')
-const DIALECT_BIN = path.join(repo, 'node_modules', 'next-dialect', 'bin', 'next-dialect.mjs')
 
 const ALL_TARGETS = [
-  { name: 'next-intl', build: NEXT_BIN, note: 'large next-intl app, full catalog in NextIntlClientProvider' },
-  { name: 'next-intl-pick', build: NEXT_BIN, note: "per-route message pick: each layout/page provider gets only its client keys" },
-  { name: 'dialect-cookie', build: DIALECT_BIN, note: "next-dialect native t(), cookie locale, proxy.js substitutes chunks" },
-  { name: 'dialect-url', build: DIALECT_BIN, note: "next-dialect native t(), localeSource: 'url', per-segment locale tables" },
+  { name: 'next-intl', note: 'large next-intl app, full catalog in NextIntlClientProvider' },
+  { name: 'next-intl-pick', note: "per-route message pick: each layout/page provider gets only its client keys" },
+  { name: 'dialect-cookie', note: "next-dialect native t(), cookie locale, proxy.js substitutes chunks" },
+  { name: 'dialect-url', note: "next-dialect native t(), localeSource: 'url', per-segment locale tables" },
 ]
 const TARGETS = ALL_TARGETS.filter((t) => !only || only.includes(t.name))
 const COOKIE_ARTIFACTS = ALL_TARGETS.find((t) => t.name === 'dialect-cookie')
@@ -264,7 +263,7 @@ for (const t of builds) {
     console.log(`  ${t.name}: building${measured ? '' : ' (artifacts only)'}…`)
     fs.rmSync(path.join(dir, '.next'), { recursive: true, force: true })
     const buildTimer = startTimer()
-    const b = run(process.execPath, [t.build, 'build'], dir)
+    const b = run(process.execPath, [NEXT_BIN, 'build'], dir)
     entry.buildMs = buildTimer()
     assert.ok(b.ok, `${t.name} build failed\n${b.out.slice(-2000)}`)
   }
@@ -272,7 +271,7 @@ for (const t of builds) {
 }
 
 if (needsCookieArtifacts) {
-  const measured = measureTranslationBytes({
+  const measured = await measureTranslationBytes({
     distDir: path.join(app, 'dialect-cookie', '.next'),
     messages: messagesDir,
     locales: MEASURED_LOCALES,

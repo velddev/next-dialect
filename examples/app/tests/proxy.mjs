@@ -183,7 +183,7 @@ await test('as-needed: a non-default locale keeps its prefix', async () => {
 
 const measure = await import('../../../packages/next-dialect/src/url-locale-measure.mjs')
 await test('estimated url mode costs cookie mode at most its runtime plus per-table, per-lookup, lazy-chunk and runtime budgets', async () => {
-  const bytes = measure.measureTranslationBytes({ ...settings, distDir: path.join(root, '.next') })
+  const bytes = await measure.measureTranslationBytes({ ...settings, distDir: path.join(root, '.next') })
   const pages = Object.entries(bytes.pages).filter(([, byLocale]) => byLocale.en.lookups)
   assert.ok(pages.length >= 2, 'expected string-bearing pages in the build')
   for (const [page, byLocale] of pages) {
