@@ -55,49 +55,7 @@ if (cmd === 'build') {
     process.exit(fork.status || 0)
   }
 
-  // Server deployment: chunks stay as built; `next-dialect start` rewrites
-  // the localized ones per request. Report fallbacks so build-time
-  // resolution does not hide missing translations.
-  const catalogs = createRequire(import.meta.url)('../src/compiler/catalog.cjs')
-  for (const locale of dialect.locales) {
-    const missing = catalogs.missingKeys(
-      process.env.DIALECT_MESSAGES,
-      locale,
-      dialect.defaultLocale
-    )
-    if (missing.length) {
-      console.log(
-        `next-dialect: ${locale} is missing ${missing.length} key(s), using ${dialect.defaultLocale}: ${missing
-          .slice(0, 8)
-          .join(', ')}${missing.length > 8 ? ', …' : ''}`
-      )
-    }
-  }
-  if (dialect.localeSource === 'url') {
-    const { emitUrlLocaleAssets } = await import(
-      new URL('../src/url-locale-build.mjs', import.meta.url).href
-    )
-    const { measureTranslationBytes } = await import(
-      new URL('../src/url-locale-measure.mjs', import.meta.url).href
-    )
-    const settings = {
-      distDir: path.resolve(cwd, cfg.distDir || '.next'),
-      messages: process.env.DIALECT_MESSAGES,
-      locales: dialect.locales,
-      defaultLocale: dialect.defaultLocale,
-      assetPrefix: process.env.DIALECT_ASSET_PREFIX,
-    }
-    const estimate = measureTranslationBytes(settings)
-    if (Object.keys(estimate.files.chunks).length) {
-      fs.writeFileSync(path.join(settings.distDir, 'dialect-url-estimate.json'), JSON.stringify(estimate, null, 2))
-    }
-    const report = emitUrlLocaleAssets(settings)
-    console.log(
-      `next-dialect: ${report.neutralized} chunk(s) made locale-neutral, ${report.tables} ` +
-        `per-chunk table(s) across ${dialect.locales.length} locale(s) — serve with \`next start\`.`
-    )
-    process.exit(0)
-  }
+  if (dialect.localeSource === 'url') process.exit(0)
   console.log('next-dialect: build ready — run `next-dialect start` to serve it.')
 } else if (cmd === 'start') {
   const { createDialectServer } = await import(new URL('../src/server.mjs', import.meta.url).href)

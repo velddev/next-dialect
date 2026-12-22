@@ -4,6 +4,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import typegen from './compiler/types.cjs'
+import { productionCompileHook } from './production-compile.mjs'
 
 const LOADER = fileURLToPath(new URL('./loader.cjs', import.meta.url))
 
@@ -77,6 +78,18 @@ export function withDialect(nextConfig = {}, dialect = {}) {
   const cfg = {
     ...nextConfig,
     transpilePackages: [...new Set([...(nextConfig.transpilePackages || []), 'next-dialect'])],
+    compiler: {
+      ...nextConfig.compiler,
+      runAfterProductionCompile: productionCompileHook({
+        localeSource: d.localeSource,
+        messages: process.env.DIALECT_MESSAGES,
+        locales: d.locales,
+        defaultLocale: d.defaultLocale,
+        assetPrefix: process.env.DIALECT_ASSET_PREFIX,
+        staticExport: nextConfig.output === 'export',
+        userHook: nextConfig.compiler?.runAfterProductionCompile,
+      }),
+    },
   }
 
   if (d.compiler === 'loader') {

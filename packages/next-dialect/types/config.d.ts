@@ -43,8 +43,11 @@ export type TurbopackRule = Exclude<TurbopackRules[string], unknown[]>
 
 export declare function turbopackRules(): TurbopackRule[]
 
+type CompilerOptions = NonNullable<NextConfig['compiler']>
+
 export type DialectNextConfig<C extends NextConfig> = C &
   Required<Pick<NextConfig, 'transpilePackages'>> & {
+    compiler: Required<Pick<CompilerOptions, 'runAfterProductionCompile'>>
     readonly [DIALECT_CONFIG]: ResolvedDialectOptions
   }
 

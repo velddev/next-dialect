@@ -125,6 +125,34 @@ try {
     }
   })
 
+  const BUILD_RECORDS = ['dialect-url-locale.json', 'dialect-url-estimate.json']
+  const shipped = walk(distDir).filter(
+    (f) => !f.startsWith(path.join(distDir, 'cache') + path.sep) && !BUILD_RECORDS.includes(path.basename(f))
+  )
+  await test('no file of the finished build, prerendered ones included, names a tokenized chunk', () => {
+    const tokenized = Object.keys(manifest.servedAs).flatMap((r) => [r, encodeURI(r)])
+    for (const f of shipped) {
+      const content = fs.readFileSync(f, 'utf8')
+      for (const from of tokenized) assert.ok(!content.includes(from), `${f} names ${from}`)
+    }
+  })
+  await test('prerendered HTML and RSC payloads name existing files, and their own locale table', () => {
+    const prerendered = shipped.filter((f) => /server[\\/]app[\\/].*\.(html|rsc)$/.test(f))
+    for (const locale of ['en', 'nl']) {
+      for (const ext of ['.html', '.rsc']) {
+        const f = path.join(distDir, 'server', 'app', locale + ext)
+        assert.ok(prerendered.includes(f), f)
+        const content = fs.readFileSync(f, 'utf8')
+        for (const url of homeTables(locale)) assert.ok(content.includes(url), `${f} lacks ${url}`)
+      }
+    }
+    for (const f of prerendered) {
+      for (const [, asset] of fs.readFileSync(f, 'utf8').matchAll(/\/_next\/static\/([^"'\\?\s]+\.(?:js|css))/g)) {
+        assert.ok(fs.existsSync(path.join(staticDir, decodeURI(asset))), `${f} names missing ${asset}`)
+      }
+    }
+  })
+
   const estimate = JSON.parse(fs.readFileSync(path.join(distDir, 'dialect-url-estimate.json'), 'utf8'))
   await test('the build-time byte estimate matches what the server really sends', async () => {
     assert.match(estimate.estimate, /modelled from a cookie-mode/)

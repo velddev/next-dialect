@@ -82,7 +82,7 @@ test('babel compiler front-end registers no bundler rules', () => {
 test('dialect settings ride on a symbol, invisible to Next config validation', () => {
   const cfg = withDialect({ output: 'export' }, dialect)
   assert.deepEqual(cfg[DIALECT_CONFIG].locales, ['en', 'nl'])
-  assert.deepEqual(Object.keys(cfg).sort(), ['output', 'transpilePackages', 'turbopack', 'webpack'])
+  assert.deepEqual(Object.keys(cfg).sort(), ['compiler', 'output', 'transpilePackages', 'turbopack', 'webpack'])
   assert.equal(process.env.DIALECT_MESSAGES, FIXTURES)
 })
 
