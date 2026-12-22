@@ -2,8 +2,9 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { once } from 'node:events'
 import { createRequire } from 'node:module'
-import { spawnSync } from 'node:child_process'
+import { Session } from 'node:inspector/promises'
 import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -11,6 +12,12 @@ const FIXTURE = path.join(HERE, 'fixtures', 'types')
 const COMMITTED = path.join(HERE, 'types', 'dialect-messages.d.ts')
 const SCRATCH = fs.mkdtempSync(path.join(HERE, '.scratch-types-'))
 after(() => fs.rmSync(SCRATCH, { recursive: true, force: true }))
+
+const TYPE_CHECK_BUDGETS = [
+  { keys: 500, compilerCalls: 17_000_000 },
+  { keys: 1000, compilerCalls: 38_000_000 },
+  { keys: 5000, types: 220_000, instantiations: 2_200_000 },
+]
 
 process.env.DIALECT_MESSAGES_PATTERN = '{locale}/messages.json'
 
@@ -145,7 +152,22 @@ test('withDialect generates the declarations, honours output and types: false', 
   )
 })
 
-test('dev mode regenerates when the default-locale catalog changes', async () => {
+async function regenerationAfter(t, file, edit) {
+  const witness = fs.watch(path.dirname(file))
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  try {
+    const seen = once(witness, 'change')
+    edit()
+    await seen
+    await new Promise(setImmediate)
+    t.mock.timers.runAll()
+  } finally {
+    t.mock.timers.reset()
+    witness.close()
+  }
+}
+
+test('dev mode regenerates when the default-locale catalog changes', async (t) => {
   const messages = path.join(SCRATCH, 'watched')
   fs.mkdirSync(path.join(messages, 'en'), { recursive: true })
   const file = path.join(messages, 'en', 'messages.json')
@@ -153,15 +175,11 @@ test('dev mode regenerates when the default-locale catalog changes', async () =>
   const output = path.join(SCRATCH, 'watched.d.ts')
   typegen.setupTypes({ messages, defaultLocale: 'en', types: { output } }, { watch: true })
   assert.ok(!fs.readFileSync(output, 'utf8').includes('"b"'))
-  fs.writeFileSync(file, JSON.stringify({ a: 'A', b: 'Hi {who}' }))
-  const deadline = Date.now() + 5000
-  while (!fs.readFileSync(output, 'utf8').includes('"b": { params: { "who": string | number }')) {
-    assert.ok(Date.now() < deadline, 'declarations were not regenerated')
-    await new Promise((r) => setTimeout(r, 25))
-  }
+  await regenerationAfter(t, file, () => fs.writeFileSync(file, JSON.stringify({ a: 'A', b: 'Hi {who}' })))
+  assert.ok(fs.readFileSync(output, 'utf8').includes('"b": { params: { "who": string | number }'), 'declarations were not regenerated')
 })
 
-test('dev mode recovers when the catalog starts out invalid', async () => {
+test('dev mode recovers when the catalog starts out invalid', async (t) => {
   const messages = path.join(SCRATCH, 'recovering')
   fs.mkdirSync(path.join(messages, 'en'), { recursive: true })
   const file = path.join(messages, 'en', 'messages.json')
@@ -172,56 +190,83 @@ test('dev mode recovers when the catalog starts out invalid', async () => {
   try {
     assert.equal(typegen.setupTypes({ messages, defaultLocale: 'en', types: { output } }, { watch: true }), null)
     assert.ok(!fs.existsSync(output))
-    fs.writeFileSync(file, JSON.stringify({ a: 'Hi {who}' }))
-    const deadline = Date.now() + 5000
-    while (!fs.existsSync(output) || !fs.readFileSync(output, 'utf8').includes('"a": { params: { "who": string | number }')) {
-      assert.ok(Date.now() < deadline, 'declarations were not generated after the catalog was fixed')
-      await new Promise((r) => setTimeout(r, 25))
-    }
+    await regenerationAfter(t, file, () => fs.writeFileSync(file, JSON.stringify({ a: 'Hi {who}' })))
+    assert.ok(fs.existsSync(output), 'declarations were not generated after the catalog was fixed')
+    assert.ok(fs.readFileSync(output, 'utf8').includes('"a": { params: { "who": string | number }'))
   } finally {
     console.warn = warn
   }
 })
 
-test('a template over a 5,000-key namespace type-checks quickly', () => {
-  const dir = path.join(SCRATCH, 'large')
+const TEMPLATE_USAGE = [
+  "import { t } from 'next-dialect'",
+  'const s = String(Math.random())',
+  't(`big.k${s}`, { name: 1, count: 2 })',
+  't.rich(`big.k${s}`, { name: 1, count: 2, b: (c) => c })',
+  't("big.k0", { name: "Ada", count: 2 })',
+  't.rich("big.k1", { name: "Ada", count: 2, b: (c) => c })',
+  '// @ts-expect-error',
+  't("big.k0", { name: "Ada", count: "2" })',
+  '// @ts-expect-error',
+  't(`big.k${s}`, { name: 1 })',
+  '// @ts-expect-error',
+  't.rich(`big.k${s}`, { name: 1, count: 2 })',
+  '// @ts-expect-error',
+  't(`small.${s}`)',
+  '',
+].join('\n')
+
+function largeNamespaceProgram(ts, keys) {
+  const dir = path.join(SCRATCH, `large-${keys}`)
   fs.mkdirSync(dir)
   const catalog = {}
-  for (let i = 0; i < 5000; i++) {
+  for (let i = 0; i < keys; i++) {
     catalog[`big.k${i}`] = i % 2 ? `Hi {name}, {count, plural, one {# item} other {# items}} <b>${i}</b>` : `Plain ${i} {name} {count, number}`
   }
   fs.writeFileSync(path.join(dir, 'dialect-messages.d.ts'), typegen.renderDeclarations(catalog))
-  fs.writeFileSync(
-    path.join(dir, 'usage.ts'),
-    [
-      "import { t } from 'next-dialect'",
-      'const s = String(Math.random())',
-      't(`big.k${s}`, { name: 1, count: 2 })',
-      't.rich(`big.k${s}`, { name: 1, count: 2, b: (c) => c })',
-      't("big.k0", { name: "Ada", count: 2 })',
-      't.rich("big.k1", { name: "Ada", count: 2, b: (c) => c })',
-      '// @ts-expect-error',
-      't("big.k0", { name: "Ada", count: "2" })',
-      '// @ts-expect-error',
-      't(`big.k${s}`, { name: 1 })',
-      '// @ts-expect-error',
-      't.rich(`big.k${s}`, { name: 1, count: 2 })',
-      '// @ts-expect-error',
-      't(`small.${s}`)',
-      '',
-    ].join('\n')
-  )
-  fs.writeFileSync(
-    path.join(dir, 'tsconfig.json'),
-    JSON.stringify({
-      extends: '../../types/tsconfig.json',
-      files: ['dialect-messages.d.ts', 'usage.ts'],
-    })
-  )
-  const tsc = require_.resolve('typescript/bin/tsc')
-  const started = Date.now()
-  const run = spawnSync(process.execPath, [tsc, '-p', dir], { encoding: 'utf8', timeout: 60000 })
-  const elapsed = Date.now() - started
-  assert.equal(run.status, 0, run.stdout + run.stderr)
-  assert.ok(elapsed < 15000, `tsc took ${elapsed} ms`)
+  fs.writeFileSync(path.join(dir, 'usage.ts'), TEMPLATE_USAGE)
+  const config = { extends: '../../types/tsconfig.json', files: ['dialect-messages.d.ts', 'usage.ts'] }
+  const { fileNames, options, errors } = ts.parseJsonConfigFileContent(config, ts.sys, dir)
+  assert.deepEqual(errors, [])
+  const program = ts.createProgram(fileNames, options)
+  program.getTypeChecker()
+  return program
+}
+
+function typeErrors(ts, program) {
+  return ts.getPreEmitDiagnostics(program).map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))
+}
+
+async function countCalls(file, work) {
+  const session = new Session()
+  session.connect()
+  try {
+    await session.post('Profiler.enable')
+    await session.post('Profiler.startPreciseCoverage', { callCount: true, detailed: false })
+    work()
+    const { result } = await session.post('Profiler.takePreciseCoverage')
+    const functions = result.filter(({ url }) => url.endsWith(path.basename(file))).flatMap((script) => script.functions)
+    return functions.reduce((sum, { ranges }) => sum + ranges[0].count, 0)
+  } finally {
+    session.disconnect()
+  }
+}
+
+function countTypes(program, work) {
+  work()
+  return { types: program.getTypeCount(), instantiations: program.getInstantiationCount() }
+}
+
+test('a template over a 5,000-key namespace costs a bounded amount of type-checking work', async () => {
+  const ts = require_('typescript')
+  const compiler = require_.resolve('typescript')
+  for (const { keys, ...budgets } of TYPE_CHECK_BUDGETS) {
+    const program = largeNamespaceProgram(ts, keys)
+    const check = () => assert.deepEqual(typeErrors(ts, program), [])
+    const spent = 'compilerCalls' in budgets ? { compilerCalls: await countCalls(compiler, check) } : countTypes(program, check)
+    for (const [work, budget] of Object.entries(budgets)) {
+      assert.ok(spent[work] > 0, `TypeScript reported no ${work} for ${keys} keys`)
+      assert.ok(spent[work] <= budget, `${keys} keys took ${spent[work]} ${work}, over the budget of ${budget}`)
+    }
+  }
 })

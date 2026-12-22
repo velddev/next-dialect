@@ -1,4 +1,4 @@
-export function installUrlTables(locale, base, waitMs = 4000) {
+export function installUrlTables(locale, base, waitMs = 120000) {
   const D = (self.__DIALECT__ = self.__DIALECT__ || [])
   D.locale = locale
   D.b = base
@@ -7,6 +7,11 @@ export function installUrlTables(locale, base, waitMs = 4000) {
   const stores = (D.c = D.c || {})
   const pending = {}
   const failed = {}
+  const presentAtInstall = new Set(document.scripts)
+  const settledScripts = new WeakSet()
+  const onSettled = (target, listener, capture) =>
+    ['load', 'error'].forEach((type) => target.addEventListener(type, listener, capture))
+  onSettled(document, (e) => settledScripts.add(e.target), true)
   const store = (b) => (stores[b] = stores[b] || {})
 
   const settle = (key) => {
@@ -32,15 +37,13 @@ export function installUrlTables(locale, base, waitMs = 4000) {
     const script = document.createElement('script')
     script.src = b + id + '.js'
     script.async = true
-    script.addEventListener('load', () => fail(b, id, script.src + ' registered no messages'))
-    script.addEventListener('error', () => fail(b, id, script.src + ' failed to load'))
-    const entry = pending[b + id]
-    clearTimeout(entry.timer)
-    entry.timer = setTimeout(() => fail(b, id, script.src + ' timed out'), waitMs)
+    onSettled(script, (e) => fail(b, id, script.src + (e.type == 'load' ? ' registered no messages' : ' failed to load')))
     document.head.appendChild(script)
   }
   const finished = (script) =>
-    typeof performance != 'undefined' && performance.getEntriesByName(script.src).length > 0
+    settledScripts.has(script) ||
+    (presentAtInstall.has(script) &&
+      (document.readyState == 'complete' || performance.getEntriesByName(script.src).length > 0))
 
   const need = (b, id) => {
     const key = b + id
@@ -50,6 +53,7 @@ export function installUrlTables(locale, base, waitMs = 4000) {
     ))
     const promise = new Promise((done) => (entry.done = done))
     entry.then = promise.then.bind(promise)
+    entry.timer = setTimeout(() => fail(b, id, key + '.js timed out'), waitMs)
 
     const listed = [...document.querySelectorAll(`script[src^="${b}"]`)].find((s) =>
       s.getAttribute('src').slice(b.length, -3).split('-').includes(id)
@@ -61,9 +65,8 @@ export function installUrlTables(locale, base, waitMs = 4000) {
       fellBack = true
       loadOwn(b, id)
     }
-    listed.addEventListener('load', fallBack)
-    listed.addEventListener('error', fallBack)
-    entry.timer = setTimeout(fallBack, waitMs)
+    onSettled(listed, fallBack)
+    if (presentAtInstall.has(listed)) self.addEventListener('load', fallBack)
   }
 
   const queued = D.splice(0)

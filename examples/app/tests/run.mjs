@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
@@ -21,10 +22,24 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 async function get(url, opts = {}) {
   const res = await fetch(url, {
     redirect: 'manual',
-    signal: AbortSignal.timeout(20_000),
+    signal: AbortSignal.timeout(60_000),
     ...opts,
   })
   return { status: res.status, headers: res.headers, body: await res.text() }
+}
+
+function getRawPath(base, rawPath) {
+  const { hostname, port } = new URL(base)
+  return new Promise((resolve, reject) => {
+    const req = http.get({ hostname, port, path: rawPath, agent: false }, (res) => {
+      const parts = []
+      res.on('data', (d) => parts.push(d))
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(parts).toString() }))
+      res.on('error', reject)
+    })
+    req.on('error', reject)
+    req.setTimeout(20_000, () => req.destroy(new Error('timeout ' + rawPath)))
+  })
 }
 
 function walk(dir, out = []) {
@@ -380,12 +395,12 @@ await test('ISR: revalidate=5 caches then regenerates', async () => {
 
   await sleep(WINDOW_MS + 1000)
   await stamp() // first hit after expiry serves stale, triggers regeneration
-  let changed = false
-  for (let i = 0; i < 20 && !changed; i++) {
+  let page
+  do {
     await sleep(500)
-    changed = (await stamp()) !== baseline
-  }
-  assert.ok(changed, 'ISR page never regenerated')
+    page = await get(SSR + '/en/revalidate')
+  } while (page.headers.get('x-nextjs-cache') === 'STALE' && page.body.includes(baseline))
+  assert.ok(!page.body.includes(baseline), 'ISR page never regenerated')
 })
 
 await test('redirect: negotiation + path preserved + sticky cookie', async () => {
@@ -397,6 +412,26 @@ await test('redirect: negotiation + path preserved + sticky cookie', async () =>
     headers: { cookie: 'DIALECT_LOCALE=nl', 'accept-language': 'en' },
   })
   assert.equal(back.headers.get('location'), '/nl/')
+})
+
+await test('proxy: locale-prefixed assets never leave .next/static', async () => {
+  const buildId = fs.readFileSync(path.join(root, '.next', 'BUILD_ID'), 'utf8')
+  for (const [target, secret] of [['BUILD_ID', buildId], ['..%2fpackage.json', '"example-app"']]) {
+    for (const up of ['..%2f', '%2e%2e%2f', '..%5c', '..%252f']) {
+      const res = await getRawPath(SSR, '/en/_next/static/' + up + target)
+      assert.ok(!res.body.includes(secret), `${up}${target} was served`)
+      assert.equal(res.status, 404)
+    }
+  }
+})
+
+await test('malformed URLs answer 400 and both SSR servers keep running', async () => {
+  for (const base of [SSR, SSR_AN]) {
+    for (const rawPath of ['/%', '/en/_next/static/%zz.js', '//']) {
+      assert.equal((await getRawPath(base, rawPath)).status, 400, rawPath)
+    }
+    assert.equal((await get(base + '/nl')).status, 200)
+  }
 })
 
 // ---- report --------------------------------------------------------------

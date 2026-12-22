@@ -5,8 +5,8 @@
   "scripts": {
     "build": "next build",
     "start": "next start",
-    "test": "npm run build && node tests/http.mjs && node tests/rebuild.mjs && node tests/rebuild.mjs --babel && playwright test",
-    "test:webpack": "npm run build -- --webpack && node tests/http.mjs && node tests/rebuild.mjs --webpack && node tests/rebuild.mjs --webpack --babel && playwright test",
+    "test": "node ../shared/steps.mjs build test:http test:rebuild \"test:rebuild -- --babel\" test:e2e --",
+    "test:webpack": "node ../shared/steps.mjs \"build -- --webpack\" test:http \"test:rebuild -- --webpack\" \"test:rebuild -- --webpack --babel\" test:e2e --",
     "test:http": "node tests/http.mjs",
     "test:rebuild": "node tests/rebuild.mjs",
     "test:e2e": "playwright test"

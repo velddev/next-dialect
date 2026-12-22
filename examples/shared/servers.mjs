@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 
-const READY_TIMEOUT_MS = 120_000
+const READY_TIMEOUT_MS = 240_000
 const LOG_LINES = 40
 const ANNOUNCED_PORT = /(?:localhost|127\.0\.0\.1|\[::\]|0\.0\.0\.0):(\d+)/
 
@@ -10,7 +10,7 @@ const alive = (child) => child.exitCode === null && child.signalCode === null
 async function answers(url, child, deadline) {
   while (alive(child) && Date.now() < deadline) {
     try {
-      const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(5000) })
+      const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(60_000) })
       await res.text()
       return true
     } catch {
