@@ -5,14 +5,16 @@ import { withDialect } from 'next-dialect/config'
 const here = path.dirname(fileURLToPath(import.meta.url))
 
 export default withDialect(
-  { turbopack: { root: path.join(here, '..', '..') } },
+  {
+    output: 'export',
+    basePath: process.env.EXPORT_BASE_PATH || undefined,
+    distDir: process.env.EXPORT_DIST_DIR || undefined,
+    turbopack: { root: path.join(here, '..', '..') },
+  },
   {
     locales: ['en', 'nl'],
     defaultLocale: 'en',
-    messages: path.join(here, '..', 'app', 'messages'),
+    messages: '../app/messages',
     messagesPattern: '{locale}/messages.json',
-    localePrefix: 'always',
-    localeSource: 'url',
-    compiler: process.env.EXAMPLE_COMPILER,
   }
 )

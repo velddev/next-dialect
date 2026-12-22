@@ -3,6 +3,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
+import vm from 'node:vm'
 import zlib from 'node:zlib'
 import { createRequire } from 'node:module'
 import { startServer } from '../../shared/servers.mjs'
@@ -68,7 +69,7 @@ const server = await startServer({
   name: 'next16-url next start',
   args: (port) => [NEXT_BIN, 'start', '-p', String(port)],
   cwd: root,
-  env: { NODE_ENV: 'production' },
+  env: { NODE_ENV: 'production', TZ: 'Pacific/Kiritimati' },
   readyPath: '/en',
 })
 
@@ -152,6 +153,41 @@ try {
     }
   })
 
+  await test('pages rendering the same client component each name their own existing page chunk', async () => {
+    const pageChunks = ['shop', 'stand'].map((dir) =>
+      Object.keys(manifest.servedAs).find((r) => r.startsWith(`chunks/app/[locale]/${dir}/page-`))
+    )
+    const webpack = jsFiles.some((f) => /^chunks\/webpack-/.test(rel(f)))
+    if (webpack) {
+      const [shopHash, standHash] = pageChunks.map((r) => r.match(/page-([0-9a-f]+)\.js$/)[1])
+      assert.equal(shopHash, standHash, 'the two pages no longer cover a shared content hash')
+    }
+    for (const [i, dir] of ['shop', 'stand'].entries()) {
+      const html = (await get('/nl/' + dir)).body.toString()
+      if (webpack) assert.ok(html.includes(encodeURI(served(pageChunks[i]))), served(pageChunks[i]))
+      const named = new Set([...html.matchAll(/\/?(static\/chunks\/[^"'\\?\s]+\.js)/g)].map((m) => m[1]))
+      assert.ok(named.size > 0)
+      for (const url of named) assert.equal((await get('/_next/' + url)).status, 200, url)
+    }
+  })
+  await test('every chunk with lookups is valid JavaScript and names only the keys t.dynamic compares', () => {
+    const keys = new Set(Object.values(manifest.chunks).flat().filter((key) => key !== '@locale' && !key.startsWith('errors.')))
+    assert.ok(withStrings.some((r) => ['shop.title', 'shop.soldOut', 'nav.shop'].every((key) => manifest.chunks[r].includes(key))), 'the literals page compiled its messages')
+    for (const f of neutral) {
+      const code = fs.readFileSync(f, 'utf8')
+      assert.doesNotThrow(() => new vm.Script(code, { filename: f }))
+      assert.doesNotMatch(code, /[\w$]self\.__DIALECT__/, f)
+      for (const key of keys) assert.ok(!code.includes(key), `${f} names ${key}`)
+    }
+  })
+  await test('messages joined to other text render in the server HTML of each locale', async () => {
+    for (const [locale, title, link] of [['en', 'Shop', 'Visit the shop'], ['nl', 'Winkel', 'Naar de winkel']]) {
+      const html = (await get(`/${locale}/literals`)).body.toString()
+      assert.ok(html.includes(`title="${title} (1)"`))
+      assert.match(html, new RegExp(`<a href="/${locale}/shop"[^>]*>${link}</a>`))
+    }
+  })
+
   const estimate = JSON.parse(fs.readFileSync(path.join(distDir, 'dialect-url-estimate.json'), 'utf8'))
   await test('the build-time byte estimate matches what the server really sends', async () => {
     assert.match(estimate.estimate, /modelled from a cookie-mode/)
@@ -232,6 +268,19 @@ try {
     }
   })
 
+  await test('messages follow ICU quoting, and dates use the configured time zone, not the one of the server', async () => {
+    for (const [locale, quoted, opens] of [
+      ['en', 'It&#x27;s Ada&#x27;s {turn}', /Opens January 1, 2026 at 1:00\sAM/g],
+      ['nl', 'Nu is &#x27;t Ada&#x27;s {beurt}', /Opent op 1 januari 2026 om 01:00/g],
+    ]) {
+      const prerendered = (await get(`/${locale}`)).body.toString()
+      const perRequest = (await get(`/${locale}/dynamic`)).body.toString()
+      assert.ok(prerendered.includes(quoted) && perRequest.includes(quoted), quoted)
+      assert.ok(prerendered.match(opens), `${locale} prerendered`)
+      assert.ok(perRequest.match(opens)?.length >= 2, `${locale} per request`)
+    }
+  })
+
   for (const url of ['/nl', homeTables('nl')[0], pageChunk]) {
     await test(`${url}: Next compresses it, and the decompressed bytes are the identity bytes`, async () => {
       const gz = await get(url, { 'accept-encoding': 'gzip' })
@@ -247,6 +296,49 @@ try {
       assert.match((await get(url)).headers['cache-control'], /immutable/)
     }
   })
+
+  await test('templates render their own server text in the locale of the URL', async () => {
+    for (const [locale, section, streamed] of [
+      ['en', 'You are browsing in English', 'Loaded while you wait'],
+      ['nl', 'Je bekijkt de site in het Nederlands', 'Geladen terwijl je wacht'],
+    ]) {
+      for (const page of ['', '/dynamic', '/browse', '/streamed']) {
+        const { status, body } = await get(`/${locale}${page}`)
+        assert.equal(status, 200)
+        assert.ok(body.toString().includes(`<p data-testid="template">${section}</p>`), `${locale}${page}`)
+        if (page === '/streamed') assert.ok(body.toString().includes(`<p data-testid="streamed-template">${streamed}</p>`))
+      }
+    }
+  })
+
+  const NOT_FOUND_TITLES = { en: 'Page not found', nl: 'Pagina niet gevonden' }
+  const NOT_FOUND_BODIES = { en: 'There is nothing at this address.', nl: 'Op dit adres staat niets.' }
+  const notFoundPaths = [
+    ['/none.png', 'en', 'an unknown segment that skips the proxy'],
+    ['/pictures/none.png', 'en', 'a deeper unknown segment under a catch-all'],
+    ['/none.png/streamed', 'en', 'an unknown segment above a loading boundary'],
+    ...['en', 'nl'].flatMap((locale) => [
+      [`/${locale}/nope`, locale, 'an unmatched path'],
+      [`/${locale}/gone`, locale, 'notFound() from a page'],
+      [`/${locale}/gone/metadata`, locale, 'notFound() from generateMetadata'],
+    ]),
+  ]
+  for (const [url, locale, reason] of notFoundPaths) {
+    await test(`${url}: ${reason} keeps the ${locale} title, noindex and manifest`, async () => {
+      for (const userAgent of ['Mozilla/5.0 Chrome/140', 'Googlebot']) {
+        const { status, body } = await get(url, { 'user-agent': userAgent })
+        const html = body.toString()
+        const markup = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '')
+        if (!url.endsWith('/metadata')) {
+          assert.equal(status, 404)
+          assert.ok(html.includes(NOT_FOUND_BODIES[locale]))
+        }
+        assert.deepEqual(markup.match(/<title>[^<]*<\/title>/g), [`<title>${NOT_FOUND_TITLES[locale]} | next-dialect</title>`])
+        assert.match(markup, /<meta name="robots" content="noindex"/)
+        assert.match(markup, /<link rel="manifest" href="\/site\.webmanifest"/)
+      }
+    })
+  }
 
   await test('composition: next-intl still runs and owns redirects; dialect adds no cookie', async () => {
     const page = await get('/nl')

@@ -26,7 +26,7 @@ for (const scale of scales) {
   run([path.join(repo, 'benchmarks', 'shared', 'gen-messages.mjs'), '--scale', String(scale)], repo)
   run(['gen.mjs'], app)
   run([path.join(app, 'node_modules', 'next', 'dist', 'bin', 'next'), 'build'], app)
-  const measured = measureTranslationBytes({
+  const measured = await measureTranslationBytes({
     distDir: path.join(app, '.next'),
     messages: path.join(repo, 'benchmarks', 'shared', 'messages'),
     locales: ['en', 'nl'],

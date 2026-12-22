@@ -79,7 +79,7 @@ id = "dialect/no-next-intl"
 on = "import"
 severity = "error"
 category = "architecture"
-scope = { include = ["packages/next-dialect/**"] }
+scope = { include = ["packages/next-dialect/**"], exclude = ["packages/next-dialect/test/**"] }
 where = { field = "spec", matches = '^(next-intl|use-intl)(/|$)' }
 message = "next-dialect imports ${spec}"
 
@@ -92,6 +92,13 @@ lang = "javascript"
 path = "packages/next-dialect/src/a.mjs"
 code = "import { useTranslations } from 'next-intl'"
 expect = ["1:1"]
+
+[[rule.tests]]
+name = "a test comparing against next-intl"
+lang = "javascript"
+path = "packages/next-dialect/test/a.test.mjs"
+code = "import { createTranslator } from 'next-intl'"
+expect = []
 
 [[rule]]
 id = "dialect/example-servers-use-start-server"

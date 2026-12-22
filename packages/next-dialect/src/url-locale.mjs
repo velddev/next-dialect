@@ -27,11 +27,6 @@ export function chunkLookup(rel, keys) {
   return (key) => (key === tokens.LOCALE_KEY ? `${GLOBAL}.L()` : `${GLOBAL}.g(${id},${index.get(key)})`)
 }
 
-export function neutralizeChunk(rel, content) {
-  const { keys } = tokens.neutralizeTokens(content, () => '0')
-  return tokens.neutralizeTokens(content, chunkLookup(rel, keys))
-}
-
 export function chunkEpilogue(rel) {
   return `\n;${INIT}.push(${JSON.stringify(chunkId(rel))});\n`
 }
@@ -94,7 +89,7 @@ function walk(dir, out = []) {
 
 const toPosix = (p) => p.split(path.sep).join('/')
 
-export function scanTokenizedChunks(distDir) {
+export function tokenizedChunks(distDir) {
   const staticDir = path.join(distDir, 'static')
   const tableDir = path.join(staticDir, TABLE_DIR)
   const chunks = []
@@ -103,7 +98,7 @@ export function scanTokenizedChunks(distDir) {
     const content = fs.readFileSync(file, 'utf8')
     if (!tokens.hasTokens(content)) continue
     const rel = toPosix(path.relative(staticDir, file))
-    chunks.push({ file, rel, content, neutral: neutralizeChunk(rel, content) })
+    chunks.push({ file, rel, content })
   }
   return chunks
 }
@@ -114,9 +109,9 @@ function icuInAnyLocale(keys, catalogs) {
   )
 }
 
-function tableValue(key, value, catalog, icuKeys) {
+function tableValue(key, value, catalog, icuKeys, locale) {
   if (value === undefined || !icuKeys.has(key)) return value
-  return icu.analyze(catalog[key]).ast || value
+  return icu.analyze(catalog[key], locale).ast || value
 }
 
 export function buildLocaleTables({
@@ -150,7 +145,7 @@ export function buildLocaleTables({
       const values = tableKeys(chunkKeys[rel]).map((key) => {
         const { value, error } = tokens.resolveToken(key, { catalog, locale })
         if (error) errors.push(`${locale} ${rel}: ${error}`)
-        return tableValue(key, value, catalog, icuKeys)
+        return tableValue(key, value, catalog, icuKeys, locale)
       })
       own[rel] = tableEntry(rel, values)
       hash.update(rel).update('\0').update(own[rel]).update('\0')
@@ -181,14 +176,15 @@ function loadClientReferenceManifests(serverAppDir) {
   return manifests
 }
 
-const chunkRel = (file) => decodeURI(file).replace(/^\/?(?:_next\/)?static\//, '')
+const chunkRel = (file) =>
+  decodeURI(file.replace(/[?#].*$/, '')).replace(/^(?:.*\/)?_next\//, '').replace(/^\/?static\//, '')
 
 const WEBPACK_ENTRY_CHUNK = /^chunks\/app\/(.+)-[0-9a-f]+\.js$/
 
 function webpackChunkGroups(manifest) {
   const groups = []
   for (const { chunks = [] } of Object.values(manifest.clientModules || {})) {
-    const files = chunks.filter((c) => typeof c === 'string' && c.endsWith('.js')).map(chunkRel)
+    const files = chunks.filter((c) => typeof c === 'string').map(chunkRel).filter((rel) => rel.endsWith('.js'))
     const entry = files.map((f) => f.match(WEBPACK_ENTRY_CHUNK)).find(Boolean)
     if (entry) groups.push(['/' + entry[1], files])
   }
@@ -219,7 +215,7 @@ export function urlLocaleState({ distDir, messages, locales, defaultLocale, asse
   const file = manifestPath(distDir)
   if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'))
   const chunks = {}
-  for (const chunk of scanTokenizedChunks(distDir)) chunks[chunk.rel] = [...chunk.neutral.keys].sort()
+  for (const { rel, content } of tokenizedChunks(distDir)) chunks[rel] = [...tokens.tokenKeys(content)].sort()
   if (!Object.keys(chunks).length) return null
   const groups = segmentGroups(readSegmentChunks(distDir), chunks)
   const { bases } = buildLocaleTables({ chunkKeys: chunks, groups, messages, locales, defaultLocale, assetPrefix })
