@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import vm from 'node:vm'
 import { createRequire, register } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { scratchParent } from './scratch.mjs'
 
 register(
   'data:text/javascript,' +
@@ -39,7 +39,7 @@ const { createDialectProxy } = await import('../src/next-proxy.mjs')
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures')
 const TOK = tokens.TOK
-const SCRATCH = path.join(os.homedir(), '.cache', 'next-dialect-tests')
+const SCRATCH = scratchParent()
 const LOCALES = ['en', 'nl']
 
 test('neutralizeChunk: lookups index the chunk table, @locale reads the document', () => {
