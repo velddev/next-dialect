@@ -31,12 +31,12 @@ function env() {
   return { locale: lang, messages: null }
 }
 
-const reportsMissingKeys = typeof window === 'undefined' || process.env.NODE_ENV === 'development'
-
 function lookup(key, prefix = '') {
   const { locale, messages } = env()
   const entry = messages && String(key).startsWith(prefix) ? messages[key] : undefined
-  if (reportsMissingKeys && messages && entry == null) reportMissingKey(key, locale)
+  if (typeof window === 'undefined' || process.env.NODE_ENV === 'development') {
+    if (messages && entry == null) reportMissingKey(key, locale)
+  }
   return { locale, entry }
 }
 

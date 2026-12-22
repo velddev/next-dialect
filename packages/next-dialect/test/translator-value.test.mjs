@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import vm from 'node:vm'
 import * as format from '../src/runtime/format.js'
+import { scratchParent } from './scratch.mjs'
 
 const require_ = createRequire(import.meta.url)
 const babel = require_('next/dist/compiled/babel/core')
@@ -276,3 +277,30 @@ for (const [form, source] of Object.entries(METADATA_FORMS)) {
     }
   })
 }
+
+test('production browser on webpack: the missing-key report is an unused export, which minifying drops', async (t) => {
+  const { default: loadWebpack } = await import('next/dist/compiled/webpack/bundle5.js')
+  const { webpack } = loadWebpack()
+  const out = fs.mkdtempSync(path.join(scratchParent(), 'webpack-client-'))
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }))
+  const browserEntry = `import { t } from ${JSON.stringify(fileURLToPath(CLIENT_RUNTIME))}\nglobalThis.translate = t`
+  const stats = await new Promise((resolve, reject) =>
+    webpack(
+      {
+        mode: 'production',
+        entry: 'data:text/javascript,' + encodeURIComponent(browserEntry),
+        externals: { react: 'var React' },
+        optimization: { minimize: false, concatenateModules: false },
+        output: { path: out },
+        plugins: [new webpack.DefinePlugin({ 'typeof window': JSON.stringify('object') })],
+      },
+      (error, result) => (error ? reject(error) : resolve(result))
+    )
+  )
+  const { errors, modules, moduleGraph } = stats.compilation
+  assert.deepEqual(errors, [])
+  const runtime = [...modules].find(({ resource }) => resource?.endsWith('format.js'))
+  const usedExports = [...moduleGraph.getUsedExports(runtime, 'main')]
+  assert.ok(usedExports.includes('__fmt'))
+  assert.ok(!usedExports.includes('reportMissingKey'))
+})
