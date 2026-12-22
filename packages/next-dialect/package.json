@@ -60,6 +60,9 @@
       "server": [
         "./types/server.d.ts"
       ],
+      "testing": [
+        "./types/testing.d.ts"
+      ],
       "url-proxy": [
         "./types/url-proxy.d.ts"
       ],
@@ -87,7 +90,7 @@
     }
   },
   "scripts": {
-    "test": "node --test test/compiler.test.mjs test/translator-value.test.mjs test/config.test.mjs test/config-load.test.mjs test/production-compile.test.mjs test/static-export.test.mjs test/url-locale.test.mjs test/token-literals.test.mjs test/types.test.mjs test/rich.test.mjs test/next-intl-parity.test.mjs test/asset-server.test.mjs test/bind.test.mjs test/template.test.mjs",
+    "test": "node --test test/compiler.test.mjs test/translator-value.test.mjs test/config.test.mjs test/config-load.test.mjs test/production-compile.test.mjs test/static-export.test.mjs test/url-locale.test.mjs test/token-literals.test.mjs test/types.test.mjs test/rich.test.mjs test/next-intl-parity.test.mjs test/asset-server.test.mjs test/bind.test.mjs test/template.test.mjs test/testing.test.mjs",
     "test:types": "tsc -p test/types && tsc -p test/types/tsconfig.node10.json && tsc -p test/types/tsconfig.loose.json"
   },
   "exports": {
@@ -143,6 +146,10 @@
     "./server": {
       "types": "./types/server.d.ts",
       "default": "./src/server.mjs"
+    },
+    "./testing": {
+      "types": "./types/testing.d.ts",
+      "default": "./src/testing/index.cjs"
     }
   },
   "dependencies": {
@@ -153,9 +160,17 @@
     "react": ">=19"
   },
   "devDependencies": {
+    "@testing-library/dom": "^10.4.1",
+    "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "jest": "^30.5.2",
+    "jest-environment-jsdom": "^30.5.2",
+    "jsdom": "^26.1.0",
     "next-intl": "4.8.3",
-    "typescript": "^5.9.3"
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
   }
 }
