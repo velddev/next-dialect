@@ -63,7 +63,7 @@
   "targets": {
     "next-intl": {
       "note": "large next-intl app, full catalog in NextIntlClientProvider",
-      "buildMs": 50618,
+      "buildMs": null,
       "output": {
         "next": {
           "bytes": 90126974,
@@ -82,7 +82,7 @@
           "files": 928
         }
       },
-      "bootMs": 2745,
+      "bootMs": null,
       "pages": {
         "home": {
           "first": {
@@ -432,7 +432,7 @@
     },
     "next-intl-pick": {
       "note": "per-route message pick: each layout/page provider gets only its client keys",
-      "buildMs": 25334,
+      "buildMs": null,
       "output": {
         "next": {
           "bytes": 30292268,
@@ -451,7 +451,7 @@
           "files": 928
         }
       },
-      "bootMs": 1276,
+      "bootMs": null,
       "pages": {
         "home": {
           "first": {
@@ -801,7 +801,7 @@
     },
     "dialect-cookie": {
       "note": "next-dialect native t(), cookie locale, proxy.js substitutes chunks",
-      "buildMs": 55471,
+      "buildMs": null,
       "output": {
         "next": {
           "bytes": 13435356,
@@ -820,7 +820,7 @@
           "files": 784
         }
       },
-      "bootMs": 1566,
+      "bootMs": null,
       "pages": {
         "home": {
           "first": {
@@ -1146,7 +1146,7 @@
     },
     "dialect-url": {
       "note": "next-dialect native t(), localeSource: 'url', per-segment locale tables",
-      "buildMs": 52259,
+      "buildMs": null,
       "output": {
         "next": {
           "bytes": 15383654,
@@ -1165,7 +1165,7 @@
           "files": 784
         }
       },
-      "bootMs": 1889,
+      "bootMs": null,
       "pages": {
         "home": {
           "first": {

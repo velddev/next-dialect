@@ -5,6 +5,7 @@ import zlib from 'node:zlib'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { startTimer } from './timing.mjs'
 import { allocatePort, recordTransfer, run, startServer, uncompressedResponses, waitReady } from './transfer.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -262,9 +263,9 @@ for (const t of builds) {
   if (!skipBuild || !built) {
     console.log(`  ${t.name}: building${measured ? '' : ' (artifacts only)'}…`)
     fs.rmSync(path.join(dir, '.next'), { recursive: true, force: true })
-    const started = Date.now()
+    const buildTimer = startTimer()
     const b = run(process.execPath, [t.build, 'build'], dir)
-    entry.buildMs = Date.now() - started
+    entry.buildMs = buildTimer()
     assert.ok(b.ok, `${t.name} build failed\n${b.out.slice(-2000)}`)
   }
   entry.output = outputSize(dir)
@@ -359,9 +360,9 @@ try {
     const base = `http://localhost:${port}`
     const urlOf = (locale, page) => `${base}/${locale}${page.path ? '/' + page.path : ''}`
     try {
-      const bootStart = Date.now()
+      const bootTimer = startTimer()
       assert.ok(await waitReady(base + '/' + PRIMARY_LOCALE), `${t.name} did not start on ${port}\n${server.output()}`)
-      entry.bootMs = Date.now() - bootStart
+      entry.bootMs = bootTimer()
       entry.pages = {}
       for (const page of plan.pages) {
         const visits = (entry.pages[page.name] = { first: {} })
