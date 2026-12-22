@@ -87,33 +87,60 @@ class FakeScript {
     ;(this.listeners[type] = this.listeners[type] || []).push(fn)
   }
   fire(type) {
-    for (const fn of this.listeners[type] || []) fn()
+    const event = { type, target: this }
+    this.onFire?.(event)
+    for (const fn of this.listeners[type] || []) fn(event)
   }
 }
 
-function browser(lang, { listed = [], finished = [] } = {}) {
+const TABLE_LIMIT_MS = 120_000
+
+function clock() {
+  let now = 0
+  let nextId = 1
+  const timers = new Map()
+  return {
+    setTimeout: (fn, ms) => (timers.set(nextId, { fn, at: now + ms }), nextId++),
+    clearTimeout: (id) => timers.delete(id),
+    advance: (ms) => {
+      now += ms
+      for (const [id, { fn, at }] of timers) if (at <= now && timers.delete(id)) fn()
+    },
+    active: () => timers.size,
+  }
+}
+
+function browser(lang, { listed = [], finished = [], readyState = 'interactive' } = {}) {
   const appended = []
-  const timers = []
-  const head = listed.map((src) => new FakeScript(src))
+  const { advance, active, ...timerApi } = clock()
+  const captured = {}
+  const windowListeners = {}
+  const listen = (registry) => (type, fn) => (registry[type] = registry[type] || []).push(fn)
+  const attach = (script) => {
+    script.onFire = (event) => (captured[event.type] || []).forEach((fn) => fn(event))
+    head.push(script)
+    return script
+  }
+  const head = []
+  for (const src of listed) attach(new FakeScript(src))
+  const document = {
+    readyState,
+    scripts: head,
+    documentElement: { lang },
+    addEventListener: listen(captured),
+    head: { appendChild: (script) => appended.push(attach(script)) },
+    querySelectorAll: (selector) => {
+      const prefix = selector.match(/\^="([^"]*)"/)[1]
+      return head.filter((script) => script.src.startsWith(prefix))
+    },
+    createElement: () => new FakeScript(''),
+  }
   const ctx = {
     console: { error: () => {} },
-    setTimeout: (fn) => timers.push(fn),
-    clearTimeout: () => {},
+    ...timerApi,
     performance: { getEntriesByName: (src) => (finished.includes(src) ? [{ name: src }] : []) },
-    document: {
-      documentElement: { lang },
-      head: {
-        appendChild: (script) => {
-          appended.push(script)
-          head.push(script)
-        },
-      },
-      querySelectorAll: (selector) => {
-        const prefix = selector.match(/\^="([^"]*)"/)[1]
-        return head.filter((script) => script.src.startsWith(prefix))
-      },
-      createElement: () => new FakeScript(''),
-    },
+    document,
+    addEventListener: listen(windowListeners),
   }
   ctx.self = ctx
   vm.createContext(ctx)
@@ -122,8 +149,12 @@ function browser(lang, { listed = [], finished = [] } = {}) {
     if (body) vm.runInContext(body, ctx)
     script.fire('load')
   }
-  const runTimers = () => timers.splice(0).forEach((fn) => fn())
-  return { ctx, appended, head, install, serve, runTimers }
+  const finishPageLoad = () => {
+    document.readyState = 'complete'
+    ;(windowListeners.load || []).forEach((fn) => fn())
+  }
+  const preinit = (src) => attach(new FakeScript(src))
+  return { ctx, appended, head, install, serve, advance, active, finishPageLoad, preinit }
 }
 
 test('neutralized chunk + its table evaluate to exactly what substitution inlines', () => {
@@ -301,25 +332,122 @@ test('runtime: a preinit table that already 404ed before hydration falls back to
   assert.equal(read(ctx), 'Hallo')
 })
 
-test('runtime: a preinit table that errors or never answers is replaced by the chunk table, once', async () => {
-  const listed = NL + 'abc-def.js'
-  const { ctx, appended, head, install, runTimers } = browser('nl', { listed: [listed] })
-  vm.runInContext(`self.__DIALECT__=["abc","def"]`, ctx)
+const srcs = (scripts) => scripts.map((s) => s.src)
+const announce = (ctx, ...ids) => vm.runInContext(`(self.__DIALECT__=self.__DIALECT__||[]).push(...${JSON.stringify(ids)})`, ctx)
+const suspended = (ctx) => {
+  const pending = readError(ctx, `self.__DIALECT__.g("abc",0)`)
+  assert.equal(typeof pending.then, 'function', pending.message)
+  return pending
+}
+const failure = (ctx) => {
+  const error = readError(ctx, `self.__DIALECT__.g("abc",0)`)
+  assert.equal(error.then, undefined)
+  return error.message
+}
+
+test('runtime: a preinit table that errors is replaced by the chunk tables, once', () => {
+  const { ctx, appended, head, install, finishPageLoad } = browser('nl', { listed: [NL + 'abc-def.js'] })
+  announce(ctx, 'abc', 'def')
   install('nl', NL)
   assert.deepEqual(appended, [])
   head[0].fire('error')
-  assert.deepEqual(appended.map((s) => s.src), [NL + 'abc.js', NL + 'def.js'])
-  runTimers()
-  runTimers()
+  assert.deepEqual(srcs(appended), [NL + 'abc.js', NL + 'def.js'])
+  finishPageLoad()
   assert.equal(appended.length, 2)
-  assert.match(readError(ctx, `self.__DIALECT__.g("abc",0)`).message, /abc\.js timed out/)
+  appended[0].fire('error')
+  assert.match(failure(ctx), /abc\.js failed to load/)
+})
 
-  const silent = browser('nl', { listed: [listed] })
-  vm.runInContext(`self.__DIALECT__=["abc"]`, silent.ctx)
-  silent.install('nl', NL)
-  assert.deepEqual(silent.appended, [])
-  silent.runTimers()
-  assert.deepEqual(silent.appended.map((s) => s.src), [NL + 'abc.js'])
+const SLOW_TABLES = {
+  preloaded: () => {
+    const page = browser('nl', { listed: [NL + 'abc-def.js'] })
+    announce(page.ctx, 'abc')
+    page.install('nl', NL)
+    return { page, script: page.head[0], fetchedByRuntime: 0 }
+  },
+  'lazy chunk': () => {
+    const page = browser('nl', { readyState: 'complete' })
+    page.install('nl', NL)
+    announce(page.ctx, 'abc')
+    return { page, script: page.appended[0], fetchedByRuntime: 1 }
+  },
+  'preinit during navigation': () => {
+    const page = browser('nl', { readyState: 'complete' })
+    page.install('nl', NL)
+    const script = page.preinit(NL + 'abc-def.js')
+    announce(page.ctx, 'abc')
+    return { page, script, fetchedByRuntime: 0 }
+  },
+  'locale switch': () => {
+    const page = browser('en', { readyState: 'complete' })
+    page.install('en', EN)
+    page.install('nl', NL)
+    readError(page.ctx, `self.__DIALECT__.g("abc",0)`)
+    return { page, script: page.appended[0], fetchedByRuntime: 1 }
+  },
+}
+
+for (const [how, open] of Object.entries(SLOW_TABLES)) {
+  test(`runtime: a slow table stays suspended and then renders, fetched once (${how})`, async () => {
+    const { page, script, fetchedByRuntime } = open()
+    const pending = suspended(page.ctx)
+    page.advance(TABLE_LIMIT_MS - 1)
+    assert.equal(suspended(page.ctx), pending)
+    assert.equal(page.appended.length, fetchedByRuntime)
+    page.serve(script, table(NL, 'abc', ['Hallo']))
+    await pending
+    assert.equal(read(page.ctx), 'Hallo')
+    assert.equal(page.active(), 0)
+    assert.equal(page.appended.length, fetchedByRuntime)
+  })
+
+  test(`runtime: a table that never answers ends in an error, and is used if it arrives after all (${how})`, async () => {
+    const { page, script, fetchedByRuntime } = open()
+    const pending = suspended(page.ctx)
+    page.advance(TABLE_LIMIT_MS)
+    assert.match(failure(page.ctx), /abc\.js timed out/)
+    await pending
+    assert.equal(page.appended.length, fetchedByRuntime)
+    page.serve(script, table(NL, 'abc', ['Hallo']))
+    assert.equal(read(page.ctx), 'Hallo')
+  })
+}
+
+test('runtime: a chunk table that errors and then arrives through another table is used', () => {
+  const { ctx, appended, install } = browser('nl')
+  install('nl', NL)
+  announce(ctx, 'abc')
+  appended[0].fire('error')
+  assert.match(failure(ctx), /failed to load/)
+  vm.runInContext(table(NL, 'abc', ['Hallo']), ctx)
+  assert.equal(read(ctx), 'Hallo')
+})
+
+for (const event of ['load', 'error']) {
+  test(`runtime: a preinit table whose ${event} fired after install but before its chunk ran is replaced at once`, () => {
+    const { ctx, appended, install, preinit, active, serve } = browser('nl', { readyState: 'complete' })
+    install('nl', NL)
+    preinit(NL + 'abc-def.js').fire(event)
+    announce(ctx, 'abc')
+    assert.deepEqual(srcs(appended), [NL + 'abc.js'])
+    serve(appended[0], table(NL, 'abc', ['Hallo']))
+    assert.equal(read(ctx), 'Hallo')
+    assert.equal(active(), 0)
+  })
+}
+
+test('runtime: a preinit table lost before install, with no timing entry, is replaced when the page finishes loading', () => {
+  const { ctx, appended, install, finishPageLoad } = browser('nl', { listed: [NL + 'abc-def.js'] })
+  announce(ctx, 'abc')
+  install('nl', NL)
+  assert.deepEqual(appended, [])
+  finishPageLoad()
+  assert.deepEqual(srcs(appended), [NL + 'abc.js'])
+
+  const complete = browser('nl', { listed: [NL + 'abc-def.js'], readyState: 'complete' })
+  announce(complete.ctx, 'abc')
+  complete.install('nl', NL)
+  assert.deepEqual(srcs(complete.appended), [NL + 'abc.js'])
 })
 
 test('runtime: a malformed table settles as an error instead of suspending forever', async () => {
