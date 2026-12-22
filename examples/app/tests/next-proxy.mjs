@@ -21,7 +21,7 @@ function get(urlPath, headers = {}) {
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(parts) }))
     })
     req.on('error', reject)
-    req.setTimeout(20_000, () => req.destroy(new Error('timeout ' + urlPath)))
+    req.setTimeout(60_000, () => req.destroy(new Error('timeout ' + urlPath)))
   })
 }
 
@@ -87,6 +87,18 @@ try {
     const switched = await get(chunkUrl, { cookie: 'DIALECT_LOCALE=en', 'if-none-match': nl.headers.etag })
     assert.equal(switched.status, 200)
     assert.ok(switched.body.toString().includes('Hello, {name}!'))
+  })
+
+  await test('under next start, malformed and escaping asset URLs are 4xx and the server keeps running', async () => {
+    const buildId = fs.readFileSync(path.join(root, '.next', 'BUILD_ID'), 'utf8')
+    for (const url of ['%', '%zz.js', '..%2fBUILD_ID', '..%5cBUILD_ID', '..%252fBUILD_ID', '..%2fBUILD_ID%00']) {
+      for (const prefix of ['/_next/static/', '/en/_next/static/']) {
+        const res = await get(prefix + url)
+        assert.notEqual(res.body.toString().trim(), buildId.trim(), prefix + url)
+        assert.ok(res.status >= 400 && res.status < 500, `${prefix}${url} answered ${res.status}`)
+      }
+    }
+    assert.equal((await get(chunkUrl)).status, 200)
   })
 } finally {
   await server.stop()

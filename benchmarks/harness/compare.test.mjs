@@ -91,3 +91,10 @@ test('lazy chunk and locale switch are labelled as raw bytes', () => {
   assert.match(r.out, /Lazy chunk \(raw bytes\)/)
   assert.match(r.out, /Locale switch \(raw bytes\)/)
 })
+
+test('a build time discarded as untrustworthy is shown as missing, not as a number', () => {
+  const discarded = () => [row('baseline', turbo16), { ...row('next-dialect', turbo16), buildMs: null }]
+  const r = compare(discarded(), discarded())
+  assert.equal(r.status, 0, r.out)
+  assert.match(r.out, /\| _build_ \| _—_ \| _—_ \| _not gated_ \|/)
+})

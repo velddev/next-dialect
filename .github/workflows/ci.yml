@@ -25,7 +25,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:unit
-      - run: node --test benchmarks/harness/compare.test.mjs
+      - run: node --test benchmarks/harness/compare.test.mjs benchmarks/harness/timing.test.mjs
       - run: npm run test:types -w next-dialect
 
   integration:
