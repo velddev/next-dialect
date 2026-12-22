@@ -15,8 +15,7 @@ const packageSource = path.join(repoRoot, 'packages', 'next-dialect')
 const installedPackage = path.join(app, 'node_modules', 'next-dialect')
 const lateMessages = path.join(root, '.dialect', 'rebuild-late-messages')
 const NEXT_BIN = createRequire(path.join(root, 'package.json')).resolve('next/dist/bin/next')
-const SERVER_ENTRIES_UNSUPPORTED =
-  babel && !bundlerFlags.includes('--webpack') && 'Babel on Turbopack compiles server entries as client code'
+const babelOnTurbopack = babel && !bundlerFlags.includes('--webpack')
 const COMPILED_WIDGET = /inlines \d+ messages/
 
 const json = (value) => JSON.stringify(value, null, 2)
@@ -112,8 +111,7 @@ function succeeds(name, settings) {
   return { ...compiled(), recompiled: COMPILED_WIDGET.test(result.output) }
 }
 
-function step(name, check, skipReason) {
-  if (skipReason) return console.log(`  skip  ${name}: ${skipReason}`)
+function step(name, check) {
   check()
   console.log('  ok  ' + name)
 }
@@ -162,10 +160,29 @@ step('changing localeParam binds the locale from the other segment', () => {
   assert.match(page(), /server first/)
   succeeds('localeParam lang', { localeParam: 'lang' })
   assert.match(page(), /server dutch/)
-}, SERVER_ENTRIES_UNSUPPORTED)
+})
 step('adding a locale whose message needs ICU recompiles the call site', () => {
   const { keys, served } = succeeds('locales', { locales: ['en', 'nl', 'de'] })
   assert.ok(keys.includes('@locale'))
   assert.notEqual(served, first.served)
 })
+if (babelOnTurbopack) {
+  step("the Babel plugin without compiler: 'babel' fails the build instead of shipping keys", () => {
+    const mismatched = build({ compiler: 'loader' })
+    assert.notEqual(mismatched.status, 0)
+    assert.match(mismatched.output, /Set `compiler: 'babel'` in withDialect/)
+  })
+}
+if (babel) {
+  step("compiler: 'babel' without the Babel plugin fails the build and names the plugin", () => {
+    for (const babelrc of [{ presets: ['next/babel'] }, null]) {
+      const file = path.join(app, '.babelrc')
+      babelrc ? fs.writeFileSync(file, json(babelrc)) : fs.rmSync(file)
+      const unplugged = build()
+      assert.notEqual(unplugged.status, 0)
+      assert.match(unplugged.output, /Can't resolve '\\?"next-dialect\/babel\\?" is missing from the plugins in your Babel config/)
+      assert.doesNotMatch(unplugged.output, /before a locale was bound/)
+    }
+  })
+}
 for (const dir of [app, lateMessages]) fs.rmSync(dir, { recursive: true, force: true })
