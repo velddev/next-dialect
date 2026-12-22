@@ -49,6 +49,7 @@ export async function measureTranslationBytes({ distDir, messages, locales, defa
   const groups = segmentGroups(segments, chunkKeys)
   const built = buildLocaleTables({ chunkKeys, groups, messages, locales, defaultLocale, assetPrefix })
 
+  const localeCatalogs = locales.map((locale) => [locale, catalogs.loadResolved(messages, locale, defaultLocale)])
   const code = {}
   const files = { chunks: {}, tables: {} }
   const predict = (body) => ({
@@ -65,8 +66,7 @@ export async function measureTranslationBytes({ distDir, messages, locales, defa
       lookups: (neutral.out.match(/__DIALECT__\.[gL]\(/g) || []).length,
       url: { raw: len(neutralCode) - base.raw, gzip: gz(neutralCode) - base.gzip },
     }
-    for (const locale of locales) {
-      const catalog = catalogs.loadResolved(messages, locale, defaultLocale)
+    for (const [locale, catalog] of localeCatalogs) {
       const substituted = replaceTokens(content, { catalog, locale }).out
       code[rel][locale] = { raw: len(substituted) - base.raw, gzip: gz(substituted) - base.gzip }
     }

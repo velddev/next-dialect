@@ -4,6 +4,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { withDialect } from '../src/config.mjs'
+import catalogs from '../src/compiler/catalog.cjs'
+import icu from '../src/compiler/icu.cjs'
+import literals from '../src/compiler/token-literals.cjs'
 import { hasTokens } from '../src/compiler/tokens.cjs'
 import { scratchParent } from './scratch.mjs'
 
@@ -62,7 +65,7 @@ test('cookie mode: reports missing keys once and changes no file', async (t) => 
   assert.deepEqual(snapshot(distDir), before)
 })
 
-test('url mode: reports missing keys and leaves neutral chunks, tables, manifest and estimate', async (t) => {
+test('url mode: reports missing keys and leaves neutral chunks, tables and manifest', async (t) => {
   const distDir = compiledDist(t)
   const lines = await runHook(t, withDialect({ distDir }, dialect('url')), distDir)
   assert.equal(missingReports(lines).length, 1)
@@ -76,7 +79,25 @@ test('url mode: reports missing keys and leaves neutral chunks, tables, manifest
   for (const base of Object.values(manifest.bases)) {
     assert.ok(Object.keys(files).some((file) => ('/_next/' + file).startsWith(base)), base)
   }
-  assert.deepEqual(Object.keys(JSON.parse(files['dialect-url-estimate.json']).files.chunks), [served])
+  const written = Object.keys(files).filter((file) => !file.startsWith('static/')).sort()
+  assert.deepEqual(written, ['dialect-url-locale.json', PAGE_MANIFEST])
+})
+
+test('url mode parses each chunk once and loads no more catalogs for more chunks', async (t) => {
+  const neutralize = t.mock.method(literals, 'neutralizeTokens')
+  const load = t.mock.method(catalogs, 'loadResolved')
+  const work = async (extraChunks) => {
+    const distDir = compiledDist(t)
+    const contents = [TOKENIZED, ...Array.from({ length: extraChunks }, (_, i) => `${TOKENIZED};${i}`)]
+    contents.slice(1).forEach((content, i) => fs.writeFileSync(path.join(distDir, `static/chunks/0bbbbbbbbbbb${i}.js`), content))
+    neutralize.mock.resetCalls()
+    load.mock.resetCalls()
+    await runHook(t, withDialect({ distDir }, dialect('url')), distDir)
+    const parsed = neutralize.mock.calls.map((call) => call.arguments[0])
+    assert.deepEqual(parsed.sort(), contents.sort())
+    return load.mock.callCount()
+  }
+  assert.equal(await work(5), await work(0))
 })
 
 test("the app's own hook runs after dialect, on the files that ship, with Next's metadata", async (t) => {
@@ -300,7 +321,7 @@ function datedMessages(t) {
   t.after(() => fs.rmSync(messages, { recursive: true, force: true }))
   const save = (locale, catalog) => fs.writeFileSync(path.join(messages, `${locale}.json`), JSON.stringify(catalog))
   save('en', { plain: 'Text', opened: '{n, plural, other {<b>{at, time}</b>}}', closed: 'Closed {at}' })
-  save('nl', { plain: 'Tekst', closed: 'Dicht {at, date}' })
+  save('nl', { plain: 'Tekst', closed: 'Dicht {at,\n\u200e date}' })
   return messages
 }
 
@@ -315,6 +336,16 @@ for (const output of [undefined, 'export']) {
     assert.match(lines()[0], /2 message\(s\).*Affected: opened, closed$/)
   })
 }
+
+test('the time zone check parses only messages that can hold a date or time', async (t) => {
+  const lines = warnings(t)
+  const analyze = t.mock.method(icu, 'analyze')
+  await runHook(t, withDialect({}, { ...dialect('cookie'), messages: datedMessages(t) }), compiledDist(t))
+  assert.equal(lines().length, 1)
+  const parsed = analyze.mock.calls.map((call) => call.arguments[0])
+  assert.equal(parsed.length, 3)
+  assert.ok(!parsed.includes('Text') && !parsed.includes('Closed {at}'))
+})
 
 test('no time zone warning when one is set, or when no message formats a date', async (t) => {
   const lines = warnings(t)

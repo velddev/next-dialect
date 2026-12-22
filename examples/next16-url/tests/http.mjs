@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
@@ -125,9 +124,8 @@ try {
     }
   })
 
-  const BUILD_RECORDS = ['dialect-url-locale.json', 'dialect-url-estimate.json']
   const shipped = walk(distDir).filter(
-    (f) => !f.startsWith(path.join(distDir, 'cache') + path.sep) && !BUILD_RECORDS.includes(path.basename(f))
+    (f) => !f.startsWith(path.join(distDir, 'cache') + path.sep) && path.basename(f) !== 'dialect-url-locale.json'
   )
   await test('no file of the finished build, prerendered ones included, names a tokenized chunk', () => {
     const tokenized = Object.keys(manifest.servedAs).flatMap((r) => [r, encodeURI(r)])
@@ -188,22 +186,20 @@ try {
     }
   })
 
-  const estimate = JSON.parse(fs.readFileSync(path.join(distDir, 'dialect-url-estimate.json'), 'utf8'))
-  await test('the build-time byte estimate matches what the server really sends', async () => {
-    assert.match(estimate.estimate, /modelled from a cookie-mode/)
-    for (const [chunk, predicted] of Object.entries(estimate.files.chunks)) {
-      const url = '/_next/static/' + served(chunk)
-      const plain = await get(url)
-      const gz = await get(url, { 'accept-encoding': 'gzip' })
-      assert.equal(plain.body.length, predicted.raw, `${url} raw`)
-      if (gz.headers['content-encoding'] === 'gzip') {
-        assert.ok(Math.abs(gz.body.length - predicted.gzip) <= Math.max(64, predicted.gzip * 0.1), `${url} gzip ${gz.body.length} vs ${predicted.gzip}`)
-      }
-    }
-    for (const [url, predicted] of Object.entries(estimate.files.tables)) {
+  await test('the server sends every rewritten chunk and table exactly as the build wrote it', async () => {
+    const tables = walk(path.join(staticDir, 'dialect')).map(rel)
+    assert.ok(tables.length > 0)
+    for (const file of [...Object.values(manifest.servedAs), ...tables]) {
+      const url = '/_next/static/' + encodeURI(file)
+      const onDisk = fs.readFileSync(path.join(staticDir, file))
       const plain = await get(url)
       assert.equal(plain.status, 200, url)
-      assert.equal(crypto.createHash('sha256').update(plain.body).digest('hex'), predicted.sha256, url)
+      assert.ok(plain.body.equals(onDisk), url)
+      const compressed = await get(url, { 'accept-encoding': 'gzip' })
+      if (compressed.headers['content-encoding'] === 'gzip') {
+        const expected = zlib.gzipSync(onDisk, { level: 9 }).length
+        assert.ok(Math.abs(compressed.body.length - expected) <= Math.max(64, expected * 0.1), `${url} gzip ${compressed.body.length} vs ${expected}`)
+      }
     }
   })
 

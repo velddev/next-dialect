@@ -364,20 +364,22 @@ test('nl: a table that answers late still gives a working page, without an error
   expect(errors).toEqual([])
 })
 
-test('nl: what the browser really downloads matches the build-time byte estimate', async ({ page }) => {
+test('nl: what the browser really downloads is what the build wrote', async ({ page }) => {
   const fs = await import('node:fs')
   const path = await import('node:path')
+  const { gzipSync } = await import('node:zlib')
   const dist = path.join(process.cwd(), '.next')
-  const estimate = JSON.parse(fs.readFileSync(path.join(dist, 'dialect-url-estimate.json'), 'utf8'))
   const { servedAs } = JSON.parse(fs.readFileSync(path.join(dist, 'dialect-url-locale.json'), 'utf8'))
-  const predicted = {
-    ...Object.fromEntries(Object.entries(estimate.files.chunks).map(([rel, p]) => ['/_next/static/' + (servedAs[rel] || rel), p])),
-    ...estimate.files.tables,
+  const rewritten = Object.values(servedAs).map((rel) => '/_next/static/' + rel)
+  const built = (pathname) => {
+    if (!TABLE.test(pathname) && !rewritten.includes(decodeURI(pathname))) return null
+    const body = fs.readFileSync(path.join(dist, decodeURI(pathname).replace('/_next/', '')))
+    return { raw: body.length, gzip: gzipSync(body, { level: 9 }).length }
   }
   const reads = []
   const record = (req) => {
     const { pathname } = new URL(req.url())
-    if (!predicted[pathname]) return
+    if (!built(pathname)) return
     reads.push(
       (async () => {
         const res = await req.response()
@@ -396,7 +398,7 @@ test('nl: what the browser really downloads matches the build-time byte estimate
   const seen = await Promise.all(reads)
   expect(seen.filter((s) => HOME_TABLE.test(s.pathname)).length).toBeGreaterThanOrEqual(2)
   for (const s of seen) {
-    const p = predicted[s.pathname]
+    const p = built(s.pathname)
     expect(s.raw, s.pathname).toBe(p.raw)
     if (s.encoding === 'gzip') expect(Math.abs(s.wire - p.gzip), `${s.pathname} ${s.wire} vs ${p.gzip}`).toBeLessThanOrEqual(Math.max(64, p.gzip * 0.1))
   }

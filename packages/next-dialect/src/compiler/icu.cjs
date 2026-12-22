@@ -29,12 +29,19 @@ const RUNTIME_PLACEHOLDER = /\{(\w+)\}/g
 
 const cache = new Map()
 
-function parserLocale(locale) {
+const parserLocales = new Map()
+
+function createParserLocale(locale) {
   try {
     return new Intl.Locale(locale)
   } catch {
     return new Intl.Locale('en')
   }
+}
+
+function parserLocale(locale) {
+  if (!parserLocales.has(locale)) parserLocales.set(locale, createParserLocale(locale))
+  return parserLocales.get(locale)
 }
 
 function parseMessage(msg, locale) {
