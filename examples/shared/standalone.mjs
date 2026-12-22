@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { scratchParent } from '../../packages/next-dialect/test/scratch.mjs'
 import { startServer } from './servers.mjs'
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
 const BIND_FREE_PORT = new URL('./bind-free-port.mjs', import.meta.url).href
-const SCRATCH = path.join(os.homedir(), '.cache', 'next-dialect-tests')
+const SCRATCH = scratchParent()
 const DIST_DIR = '.next-standalone'
 
 export function moveStandalone(appDir) {
@@ -29,7 +29,7 @@ export async function startStandalone({ name, standalone, readyPath }) {
     name,
     args: () => ['--import', BIND_FREE_PORT, 'server.js'],
     cwd: standalone.app,
-    env: { HOSTNAME: '0.0.0.0' },
+    env: { HOSTNAME: '0.0.0.0', TZ: 'Pacific/Kiritimati' },
     readyPath,
   })
 }

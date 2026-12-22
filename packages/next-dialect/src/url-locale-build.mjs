@@ -3,15 +3,37 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {
   buildLocaleTables,
+  chunkLookup,
   manifestPath,
   neutralChunkSource,
   readSegmentChunks,
-  scanTokenizedChunks,
   segmentGroups,
   TABLE_DIR,
+  tokenizedChunks,
 } from './url-locale.mjs'
+import { createKeyLocator } from './token-sources.mjs'
+import literals from './compiler/token-literals.cjs'
+import tokens from './compiler/tokens.cjs'
 
 export const REWRITE_VERSION = 'url-locale-1'
+
+export function neutralizeChunk(rel, content) {
+  if (rel.endsWith('.css')) {
+    return { out: content, keys: new Set(), errors: [...tokens.tokenKeys(content)].map((key) => ({ key, reason: 'is in CSS' })) }
+  }
+  return literals.neutralizeTokens(content, (keys) => chunkLookup(rel, keys))
+}
+
+export function scanTokenizedChunks(distDir) {
+  return tokenizedChunks(distDir).map((chunk) => ({ ...chunk, neutral: neutralizeChunk(chunk.rel, chunk.content) }))
+}
+
+function describeError(rel, { key, reason }, locateKey) {
+  if (!key) return `${rel}: ${reason}`
+  const sources = locateKey(key)
+  const origin = sources.length ? `used in ${sources.join(', ')}` : 'source file not found'
+  return `${rel}: token "${key}" (${origin}) ${reason} and cannot become a lookup`
+}
 
 const WEBPACK_HASH = /^(.*[-.])([0-9a-f]{16,})$/
 const MIN_TOKEN = 8
@@ -72,9 +94,9 @@ export function emitUrlLocaleAssets({ distDir, messages, locales, defaultLocale 
   const servedAs = { ...(previous ? previous.servedAs : {}) }
   const errors = []
   const chunks = scanTokenizedChunks(distDir)
+  const locateKey = createKeyLocator(distDir)
   for (const { rel, neutral } of chunks) {
-    if (rel.endsWith('.css')) errors.push(`${rel}: message tokens in CSS cannot be looked up at runtime`)
-    errors.push(...neutral.errors.map((e) => `${rel}: ${e}`))
+    errors.push(...neutral.errors.map((error) => describeError(rel, error, locateKey)))
     chunkKeys[rel] = [...neutral.keys].sort()
   }
   const renames = chunks.map(({ rel, neutral }) => {

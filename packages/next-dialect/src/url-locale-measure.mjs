@@ -8,11 +8,11 @@ import {
   buildLocaleTables,
   neutralChunkSource,
   readSegmentChunks,
-  scanTokenizedChunks,
   segmentGroups,
   tableFile,
   tableScript,
 } from './url-locale.mjs'
+import { scanTokenizedChunks } from './url-locale-build.mjs'
 
 const require_ = createRequire(import.meta.url)
 const catalogs = require_('./compiler/catalog.cjs')

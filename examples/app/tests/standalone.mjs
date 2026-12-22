@@ -12,6 +12,8 @@ const TITLES = {
 const GREETINGS = { en: 'Hello, {name}!', nl: 'Hallo, {name}!' }
 const CHUNK_SRC = /<script src="(\/_next\/static\/[^"]+\.js)"/g
 
+const OPENS = { en: /Opens January 1, 2026 at 1:00\sAM/, nl: /Opent op 1 januari 2026 om 01:00/ }
+
 const standalone = moveStandalone(root)
 const catalogFile = path.join(standalone.app, '.dialect', 'flat-messages', 'nl.json')
 const failures = []
@@ -55,7 +57,9 @@ try {
           const response = await get(`/${locale}${page}`)
           assert.equal(response.status, 200)
           assert.match(response.headers.get('set-cookie') || '', new RegExp(`DIALECT_LOCALE=${locale}`))
-          assert.ok((await response.text()).includes(title), title)
+          const html = await response.text()
+          assert.ok(html.includes(title), title)
+          assert.match(html, OPENS[locale], 'date outside the configured time zone')
           const chunks = await chunksOf(get, `/${locale}${page}`, locale)
           assert.ok(chunks.includes(GREETINGS[locale]), GREETINGS[locale])
           assert.doesNotMatch(chunks, /(\\u0001|\\x01|\u0001)home\.greeting/)

@@ -1,16 +1,35 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import catalogs from './compiler/catalog.cjs'
+import icu from './compiler/icu.cjs'
 import { traceRuntimeFiles } from './output-trace.mjs'
 
 const REPORTED_KEYS = 8
+
+function listKeys(keys) {
+  return keys.slice(0, REPORTED_KEYS).join(', ') + (keys.length > REPORTED_KEYS ? ', …' : '')
+}
+
+function warnAboutMachineTimeZone({ messages, locales, defaultLocale, timeZone }) {
+  if (timeZone) return
+  const dated = new Set()
+  for (const locale of locales) {
+    for (const [key, message] of Object.entries(catalogs.loadResolved(messages, locale, defaultLocale))) {
+      if (icu.analyze(message, locale).formatsDates) dated.add(key)
+    }
+  }
+  if (!dated.size) return
+  console.warn(
+    `[next-dialect] ${dated.size} message(s) format a date or time, but withDialect has no \`timeZone\`: ` +
+      `server and browser each use their own, which can break hydration. Affected: ${listKeys([...dated])}`
+  )
+}
 
 function reportMissingKeys({ messages, locales, defaultLocale }) {
   for (const locale of locales) {
     const missing = catalogs.missingKeys(messages, locale, defaultLocale)
     if (!missing.length) continue
-    const listed = missing.slice(0, REPORTED_KEYS).join(', ') + (missing.length > REPORTED_KEYS ? ', …' : '')
-    console.log(`next-dialect: ${locale} is missing ${missing.length} key(s), using ${defaultLocale}: ${listed}`)
+    console.log(`next-dialect: ${locale} is missing ${missing.length} key(s), using ${defaultLocale}: ${listKeys(missing)}`)
   }
 }
 
@@ -48,6 +67,7 @@ function assertRunFromApp(projectDir) {
 
 export function productionCompileHook({ localeSource, staticExport, standalone, runtimeDistDir, userHook, ...settings }) {
   return async function dialectAfterProductionCompile(metadata) {
+    warnAboutMachineTimeZone(settings)
     if (!staticExport) {
       if (standalone) assertRunFromApp(metadata.projectDir)
       reportMissingKeys(settings)

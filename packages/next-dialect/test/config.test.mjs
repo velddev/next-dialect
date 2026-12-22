@@ -189,6 +189,32 @@ test('compiled settings: a catalog above the app stays relative to it, and defin
   }
 })
 
+function loadCompiledIntoServer(file, defineServer) {
+  let source = fs.readFileSync(file, 'utf8')
+  for (const [expression, value] of Object.entries(defineServer)) source = source.replaceAll(expression, JSON.stringify(value))
+  const compiled = { exports: {} }
+  new Function('module', 'exports', 'require', source)(compiled, compiled.exports, createRequire(file))
+  return compiled.exports
+}
+
+test('compiled settings: a server without dialect variables formats dates in the configured time zone', async () => {
+  const { __icu } = await import('../src/runtime/format.js')
+  const opened = Date.UTC(2026, 0, 1, 10, 30)
+  const icu = require_.resolve('../src/compiler/icu.cjs')
+  const published = Object.keys(process.env).filter((name) => name.startsWith('DIALECT_'))
+  const environment = Object.fromEntries(published.map((name) => [name, process.env[name]]))
+  try {
+    for (const [timeZone, shown] of [['Pacific/Kiritimati', 'January 2, 2026'], ['Pacific/Pago_Pago', 'December 31, 2025']]) {
+      const { defineServer } = withDialect({ output: 'standalone' }, { ...dialect, timeZone }).compiler
+      for (const name of Object.keys(process.env)) if (name.startsWith('DIALECT_')) delete process.env[name]
+      const { ast } = loadCompiledIntoServer(icu, defineServer).analyze('{at, date, long}', 'en')
+      assert.equal(__icu(ast, { at: opened }, 'en'), shown)
+    }
+  } finally {
+    Object.assign(process.env, environment)
+  }
+})
+
 test('dialect settings survive a plugin that spreads the config', () => {
   const withPlugin = (config) => ({ ...config, env: { PLUGIN: '1' } })
   assert.deepEqual(withPlugin(withDialect({}, dialect))[DIALECT_CONFIG].locales, ['en', 'nl'])
@@ -369,4 +395,14 @@ test('loader: no catalog stamp in production or outside server segment entries',
     runLoader({ ...LAYOUT, resourcePath: '/repo/components/Widget.jsx' }, CLIENT_SOURCE.replace(': number', ''))
   )
   assert.doesNotMatch(component.code, STAMP)
+})
+
+test('timeZone: a zone Intl does not know fails the config, a known one reaches the compiler', () => {
+  for (const timeZone of ['Mars/Olympus', '', null, 60]) {
+    assert.throws(() => withDialect({}, { ...dialect, timeZone }), /timeZone must be an IANA time zone/, String(timeZone))
+  }
+  assert.equal(withDialect({}, { ...dialect, timeZone: 'Asia/Tokyo' })[DIALECT_CONFIG].timeZone, 'Asia/Tokyo')
+  assert.equal(process.env.DIALECT_TIME_ZONE, 'Asia/Tokyo')
+  withDialect({}, dialect)
+  assert.equal(process.env.DIALECT_TIME_ZONE, '')
 })

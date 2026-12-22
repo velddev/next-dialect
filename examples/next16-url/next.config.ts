@@ -18,5 +18,6 @@ export default withDialect(
     messagesPattern: '{locale}/messages.json',
     localePrefix: 'always',
     localeSource: 'url',
+    timeZone: 'Europe/Amsterdam',
   }
 )

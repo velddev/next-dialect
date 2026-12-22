@@ -36,8 +36,8 @@ export function __compiled(locale) {
   const raw = catalogs_.loadResolved(messagesDir(), locale, defaultLocale())
   const messages = {}
   for (const [key, msg] of Object.entries(raw)) {
-    const { kind, ast } = icu.analyze(msg)
-    messages[key] = kind === 'icu' ? ast : msg
+    const { kind, ast, text } = icu.analyze(msg, locale)
+    messages[key] = kind === 'icu' ? ast : text
   }
   catalogs.set(locale, { version, messages })
   return messages

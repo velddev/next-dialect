@@ -11,6 +11,8 @@ const TITLES = {
 }
 const TABLE_SRC = /<script src="([^"]*\/dialect\/[^"]+)"/g
 
+const OPENS = { en: /Opens January 1, 2026 at 1:00\sAM/, nl: /Opent op 1 januari 2026 om 01:00/ }
+
 const standalone = moveStandalone(root)
 const manifestFile = path.join(standalone.distDir, 'dialect-url-locale.json')
 const catalogFile = path.join(standalone.app, '..', 'app', 'messages', 'nl', 'messages.json')
@@ -46,6 +48,7 @@ try {
           assert.equal(response.status, 200)
           assert.equal(response.headers.get('content-language'), locale)
           assert.ok(html.includes(title), title)
+          assert.match(html, OPENS[locale], 'date outside the configured time zone')
           const tables = [...html.matchAll(TABLE_SRC)].map(([, src]) => src)
           assert.ok(tables.length > 0, 'no table script')
           for (const src of tables) {
