@@ -9,6 +9,7 @@ const STATUSES = ['active', 'pending', 'closed']
 const TIERS = ['free', 'pro', 'team']
 const ERROR_CODES = ['timeout', 'denied', 'unknown']
 const SALE_ENDS = 1780272000000 // fixed date so output is deterministic
+const NEW_YEAR_UTC = 1767225600000
 
 export default function Demo() {
   const [name, setName] = useState('Ada')
@@ -54,6 +55,9 @@ export default function Demo() {
       <p data-testid="ordinal">{t('complex.place', { place: count })}</p>
       <p data-testid="inbox">{t('complex.inbox', { name: 'Ada', count, sender: 'Bob' })}</p>
       <p data-testid="escapes">{t('complex.escapes')}</p>
+      <p data-testid="quoted">{t('format.quoted', { name })}</p>
+      <p data-testid="quoted-rich">{t.rich('format.rich', { name, b: (c) => <b>{c}</b> })}</p>
+      <p data-testid="opens">{t('format.opens', { at: NEW_YEAR_UTC })}</p>
       <hr />
       {/* rich text: ICU tags call back into components */}
       <p data-testid="rich">

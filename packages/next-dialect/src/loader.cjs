@@ -10,19 +10,8 @@
 const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
+const { getBabel } = require('./compiler/babel.cjs')
 const createDialectTransform = require('./compiler/transform.cjs')
-
-let babel = null
-function getBabel() {
-  if (!babel) {
-    try {
-      babel = require('next/dist/compiled/babel/core')
-    } catch {
-      babel = require('@babel/core')
-    }
-  }
-  return babel
-}
 
 const BROWSER_LAYERS = new Set(['app-pages-browser', 'client', 'pages-dir-browser'])
 

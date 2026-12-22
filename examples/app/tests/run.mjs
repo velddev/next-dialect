@@ -80,7 +80,7 @@ const staticServe = () => ['scripts/serve.mjs', 'dist']
 const ssrStart = () => [CLI, 'start']
 const servers = await Promise.all([
   startServer({ name: 'static', args: staticServe, cwd: root, readyPath: '/en/' }),
-  startServer({ name: 'ssr', args: ssrStart, cwd: root, env: { DIALECT_SSR: '1' }, readyPath: '/en/' }),
+  startServer({ name: 'ssr', args: ssrStart, cwd: root, env: { DIALECT_SSR: '1', TZ: 'Pacific/Kiritimati' }, readyPath: '/en/' }),
   startServer({
     name: 'static as-needed',
     args: staticServe,
@@ -383,6 +383,14 @@ await test('browser chunks carry no missing-key report', () => {
     for (const f of walk(path.join(root, dir)).filter((file) => file.endsWith('.js'))) {
       assert.ok(!fs.readFileSync(f, 'utf8').includes('MISSING_MESSAGE'), f)
     }
+  }
+})
+
+await test('ICU quoting and the configured time zone hold in the static export and per request', async () => {
+  for (const url of [STATIC + '/en/', SSR + '/en/dynamic']) {
+    const { body } = await get(url)
+    assert.ok(body.includes('It&#x27;s Ada&#x27;s {turn}'), url)
+    assert.match(body, /Opens January 1, 2026 at 1:00\sAM/, url)
   }
 })
 

@@ -6,11 +6,13 @@ import { once } from 'node:events'
 import { createRequire } from 'node:module'
 import { Session } from 'node:inspector/promises'
 import { fileURLToPath } from 'node:url'
+import { scratchParent } from './scratch.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const FIXTURE = path.join(HERE, 'fixtures', 'types')
+const PACKAGE_TYPES = path.join(HERE, '..', 'types', 'index.d.ts')
 const COMMITTED = path.join(HERE, 'types', 'dialect-messages.d.ts')
-const SCRATCH = fs.mkdtempSync(path.join(HERE, '.scratch-types-'))
+const SCRATCH = fs.mkdtempSync(path.join(scratchParent(HERE), '.scratch-types-'))
 after(() => fs.rmSync(SCRATCH, { recursive: true, force: true }))
 
 const TYPE_CHECK_BUDGETS = [
@@ -225,7 +227,11 @@ function largeNamespaceProgram(ts, keys) {
   }
   fs.writeFileSync(path.join(dir, 'dialect-messages.d.ts'), typegen.renderDeclarations(catalog))
   fs.writeFileSync(path.join(dir, 'usage.ts'), TEMPLATE_USAGE)
-  const config = { extends: '../../types/tsconfig.json', files: ['dialect-messages.d.ts', 'usage.ts'] }
+  const config = {
+    extends: path.join(HERE, 'types', 'tsconfig.json'),
+    compilerOptions: { paths: { 'next-dialect': [PACKAGE_TYPES] } },
+    files: ['dialect-messages.d.ts', 'usage.ts'],
+  }
   const { fileNames, options, errors } = ts.parseJsonConfigFileContent(config, ts.sys, dir)
   assert.deepEqual(errors, [])
   const program = ts.createProgram(fileNames, options)

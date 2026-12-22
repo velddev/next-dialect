@@ -25,15 +25,14 @@
 // Middleware from 15.5 can opt into it.
 import fs from 'node:fs'
 import path from 'node:path'
-import { createRequire } from 'node:module'
 import { NextResponse } from 'next/server'
 import { createUrlLocaleProxy } from './url-proxy.mjs'
 import { decodePath } from './asset-path.mjs'
+import catalogs from './compiler/catalog.cjs'
+import tokens from './compiler/tokens.cjs'
 import { COOKIE_VARIANT_CACHE_CONTROL, cookieVariantEtag, matchesEtag } from './cookie-variant.mjs'
 
-const require_ = createRequire(import.meta.url)
-const catalogs = require_('./compiler/catalog.cjs')
-const { hasTokens, replaceTokens, jsEscape } = require_('./compiler/tokens.cjs')
+const { hasTokens, replaceTokens, jsEscape } = tokens
 
 const PREFIX = '/_next/static/'
 const TYPES = {
@@ -79,7 +78,8 @@ export function createDialectProxy(options = {}) {
   const acceptLanguage = options.acceptLanguage !== false
   const messagesDir =
     options.messages || process.env.DIALECT_MESSAGES || path.join(process.cwd(), 'messages')
-  const staticDir = options.staticDir || path.join(/*turbopackIgnore: true*/ process.cwd(), '.next', 'static')
+  const staticDir =
+    options.staticDir || path.resolve(/*turbopackIgnore: true*/ process.env.DIALECT_DIST_DIR || '.next', 'static')
 
   if (!locales.length) {
     throw new Error(
