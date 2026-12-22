@@ -130,6 +130,16 @@ await test('compression is left to Next: the body is never pre-encoded', async (
   assert.equal(await gz.text(), nlBody)
 })
 
+await test('an undecodable asset URL is a 400, not an exception', async () => {
+  const r = await proxy(req('/_next/static/%zz.js'))
+  assert.equal(r.status, 400)
+})
+await test('asset URLs that leave the static root are never read by the proxy', async () => {
+  for (const url of ['..%2fBUILD_ID', '..%2f..%2fpackage.json', '..%5cBUILD_ID', '..%252fBUILD_ID', '..%2fBUILD_ID%00']) {
+    assert.equal(await proxy(req('/_next/static/' + url)), undefined, url)
+  }
+})
+
 // ---- negotiation, localePrefix: always -------------------------------------
 const rootReq = await proxy(req('/'))
 await test('/ redirects to the negotiated locale and remembers it', () => {
