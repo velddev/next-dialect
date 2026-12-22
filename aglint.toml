@@ -1,0 +1,17 @@
+version = 1
+
+[rules]
+packs = ["rules/dialect.toml"]
+
+[output]
+fail_on = "warning"
+
+[[architecture.element]]
+name = "client-runtime"
+paths = [
+  "packages/next-dialect/src/runtime/format.js",
+  "packages/next-dialect/src/runtime/provider.js",
+  "packages/next-dialect/src/runtime/rich.js",
+  "packages/next-dialect/src/runtime/t.client.js",
+  "packages/next-dialect/src/runtime/url-tables.js",
+]
