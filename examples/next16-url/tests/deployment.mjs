@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
-import { segmentTableUrls } from 'next-dialect/url-locale'
+import { chunkId, segmentTableUrls } from 'next-dialect/url-locale'
 import { startServer } from '../../shared/servers.mjs'
 
 const bundlerFlags = process.argv.slice(2)
@@ -69,6 +69,13 @@ async function checkVariant(browser, { name, assetPrefix }) {
   assert.equal(built.status, 0, built.stdout + built.stderr)
   const manifest = JSON.parse(fs.readFileSync(path.join(distDir, 'dialect-url-locale.json'), 'utf8'))
   const tablesOf = (url) => segmentTableUrls(manifest, 'nl', PAGES[url])
+  const stringKeys = (chunk) => manifest.chunks[chunk].filter((key) => key !== '@locale')
+  const notFoundChunks = Object.keys(manifest.chunks).filter((chunk) => stringKeys(chunk).includes('notFound.retry'))
+  const notFoundTables = notFoundChunks.map((chunk) => `${manifest.bases.nl}${chunkId(chunk)}.js`)
+  const preloadedKeys = (url) =>
+    Object.keys(manifest.chunks)
+      .filter((chunk) => tablesOf(url).some((table) => path.basename(table, '.js').split('-').includes(chunkId(chunk))))
+      .flatMap(stringKeys)
   const server = await startServer({
     name: `next16-url ${name}`,
     args: (port) => [NEXT_BIN, 'start', '-p', String(port)],
@@ -93,12 +100,16 @@ async function checkVariant(browser, { name, assetPrefix }) {
       })
     }
     for (const url of ['/nl/shop', '/nl/stand']) {
-      await step(`${url}: hydrates from the preloaded table alone`, async () => {
+      await step(`${url}: hydrates from the preloaded table, and fetches only the strings of the not-found page its layout brings`, async () => {
+        assert.equal(notFoundTables.length, 1)
+        assert.ok(preloadedKeys(url).includes('shop.soldOut'))
+        assert.deepEqual(stringKeys(notFoundChunks[0]).filter((key) => preloadedKeys(url).includes(key)), [])
         const { page, problems, tables, close } = await openPage(browser, server, assetPrefix)
         await page.goto(server.url + url)
         await (await hydrated(page.getByRole('button', { name: 'Wissel voorraad' }))).click()
         await page.getByText('Uitverkocht', { exact: true }).waitFor()
-        assert.deepEqual([...new Set(tables)], tablesOf(url).map(absolute))
+        await page.waitForLoadState('networkidle')
+        assert.deepEqual([...new Set(tables)].sort(), [...tablesOf(url), ...notFoundTables].map(absolute).sort())
         assert.deepEqual(problems, [])
         await close()
       })
