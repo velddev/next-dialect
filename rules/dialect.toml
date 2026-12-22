@@ -98,7 +98,7 @@ id = "dialect/example-servers-use-start-server"
 on = "call"
 severity = "error"
 category = "reliability"
-scope = { include = ["examples/**"], exclude = ["examples/shared/servers.mjs"] }
+scope = { include = ["examples/**"], exclude = ["examples/shared/servers.mjs", "examples/shared/steps.mjs"] }
 where = { any = [
   { field = "name", in = ["spawn", "fork", "execFile"] },
   { all = [
@@ -132,6 +132,24 @@ code = '''
 spawnSync(process.execPath, ['-e', script])
 const a = /a/.exec(body)
 PATTERN.exec(body)
+'''
+expect = []
+
+[[rule.tests]]
+name = "a server started with spawn in an example test"
+lang = "javascript"
+path = "examples/app/tests/a.mjs"
+code = '''
+const server = spawn('npm', ['run', 'start'], { stdio: 'inherit' })
+'''
+expect = ["1:16"]
+
+[[rule.tests]]
+name = "the step runner spawns npm scripts"
+lang = "javascript"
+path = "examples/shared/steps.mjs"
+code = '''
+const child = spawn('npm', ['run', ...step.split(' '), ...extraArgs], { stdio: ['ignore', 'pipe', 'inherit'] })
 '''
 expect = []
 
