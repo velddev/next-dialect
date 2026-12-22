@@ -28,6 +28,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { NextResponse } from 'next/server'
 import { createUrlLocaleProxy } from './url-proxy.mjs'
+import { decodePath } from './asset-path.mjs'
 import { COOKIE_VARIANT_CACHE_CONTROL, cookieVariantEtag, matchesEtag } from './cookie-variant.mjs'
 
 const require_ = createRequire(import.meta.url)
@@ -168,7 +169,8 @@ export function createDialectProxy(options = {}) {
 
     // ---- assets -----------------------------------------------------------
     if (pathname.startsWith(PREFIX)) {
-      const rel = decodeURIComponent(pathname.slice(PREFIX.length))
+      const rel = decodePath(pathname.slice(PREFIX.length))
+      if (rel === null) return new Response(null, { status: 400 })
       // A chunk with no messages in it is the same file for every locale;
       // let Next serve it, with one cache entry for all of them.
       if (!getLocalized().has(rel)) return

@@ -19,6 +19,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
+import { decodePath, resolveInside } from './asset-path.mjs'
 import { COOKIE_VARIANT_CACHE_CONTROL, cookieVariantEtag, matchesEtag } from './cookie-variant.mjs'
 import { createRequire } from 'node:module'
 
@@ -82,10 +83,11 @@ export function createBundleProxy({
   // Rewritten chunks are cached both raw and gzipped: they are immutable for
   // a given (locale, file), so compressing once is free after the first hit.
   function render(locale, rel) {
-    const key = locale + ':' + rel
+    const file = resolveInside(root, rel)
+    if (!file) return null
+    const key = locale + ':' + file
     let entry = rendered.get(key)
     if (entry) return entry
-    const file = path.join(root, rel)
     if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return null
     const source = fs.readFileSync(file, 'utf8')
     const { out, errors } = replaceTokens(source, {
@@ -109,7 +111,7 @@ export function createBundleProxy({
     /** Rewrites only localized asset URLs; shared chunks keep one URL. */
     rewriteHtml(html, locale) {
       return html.replace(ASSET_RE, (url) => {
-        const rel = decodeURIComponent(url.slice(PREFIX.length))
+        const rel = decodePath(url.slice(PREFIX.length))
         return localized.has(rel) ? '/' + locale + url : url
       })
     },
@@ -137,7 +139,7 @@ export function createBundleProxy({
 
       const entry = render(locale, rel)
       if (!entry) {
-        res.writeHead(404)
+        res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
         res.end('no such asset: ' + pathname)
         return true
       }

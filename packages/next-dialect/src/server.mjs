@@ -12,6 +12,7 @@ import path from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import zlib from 'node:zlib'
 import { createRequire } from 'node:module'
+import { decodeRequestPath } from './asset-path.mjs'
 import { createBundleProxy } from './proxy.mjs'
 
 // Rewrites /_next/static URLs in a streaming HTML response. A fixed tail is
@@ -172,7 +173,11 @@ export async function createDialectServer({ port = 3000, dialect, dir = process.
   await app.prepare()
 
   const server = createServer((req, res) => {
-    const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname)
+    const pathname = decodeRequestPath(req.url)
+    if (pathname === null) {
+      res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' })
+      return res.end('malformed URL')
+    }
     const segs = pathname.split('/').filter(Boolean)
 
     // Assets first: the proxy owns locale-prefixed and localized chunks.
@@ -191,12 +196,12 @@ export async function createDialectServer({ port = 3000, dialect, dir = process.
         locale = defaultLocale
         req.url = '/' + defaultLocale + (req.url === '/' ? '' : req.url)
       } else {
-        res.writeHead(302, { location: `/${negotiated}${pathname === '/' ? '/' : pathname}` })
+        res.writeHead(302, { location: encodeURI(`/${negotiated}${pathname}`) })
         return res.end()
       }
     } else if (prefix === 'as-needed' && locale === defaultLocale && segs[1] !== '_next') {
       const rest = '/' + segs.slice(1).join('/')
-      res.writeHead(308, { location: rest === '/' ? '/' : rest })
+      res.writeHead(308, { location: encodeURI(rest) })
       return res.end()
     }
 
