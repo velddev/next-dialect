@@ -213,6 +213,22 @@ test('nl: a table that 404s before hydration is fetched again and the page still
   expect(errors.filter((e) => !/404/.test(e))).toEqual([])
 })
 
+const TABLE_TIMEOUT_REASON = 'timed out'
+const LATE_ANSWER_MS = 60_000
+
+async function holdTableTimeouts(page, { expireUpToMs = 0 } = {}) {
+  await page.addInitScript(({ reason, expireUpToMs }) => {
+    const schedule = window.setTimeout.bind(window)
+    const held = []
+    window.setTimeout = (fn, ms, ...args) => {
+      if (!String(fn).includes(reason)) return schedule(fn, ms, ...args)
+      return ms <= expireUpToMs ? schedule(fn, 0) : -held.push(fn)
+    }
+    window.__heldTableTimeouts = () => held.length
+    window.__expireTableTimeouts = () => held.splice(0).map((fn) => fn()).length
+  }, { reason: TABLE_TIMEOUT_REASON, expireUpToMs })
+}
+
 test('nl: a malformed table ends in a visible error instead of suspending forever', async ({ page, request }) => {
   const table = await homeTableUrl(request)
   let served = 0
@@ -220,13 +236,51 @@ test('nl: a malformed table ends in a visible error instead of suspending foreve
     served++
     return route.fulfill({ status: 200, contentType: 'text/javascript', body: 'void "not a table"' })
   })
-  const started = Date.now()
-  await page.goto(base + '/nl')
-  await expect(page.getByTestId('dialect-error')).toContainText('registered no messages', { timeout: 15_000 })
-  expect(Date.now() - started).toBeLessThan(15_000)
+  await holdTableTimeouts(page)
+  await page.goto(base + '/nl', { waitUntil: 'commit' })
+  await expect(page.getByTestId('dialect-error')).toContainText('registered no messages', { timeout: 0 })
   expect(served).toBeGreaterThanOrEqual(1)
   const file = table.slice(table.lastIndexOf('/'))
   expect(await page.evaluate((f) => document.querySelectorAll(`script[src$="${f}"]`).length, file)).toBe(2)
+})
+
+test('nl: a table that never answers ends in a visible timeout error', async ({ page, request }) => {
+  const table = await homeTableUrl(request)
+  let requested = 0
+  await page.route('**' + table, () => void requested++)
+  await holdTableTimeouts(page)
+  await page.goto(base + '/nl', { waitUntil: 'commit' })
+  const error = page.getByTestId('dialect-error')
+  await expect.poll(() => page.evaluate(() => window.__heldTableTimeouts()), { timeout: 0 }).toBeGreaterThan(0)
+  await expect(error).toHaveCount(0)
+  await page.evaluate(() => window.__expireTableTimeouts())
+  await expect(error).toContainText(TABLE_TIMEOUT_REASON, { timeout: 0 })
+  expect(requested).toBe(1)
+})
+
+test('nl: a table that answers late still gives a working page, without an error', async ({ page, request }) => {
+  const table = await homeTableUrl(request)
+  let requested = 0
+  let answer
+  const answered = new Promise((resolve) => (answer = resolve))
+  await page.route('**' + table, async (route) => {
+    requested++
+    await answered
+    await route.continue()
+  })
+  await holdTableTimeouts(page, { expireUpToMs: LATE_ANSWER_MS })
+  const errors = trackConsole(page)
+  await page.goto(base + '/nl', { waitUntil: 'commit' })
+  const error = page.getByTestId('dialect-error')
+  const stillWaiting = () => page.evaluate(() => window.__heldTableTimeouts() > 0)
+  await expect.poll(async () => (await stillWaiting()) || (await error.count()) > 0, { timeout: 0 }).toBe(true)
+  await expect(error).toHaveCount(0)
+  answer()
+  await (await hydrated(page.getByLabel('name'))).fill('Grace')
+  await expect(page.getByTestId('greeting')).toHaveText('Hallo, Grace!')
+  await expect(error).toHaveCount(0)
+  expect(requested).toBe(1)
+  expect(errors).toEqual([])
 })
 
 test('nl: what the browser really downloads matches the build-time byte estimate', async ({ page }) => {

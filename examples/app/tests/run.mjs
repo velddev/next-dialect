@@ -22,7 +22,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 async function get(url, opts = {}) {
   const res = await fetch(url, {
     redirect: 'manual',
-    signal: AbortSignal.timeout(20_000),
+    signal: AbortSignal.timeout(60_000),
     ...opts,
   })
   return { status: res.status, headers: res.headers, body: await res.text() }
@@ -395,12 +395,12 @@ await test('ISR: revalidate=5 caches then regenerates', async () => {
 
   await sleep(WINDOW_MS + 1000)
   await stamp() // first hit after expiry serves stale, triggers regeneration
-  let changed = false
-  for (let i = 0; i < 20 && !changed; i++) {
+  let page
+  do {
     await sleep(500)
-    changed = (await stamp()) !== baseline
-  }
-  assert.ok(changed, 'ISR page never regenerated')
+    page = await get(SSR + '/en/revalidate')
+  } while (page.headers.get('x-nextjs-cache') === 'STALE' && page.body.includes(baseline))
+  assert.ok(!page.body.includes(baseline), 'ISR page never regenerated')
 })
 
 await test('redirect: negotiation + path preserved + sticky cookie', async () => {

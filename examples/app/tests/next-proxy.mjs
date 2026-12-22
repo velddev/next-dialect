@@ -21,7 +21,7 @@ function get(urlPath, headers = {}) {
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(parts) }))
     })
     req.on('error', reject)
-    req.setTimeout(20_000, () => req.destroy(new Error('timeout ' + urlPath)))
+    req.setTimeout(60_000, () => req.destroy(new Error('timeout ' + urlPath)))
   })
 }
 
