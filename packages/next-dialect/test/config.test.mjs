@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process'
 import { withDialect, DIALECT_CONFIG, TURBOPACK_GLOB, turbopackRules } from '../src/config.mjs'
 
 const require_ = createRequire(import.meta.url)
+const { PLUGIN_MISSING } = require_('../src/compiler/babel-stamp.cjs')
 const LOADER = require_.resolve('../src/loader.cjs')
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures')
 const dialect = { locales: ['en', 'nl'], messages: FIXTURES, types: false }
@@ -151,7 +152,8 @@ test('babel compiler front-end: both bundlers track its settings and catalogs, a
   const { code, dependencies } = await compiled(tracked)
   for (const target of ['client', 'server']) {
     const stamped = await runLoader({ getOptions: () => ({ ...tracked, target }) }, CLIENT_SOURCE)
-    assert.match(stamped.code.slice(CLIENT_SOURCE.length), new RegExp(`^\\n/\\* next-dialect ${target} [0-9a-f]{16} \\*/\\n$`))
+    assert.ok(stamped.code.includes(`require(${JSON.stringify(PLUGIN_MISSING)})`))
+    assert.match(stamped.code.slice(CLIENT_SOURCE.length), new RegExp(`\\n/\\* next-dialect ${target} [0-9a-f]{16} \\*/\\n$`))
   }
   assert.deepEqual(dependencies, [path.join(FIXTURES, 'en.json'), path.join(FIXTURES, 'nl.json')])
   assert.equal((await compiled(tracked)).code, code)
@@ -319,12 +321,15 @@ test('babel front-end on turbopack: one shared plugin compiles each module for t
       transform((await runLoader({ resourcePath, getOptions: () => options }, source)).code, resourcePath)
     const widget = '/repo/components/Widget.tsx'
     const page = '/repo/app/[locale]/page.tsx'
+    const commonJs = await compile(server, "module.exports = require('next-dialect')", '/repo/lib/reexport.js')
+    assert.match(commonJs, /^module\.exports = require\('next-dialect'\);\s*\/\* next-dialect server/)
     const pageSource = "import { t } from 'next-dialect'\nexport default function Page() {\n  return t('plain')\n}\n"
     for (let round = 0; round < 2; round++) {
       assert.match(await compile(server, CLIENT_SOURCE, widget), /t\('plain'\)/)
       assert.doesNotMatch(await compile(client, CLIENT_SOURCE, widget), /t\('plain'\)/)
       const entry = await compile(server, pageSource, page)
       assert.match(entry, /DialectLocaleEntry/)
+      assert.doesNotMatch(entry, /is missing from the plugins/)
       assert.match(entry, /t\('plain'\)/)
     }
   })

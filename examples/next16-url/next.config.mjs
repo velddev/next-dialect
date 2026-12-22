@@ -9,7 +9,7 @@ export default withDialect(
   {
     locales: ['en', 'nl'],
     defaultLocale: 'en',
-    messages: '../app/messages',
+    messages: path.join(here, '..', 'app', 'messages'),
     messagesPattern: '{locale}/messages.json',
     localePrefix: 'always',
     localeSource: 'url',
