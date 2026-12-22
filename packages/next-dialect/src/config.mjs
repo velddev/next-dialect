@@ -7,6 +7,7 @@ import typegen from './compiler/types.cjs'
 import { productionCompileHook } from './production-compile.mjs'
 
 const LOADER = fileURLToPath(new URL('./loader.cjs', import.meta.url))
+const LOADER_DIR = path.dirname(LOADER)
 
 export const DIALECT_CONFIG = Symbol.for('next-dialect.config')
 
@@ -14,21 +15,31 @@ export const TURBOPACK_GLOB = '*.{js,jsx,mjs,ts,tsx,mts}'
 
 const APP_SOURCE = { all: [{ not: 'foreign' }, { not: { path: /node_modules/ } }] }
 
-export function turbopackRules() {
+function compilerOptions({ messages, messagesPattern, locales, defaultLocale, localeParam }) {
+  return {
+    messages: path.relative(LOADER_DIR, path.resolve(messages)).split(path.sep).join('/'),
+    messagesPattern,
+    locales,
+    defaultLocale,
+    localeParam,
+  }
+}
+
+export function turbopackRules(options = {}) {
   const rule = (target, bundle) => ({
     condition: { all: [APP_SOURCE, bundle] },
-    loaders: [{ loader: LOADER, options: { target } }],
+    loaders: [{ loader: LOADER, options: { ...options, target } }],
   })
   return [rule('client', 'browser'), rule('server', { not: 'browser' })]
 }
 
-function withTurbopackRules(userTurbopack = {}) {
+function withTurbopackRules(userTurbopack = {}, options) {
   const userRules = userTurbopack.rules || {}
   const existing = userRules[TURBOPACK_GLOB]
   const existingList = existing == null ? [] : Array.isArray(existing) ? existing : [existing]
   return {
     ...userTurbopack,
-    rules: { ...userRules, [TURBOPACK_GLOB]: [...turbopackRules(), ...existingList] },
+    rules: { ...userRules, [TURBOPACK_GLOB]: [...turbopackRules(options), ...existingList] },
   }
 }
 
@@ -94,17 +105,19 @@ export function withDialect(nextConfig = {}, dialect = {}) {
   }
 
   if (d.compiler === 'loader') {
+    const options = compilerOptions(d)
+    const optionsInModuleRequest = JSON.stringify(options)
     const userWebpack = nextConfig.webpack
     cfg.webpack = (config, ctx) => {
       config.module.rules.push({
         test: /\.(m?[jt]sx?)$/,
         exclude: /node_modules/,
         enforce: 'pre', // run before Next's SWC loader, on original source
-        use: [{ loader: LOADER }],
+        use: [{ loader: LOADER, options: optionsInModuleRequest }],
       })
       return userWebpack ? userWebpack(config, ctx) : config
     }
-    cfg.turbopack = withTurbopackRules(nextConfig.turbopack)
+    cfg.turbopack = withTurbopackRules(nextConfig.turbopack, options)
   }
 
   cfg[DIALECT_CONFIG] = d
