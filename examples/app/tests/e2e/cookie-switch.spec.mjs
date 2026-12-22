@@ -9,6 +9,19 @@ async function hydrated(locator) {
   return locator
 }
 
+async function readCacheUse(req) {
+  const res = await req.response()
+  const { 'if-none-match': sentEtag } = await req.allHeaders()
+  const { 'cache-control': cacheControl = '' } = await res.allHeaders()
+  const { responseBodySize } = await req.sizes()
+  const bodiless = responseBodySize <= 0
+  return {
+    pathname: new URL(req.url()).pathname,
+    cacheControl,
+    use: !bodiless ? 'downloaded' : sentEtag ? 'revalidated' : 'reused without asking',
+  }
+}
+
 const SERVERS = [
   { name: 'next-dialect start', base: `http://localhost:${process.env.E2E_SSR_PORT}`, entryChunksByCookie: false },
   { name: 'next start + createDialectProxy', base: `http://localhost:${process.env.E2E_NEXT_PROXY_PORT}`, entryChunksByCookie: true },
@@ -45,11 +58,7 @@ for (const { name, base, entryChunksByCookie } of SERVERS) {
     await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
     const reads = []
     const record = (req) => {
-      const { pathname } = new URL(req.url())
-      if (!pathname.includes('/_next/static/')) return
-      reads.push(
-        req.response().then((res) => ({ pathname, status: res.status(), cacheControl: res.headers()['cache-control'] || '' }))
-      )
+      if (new URL(req.url()).pathname.includes('/_next/static/')) reads.push(readCacheUse(req))
     }
     page.on('requestfinished', record)
     await page.goto(base + '/nl')
@@ -57,11 +66,11 @@ for (const { name, base, entryChunksByCookie } of SERVERS) {
     await page.waitForLoadState('networkidle')
     page.off('requestfinished', record)
     const seen = await Promise.all(reads)
-    const revalidated = seen.filter((s) => s.status === 304)
+    const revalidated = seen.filter((s) => s.use === 'revalidated')
     if (entryChunksByCookie) expect(revalidated.length).toBeGreaterThan(0)
     else expect(revalidated).toEqual([])
     for (const s of revalidated) expect(s.cacheControl, s.pathname).toBe('private, no-cache')
-    const refetched = seen.filter((s) => s.status === 200 && s.cacheControl === 'private, no-cache')
-    expect(refetched.map((s) => s.pathname)).toEqual([])
+    const byCookie = seen.filter((s) => s.cacheControl === 'private, no-cache')
+    expect(byCookie.filter((s) => s.use !== 'revalidated')).toEqual([])
   })
 }
