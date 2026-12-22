@@ -144,14 +144,55 @@ const server = spawn('npm', ['run', 'start'], { stdio: 'inherit' })
 '''
 expect = ["1:16"]
 
+[[rule]]
+id = "dialect/step-runner-only-runs-steps"
+on = "syntax"
+severity = "error"
+category = "reliability"
+languages = ["javascript"]
+query = '''
+[
+  (call_expression function: (identifier) @_bare (#match? @_bare "^(spawn|fork|exec|execFile)$"))
+  (call_expression function: (member_expression property: (property_identifier) @_method) (#match? @_method "^(spawn|fork|execFile)$"))
+  (call_expression
+    function: (member_expression object: (identifier) @_module property: (property_identifier) @_exec)
+    (#match? @_module "^(cp|childProcess|child_process)$") (#eq? @_exec "exec"))
+] @match
+'''
+where = { not = { capture = "match", has = '''(arguments
+  . (string (string_fragment) @_command)
+  . (array . (string (string_fragment) @_run) . (spread_element))
+  (#eq? @_command "npm") (#eq? @_run "run"))''' } }
+scope = { include = ["examples/shared/steps.mjs"] }
+message = "the step runner starts something other than the npm steps it is given"
+
+[rule.guidance]
+why = "steps.mjs is exempt from dialect/example-servers-use-start-server only because it runs the npm steps it is given and waits for each to exit."
+fix = "Start servers with startServer from examples/shared/servers.mjs; keep steps.mjs to spawn('npm', ['run', ...step])."
+
 [[rule.tests]]
-name = "the step runner spawns npm scripts"
+name = "the step runner spawns the steps it is given"
 lang = "javascript"
 path = "examples/shared/steps.mjs"
 code = '''
 const child = spawn('npm', ['run', ...step.split(' '), ...extraArgs], { stdio: ['ignore', 'pipe', 'inherit'] })
+const failed = FAILED_TEST.exec(line)
 '''
 expect = []
+
+[[rule.tests]]
+name = "a server started from the step runner"
+lang = "javascript"
+path = "examples/shared/steps.mjs"
+code = '''
+spawn('npm', ['run', 'start', ...extraArgs])
+spawn('next', ['start'])
+spawn(process.execPath, args(0))
+cp.exec('next start')
+exec('next start')
+spawn('next', ['start', ...extraArgs])
+'''
+expect = ["1:1", "2:1", "3:1", "4:1", "5:1", "6:1"]
 
 [[rule]]
 id = "dialect/no-playwright-web-server"
