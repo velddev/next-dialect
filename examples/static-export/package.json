@@ -1,0 +1,24 @@
+{
+  "name": "example-static-export",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "next build",
+    "build:prefixed": "cross-env EXPORT_BASE_PATH=/docs EXPORT_DIST_DIR=dist next build",
+    "test": "node ../shared/steps.mjs build build:prefixed test:http test:e2e test:missing-locale",
+    "test:webpack": "node ../shared/steps.mjs \"build -- --webpack\" \"build:prefixed -- --webpack\" test:http test:e2e \"test:missing-locale -- --webpack\"",
+    "test:http": "node tests/http.mjs",
+    "test:e2e": "playwright test",
+    "test:missing-locale": "node tests/missing-locale.mjs"
+  },
+  "dependencies": {
+    "next": "16.4.6",
+    "next-dialect": "*",
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.62.1",
+    "cross-env": "^10.1.0"
+  }
+}

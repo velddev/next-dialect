@@ -13,7 +13,7 @@ function reportMissingKeys({ messages, locales, defaultLocale }) {
   }
 }
 
-async function emitUrlLocale(settings) {
+async function emitUrlLocale({ staticExport, ...settings }) {
   const [{ emitUrlLocaleAssets }, { measureTranslationBytes }] = await Promise.all([
     import('./url-locale-build.mjs'),
     import('./url-locale-measure.mjs'),
@@ -25,7 +25,7 @@ async function emitUrlLocale(settings) {
   const report = emitUrlLocaleAssets(settings)
   console.log(
     `next-dialect: ${report.neutralized} chunk(s) made locale-neutral, ${report.tables} ` +
-      `per-chunk table(s) across ${settings.locales.length} locale(s) — serve with \`next start\`.`
+      `per-chunk table(s) across ${settings.locales.length} locale(s) — ${staticExport ? 'one static export holds every locale' : 'serve with `next start`'}.`
   )
 }
 
@@ -37,9 +37,9 @@ function assertRuntimeReadsDistDir(runtimeDistDir, distDir) {
   )
 }
 
-export function productionCompileHook({ localeSource, staticExport, runtimeDistDir, userHook, ...settings }) {
+export function productionCompileHook({ localeSource, exportForked, runtimeDistDir, userHook, ...settings }) {
   return async function dialectAfterProductionCompile(metadata) {
-    if (!staticExport) {
+    if (!exportForked) {
       reportMissingKeys(settings)
       if (localeSource === 'url') {
         assertRuntimeReadsDistDir(runtimeDistDir, metadata.distDir)

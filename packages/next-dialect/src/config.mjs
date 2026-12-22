@@ -45,6 +45,8 @@ function withTurbopackRules(userTurbopack = {}, options) {
 }
 
 export function withDialect(nextConfig = {}, dialect = {}) {
+  const staticExport = nextConfig.output === 'export'
+  const exportForked = staticExport && process.env.DIALECT_EXPORT_FORK === '1'
   const d = {
     locales: dialect.locales || [],
     defaultLocale: dialect.defaultLocale || (dialect.locales && dialect.locales[0]) || 'en',
@@ -64,6 +66,8 @@ export function withDialect(nextConfig = {}, dialect = {}) {
     throw new Error(`[next-dialect] withDialect: localeSource must be 'cookie' or 'url', got "${d.localeSource}".`)
   }
 
+  if (staticExport) d.localeSource = exportForked ? 'cookie' : 'url'
+
   process.env.DIALECT_MESSAGES = path.resolve(d.messages)
   process.env.DIALECT_MESSAGES_PATTERN = d.messagesPattern
   process.env.DIALECT_DEFAULT = d.defaultLocale
@@ -72,7 +76,8 @@ export function withDialect(nextConfig = {}, dialect = {}) {
   process.env.DIALECT_PREFIX = d.localePrefix
   process.env.DIALECT_COOKIE = d.detection.cookie
   process.env.DIALECT_LOCALE_SOURCE = d.localeSource
-  process.env.DIALECT_DIST_DIR = path.resolve(nextConfig.distDir || '.next')
+  process.env.DIALECT_DIST_DIR = path.resolve((!staticExport && nextConfig.distDir) || '.next')
+  process.env.DIALECT_STATIC_EXPORT = staticExport && !exportForked ? '1' : ''
   process.env.DIALECT_ASSET_PREFIX = nextConfig.assetPrefix || nextConfig.basePath || ''
   typegen.setupTypes(d)
 
@@ -99,7 +104,8 @@ export function withDialect(nextConfig = {}, dialect = {}) {
         defaultLocale: d.defaultLocale,
         assetPrefix: process.env.DIALECT_ASSET_PREFIX,
         runtimeDistDir: process.env.DIALECT_DIST_DIR,
-        staticExport: nextConfig.output === 'export',
+        staticExport,
+        exportForked,
         userHook: nextConfig.compiler?.runAfterProductionCompile,
       }),
     },

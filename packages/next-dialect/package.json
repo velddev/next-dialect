@@ -87,7 +87,7 @@
     }
   },
   "scripts": {
-    "test": "node --test test/compiler.test.mjs test/config.test.mjs test/production-compile.test.mjs test/url-locale.test.mjs test/types.test.mjs test/rich.test.mjs test/asset-server.test.mjs",
+    "test": "node --test test/compiler.test.mjs test/config.test.mjs test/production-compile.test.mjs test/static-export.test.mjs test/url-locale.test.mjs test/types.test.mjs test/rich.test.mjs test/asset-server.test.mjs",
     "test:types": "tsc -p test/types && tsc -p test/types/tsconfig.node10.json && tsc -p test/types/tsconfig.loose.json"
   },
   "exports": {
