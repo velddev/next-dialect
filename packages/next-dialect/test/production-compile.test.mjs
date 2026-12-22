@@ -109,16 +109,65 @@ test("an emit error rejects before the app's own hook and leaves the chunks as b
   assert.equal(snapshot(distDir)[CHUNK], broken)
 })
 
+function compiledApp(t) {
+  const app = fs.mkdtempSync(path.join(SCRATCH, 'app-'))
+  t.after(() => fs.rmSync(app, { recursive: true, force: true }))
+  const distDir = path.join(app, '.next')
+  fs.cpSync(compiledDist(t), distDir, { recursive: true })
+  const configure = (run) => {
+    const cwd = t.mock.method(process, 'cwd', () => app)
+    try {
+      return run()
+    } finally {
+      cwd.mock.restore()
+    }
+  }
+  return { distDir, configure }
+}
+
+async function asForkedExport(run) {
+  process.env.DIALECT_EXPORT_FORK = '1'
+  try {
+    return await run()
+  } finally {
+    delete process.env.DIALECT_EXPORT_FORK
+  }
+}
+
 for (const localeSource of ['cookie', 'url']) {
-  test(`static export, ${localeSource} mode: only the app's own hook runs, the fork owns the rest`, async (t) => {
+  test(`export forked by the CLI, ${localeSource} mode: only the app's own hook runs, the fork owns the rest`, async (t) => {
     const distDir = compiledDist(t)
     const before = snapshot(distDir)
     let userRan = false
     const compiler = { runAfterProductionCompile: async () => { userRan = true } }
-    const lines = await runHook(t, withDialect({ output: 'export', compiler }, dialect(localeSource)), distDir)
+    const config = await asForkedExport(() => withDialect({ output: 'export', compiler }, dialect(localeSource)))
+    assert.equal(process.env.DIALECT_LOCALE_SOURCE, 'cookie')
+    assert.equal(process.env.DIALECT_STATIC_EXPORT, '')
+    const lines = await runHook(t, config, distDir)
     assert.deepEqual(lines, [])
     assert.equal(userRan, true)
     assert.deepEqual(snapshot(distDir), before)
+  })
+}
+
+for (const localeSource of [undefined, 'cookie', 'url']) {
+  test(`static export under plain next build, localeSource ${localeSource}: tables for every locale, whatever distDir names`, async (t) => {
+    const { distDir, configure } = compiledApp(t)
+    const config = configure(() => withDialect({ output: 'export', distDir: 'site', basePath: '/docs' }, dialect(localeSource)))
+    assert.equal(process.env.DIALECT_LOCALE_SOURCE, 'url')
+    assert.equal(process.env.DIALECT_STATIC_EXPORT, '1')
+    assert.equal(process.env.DIALECT_DIST_DIR, distDir)
+    const lines = await runHook(t, config, distDir)
+    assert.equal(missingReports(lines).length, 1)
+    assert.doesNotMatch(lines.join('\n'), /next start/)
+    const files = snapshot(distDir)
+    const { bases } = JSON.parse(files['dialect-url-locale.json'])
+    assert.deepEqual(Object.keys(bases), ['en', 'nl'])
+    for (const [file, content] of Object.entries(files)) assert.ok(!hasTokens(content), file)
+    for (const base of Object.values(bases)) {
+      assert.ok(base.startsWith('/docs/_next/static/dialect/'), base)
+      assert.ok(Object.keys(files).some((file) => ('/docs/_next/' + file).startsWith(base)), base)
+    }
   })
 }
 
@@ -258,9 +307,10 @@ function datedMessages(t) {
 for (const output of [undefined, 'export']) {
   test(`${output || 'server'} build: date messages without a timeZone are reported in one warning`, async (t) => {
     const lines = warnings(t)
-    const config = withDialect({ output }, { ...dialect('cookie'), messages: datedMessages(t) })
+    const { distDir, configure } = compiledApp(t)
+    const config = configure(() => withDialect({ output }, { ...dialect('cookie'), messages: datedMessages(t) }))
     assert.deepEqual(lines(), [])
-    await runHook(t, config, compiledDist(t))
+    await runHook(t, config, distDir)
     assert.equal(lines().length, 1)
     assert.match(lines()[0], /2 message\(s\).*Affected: opened, closed$/)
   })

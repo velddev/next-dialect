@@ -9,6 +9,7 @@ import { __bind, __boundLocale, __compiled } from './t.server.js'
 export { createElement as el }
 export { __boundLocale as boundLocale }
 export { default as Provider } from './provider.js'
+export { staticParams } from './static-params.js'
 
 export function bind(locale, params) {
   return __bind(locale, params)
@@ -52,7 +53,7 @@ export function dev(locale) {
   return process.env.NODE_ENV === 'development' ? __compiled(locale) : undefined
 }
 
-const urlMode = () => process.env.DIALECT_LOCALE_SOURCE === 'url'
+const urlMode = () => process.env.DIALECT_LOCALE_SOURCE === 'url' && process.env.NODE_ENV !== 'development'
 
 export function assets(locale, segment) {
   if (!urlMode()) return

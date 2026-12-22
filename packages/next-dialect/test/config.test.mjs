@@ -226,7 +226,7 @@ test('compiled settings: a server without dialect variables formats dates in the
 
 test('compiled settings: every setting the segment runtime reads is replaced, so a 404 needs no environment', () => {
   const { defineServer } = withDialect({ output: 'standalone' }, dialect).compiler
-  for (const file of ['t.server.js', 'internal.server.js']) {
+  for (const file of ['t.server.js', 'internal.server.js', 'static-params.js']) {
     let source = fs.readFileSync(new URL(`../src/runtime/${file}`, import.meta.url), 'utf8')
     for (const [expression, value] of Object.entries(defineServer)) source = source.replaceAll(expression, JSON.stringify(value))
     const reads = source.match(/process\.env\b(\.\w+)?/g) || []
@@ -469,7 +469,6 @@ test('babel front-end on turbopack: one shared plugin compiles each module for t
 
 test('babel front-end on turbopack: t passed as a value and an alias of t compile per bundle', async () => {
   const [client, server] = turbopackLoaderOptions(withDialect({}, { ...dialect, compiler: 'babel' }))
-  const transform = turbopackBabel()
   const widget = `'use client'
 import { t } from 'next-dialect'
 const label = (translate) => translate('plain')
@@ -477,10 +476,11 @@ const alias = t
 export const Widget = () => [label(t), alias('plain'), alias.locale]
 `
   await inNodeEnv('production', async () => {
+    const transform = turbopackBabel()
     const compile = async (options, source, resourcePath) =>
       transform((await runLoader({ resourcePath, getOptions: () => options }, source)).code, resourcePath)
     const browser = await compile(client, widget, '/repo/components/Widget.jsx')
-    assert.equal(browser.match(/\\u0001plain\\u0001|\u0001plain\u0001/g).length, 2, browser)
+    assert.equal((browser.match(/\\x01plain\\x01/g) || []).length, 2, browser)
     assert.match(browser, /@locale/)
     assert.doesNotMatch(browser, /label\(t\)|alias|translate\('plain'\)|is missing from the plugins/)
     const ssr = await compile(server, widget, '/repo/components/Widget.jsx')

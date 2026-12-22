@@ -23,6 +23,7 @@ const { loadResolved, localeFile } = require('./catalog.cjs')
 const { analyze } = require('./icu.cjs')
 const { TOK, LOCALE_TOK } = require('./tokens.cjs')
 const createTranslatorRefs = require('./translator-refs.cjs')
+const checkStaticParams = require('./static-params.cjs')
 
 const PKG = 'next-dialect'
 
@@ -169,6 +170,8 @@ function takeMetadataExports(t, programPath, taking) {
   }
   return taken
 }
+
+const isLocaleSegmentRoot = (file, param) => segmentId(file, param).split('/').at(-2) === `[${param}]`
 
 module.exports = createDialectTransform
 module.exports.isSegmentEntry = isSegmentEntry
@@ -346,6 +349,7 @@ function createDialectTransform(api, options = {}) {
               t.variableDeclaration('const', [t.variableDeclarator(orig, origExpr)]),
               wrapper,
             ])
+            if (isLocaleSegmentRoot(file, param)) checkStaticParams(t, programPath, ns, param)
             importInternal()
           },
         },

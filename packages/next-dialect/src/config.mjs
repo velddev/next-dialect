@@ -66,6 +66,8 @@ function assertTimeZone(timeZone) {
 }
 
 export function withDialect(nextConfig = {}, dialect = {}) {
+  const staticExport = nextConfig.output === 'export'
+  const exportForked = staticExport && process.env.DIALECT_EXPORT_FORK === '1'
   const d = {
     locales: dialect.locales || [],
     defaultLocale: dialect.defaultLocale || (dialect.locales && dialect.locales[0]) || 'en',
@@ -86,6 +88,7 @@ export function withDialect(nextConfig = {}, dialect = {}) {
     throw new Error(`[next-dialect] withDialect: localeSource must be 'cookie' or 'url', got "${d.localeSource}".`)
   }
 
+  if (staticExport) d.localeSource = exportForked ? 'cookie' : 'url'
   if (d.timeZone !== undefined) assertTimeZone(d.timeZone)
 
   const settings = {
@@ -98,7 +101,8 @@ export function withDialect(nextConfig = {}, dialect = {}) {
     DIALECT_COOKIE: d.detection.cookie,
     DIALECT_LOCALE_SOURCE: d.localeSource,
     DIALECT_TIME_ZONE: d.timeZone || '',
-    DIALECT_DIST_DIR: path.resolve(nextConfig.distDir || '.next'),
+    DIALECT_DIST_DIR: path.resolve((!staticExport && nextConfig.distDir) || '.next'),
+    DIALECT_STATIC_EXPORT: staticExport && !exportForked ? '1' : '',
     DIALECT_ASSET_PREFIX: nextConfig.assetPrefix || nextConfig.basePath || '',
   }
   Object.assign(process.env, settings)
@@ -129,7 +133,8 @@ export function withDialect(nextConfig = {}, dialect = {}) {
         timeZone: d.timeZone,
         assetPrefix: process.env.DIALECT_ASSET_PREFIX,
         runtimeDistDir: process.env.DIALECT_DIST_DIR,
-        staticExport: nextConfig.output === 'export',
+        staticExport,
+        exportForked,
         standalone: nextConfig.output === 'standalone',
         userHook: nextConfig.compiler?.runAfterProductionCompile,
       }),
