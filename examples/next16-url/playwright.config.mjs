@@ -5,6 +5,7 @@ export default defineConfig({
   timeout: 240_000,
   expect: { timeout: 60_000 },
   fullyParallel: true,
+  workers: 2,
   reporter: [['list']],
   globalSetup: './tests/e2e-server.mjs',
 })

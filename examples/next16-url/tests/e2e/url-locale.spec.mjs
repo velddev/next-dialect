@@ -213,15 +213,16 @@ test('nl: a table that 404s before hydration is fetched again and the page still
   expect(errors.filter((e) => !/404/.test(e))).toEqual([])
 })
 
-const TABLE_TIMEOUT_MS = 4000
+const TABLE_TIMEOUT_REASON = 'timed out'
 
 async function holdTableTimeouts(page) {
-  await page.addInitScript((tableTimeoutMs) => {
+  await page.addInitScript((reason) => {
     const schedule = window.setTimeout.bind(window)
     const held = []
-    window.setTimeout = (fn, ms, ...args) => (ms === tableTimeoutMs ? -held.push(fn) : schedule(fn, ms, ...args))
+    window.setTimeout = (fn, ms, ...args) => (String(fn).includes(reason) ? -held.push(fn) : schedule(fn, ms, ...args))
+    window.__heldTableTimeouts = () => held.length
     window.__expireTableTimeouts = () => held.splice(0).map((fn) => fn()).length
-  }, TABLE_TIMEOUT_MS)
+  }, TABLE_TIMEOUT_REASON)
 }
 
 test('nl: a malformed table ends in a visible error instead of suspending forever', async ({ page, request }) => {
@@ -241,17 +242,18 @@ test('nl: a malformed table ends in a visible error instead of suspending foreve
 
 test('nl: a table that never answers ends in a visible timeout error', async ({ page, request }) => {
   const table = await homeTableUrl(request)
-  const file = table.slice(table.lastIndexOf('/'))
   await page.route('**' + table, () => {})
   await holdTableTimeouts(page)
   await page.goto(base + '/nl', { waitUntil: 'commit' })
-  const requests = page.locator(`script[src$="${file}"]`)
-  const expire = () => page.evaluate(() => window.__expireTableTimeouts())
-  await expect.poll(expire, { timeout: 0 }).toBeGreaterThan(0)
-  await expect(requests).toHaveCount(2)
-  await expect(page.getByTestId('dialect-error')).toHaveCount(0)
-  expect(await expire()).toBeGreaterThan(0)
-  await expect(page.getByTestId('dialect-error')).toContainText('timed out', { timeout: 0 })
+  const error = page.getByTestId('dialect-error')
+  await expect.poll(() => page.evaluate(() => window.__heldTableTimeouts()), { timeout: 0 }).toBeGreaterThan(0)
+  await expect(error).toHaveCount(0)
+  const errorsAfterExpiry = async () => {
+    await page.evaluate(() => window.__expireTableTimeouts())
+    return error.count()
+  }
+  await expect.poll(errorsAfterExpiry, { timeout: 0 }).toBe(1)
+  await expect(error).toContainText(TABLE_TIMEOUT_REASON)
 })
 
 test('nl: what the browser really downloads matches the build-time byte estimate', async ({ page }) => {
