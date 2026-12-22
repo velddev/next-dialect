@@ -2,14 +2,49 @@
 // Not public API.
 import { createElement } from 'react'
 import { preinit } from 'react-dom'
+import { notFound } from 'next/navigation'
 import { currentUrlLocaleState, segmentTableUrls } from '../url-locale.mjs'
-import { __bind, __compiled } from './t.server.js'
+import { __bind, __boundLocale, __compiled } from './t.server.js'
 
 export { createElement as el }
+export { __boundLocale as boundLocale }
 export { default as Provider } from './provider.js'
+export { staticParams } from './static-params.js'
 
-export function bind(locale) {
-  return __bind(locale)
+export function bind(locale, params) {
+  return __bind(locale, params)
+}
+
+export function bindPage(locale, params) {
+  const bound = __bind(locale, params)
+  if (bound !== locale) notFound()
+  return bound
+}
+
+const isServerReference = (value) => value.$$typeof !== undefined
+
+export function bindMetadata(generate, param) {
+  if (typeof generate !== 'function' || isServerReference(generate)) return generate
+  return async (props, parent) => {
+    const params = await props.params
+    const bound = __bind(params && params[param], params)
+    return generate(withBoundLocale(props, params, param, bound), parent)
+  }
+}
+
+export function withBoundLocale(props, params, param, bound) {
+  if (!params || params[param] === bound) return props
+  const boundParams = { ...params, [param]: bound }
+  return { ...props, params: typeof props.params.then === 'function' ? Promise.resolve(boundParams) : boundParams }
+}
+
+export function notFoundDigest(locale, bound) {
+  if (locale === bound) return undefined
+  try {
+    notFound()
+  } catch (error) {
+    return error.digest
+  }
 }
 
 // Dev only: the catalog crosses to the client for HMR runtime lookup.
@@ -18,7 +53,7 @@ export function dev(locale) {
   return process.env.NODE_ENV === 'development' ? __compiled(locale) : undefined
 }
 
-const urlMode = () => process.env.DIALECT_LOCALE_SOURCE === 'url'
+const urlMode = () => process.env.DIALECT_LOCALE_SOURCE === 'url' && process.env.NODE_ENV !== 'development'
 
 export function assets(locale, segment) {
   if (!urlMode()) return

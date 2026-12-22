@@ -17,4 +17,4 @@ export function proxy(request) {
   return dialect(request, intl(request))
 }
 
-export const config = { matcher: ['/((?!_next|favicon.ico).*)'] }
+export const config = { matcher: ['/((?!_next|.*\\..*).*)'] }

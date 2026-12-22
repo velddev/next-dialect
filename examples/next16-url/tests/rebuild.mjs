@@ -41,19 +41,22 @@ export default function Layout({ children }) {
 }
 `,
   'app/[locale]/[lang]/page.jsx': `import { t } from 'next-dialect'
+import { serverLabel } from '../../../lib/server-label'
 import Widget from '../../../components/Widget'
 export default function Page() {
-  return <main>{t('server')}<Widget /></main>
+  return <main>{serverLabel(t)}<Widget /></main>
 }
 `,
   'components/Widget.jsx': `'use client'
 import { useState } from 'react'
 import { t } from 'next-dialect'
+const label = (translate) => translate('greeting', { count: 1 })
 export default function Widget() {
   const [name, setName] = useState('base')
-  return <button onClick={() => setName('other')}>{t('greeting', { count: 1 })}{t.dynamic('status.' + name, undefined, 'status.')}</button>
+  return <button onClick={() => setName('other')}>{label(t)}{t.dynamic('status.' + name, undefined, 'status.')}</button>
 }
 `,
+  'lib/server-label.js': "export const serverLabel = (translate) => translate('server')\n",
   ...(babel && { '.babelrc': json({ presets: ['next/babel'], plugins: ['next-dialect/babel'] }) }),
   'messages/en.json': catalog('first'),
   'messages/nl.json': catalog('dutch'),
@@ -189,6 +192,21 @@ step('adding a locale whose message needs ICU recompiles the call site', () => {
   const { keys, served } = succeeds('locales', { locales: ['en', 'nl', 'de'] })
   assert.ok(keys.includes('@locale'))
   assert.notEqual(served, first.served)
+})
+step('t passed to another module of the browser bundle fails the build, naming the file and line', () => {
+  fs.writeFileSync(path.join(app, 'lib', 'client-label.js'), "export const clientLabel = (translate) => translate('greeting')\n")
+  fs.writeFileSync(
+    path.join(app, 'components', 'Widget.jsx'),
+    FILES['components/Widget.jsx']
+      .replace('import { t }', "import { clientLabel } from '../lib/client-label'\nimport { t }")
+      .replace('{label(t)}', '{clientLabel(t)}')
+  )
+  const { status, output } = build()
+  fs.writeFileSync(path.join(app, 'components', 'Widget.jsx'), FILES['components/Widget.jsx'])
+  assert.notEqual(status, 0)
+  assert.match(output, /components\/Widget\.jsx/)
+  assert.match(output, /`t` is used as a value on line 8,/)
+  assert.match(output, /label\(t\('your\.key'\)\)/)
 })
 if (babelOnTurbopack) {
   step("the Babel plugin without compiler: 'babel' fails the build instead of shipping keys", () => {

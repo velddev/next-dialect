@@ -46,7 +46,30 @@ function withTurbopackRules(userTurbopack = {}, options) {
   }
 }
 
+const fromWorkingDir = (dir) => path.relative(process.cwd(), dir).split(path.sep).join('/') || '.'
+
+function compiledSettings({ DIALECT_MESSAGES, DIALECT_DIST_DIR, ...settings }) {
+  const relocatable = {
+    ...settings,
+    DIALECT_MESSAGES: fromWorkingDir(DIALECT_MESSAGES),
+    DIALECT_DIST_DIR: fromWorkingDir(DIALECT_DIST_DIR),
+  }
+  return Object.fromEntries(Object.entries(relocatable).map(([name, value]) => [`process.env.${name}`, value]))
+}
+
+function assertTimeZone(timeZone) {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone })
+  } catch {
+    throw new Error(
+      `[next-dialect] withDialect: timeZone must be an IANA time zone such as 'Europe/Amsterdam' or 'UTC', got ${JSON.stringify(timeZone)}.`
+    )
+  }
+}
+
 export function withDialect(nextConfig = {}, dialect = {}) {
+  const staticExport = nextConfig.output === 'export'
+  const exportForked = staticExport && process.env.DIALECT_EXPORT_FORK === '1'
   const d = {
     locales: dialect.locales || [],
     defaultLocale: dialect.defaultLocale || (dialect.locales && dialect.locales[0]) || 'en',
@@ -58,6 +81,7 @@ export function withDialect(nextConfig = {}, dialect = {}) {
     // already run Babel and want the plugin in their own pipeline.
     compiler: dialect.compiler || 'loader',
     types: dialect.types,
+    timeZone: dialect.timeZone,
     localeSource: dialect.localeSource || 'cookie',
     detection: { cookie: 'DIALECT_LOCALE', acceptLanguage: true, ...(dialect.detection || {}) },
   }
@@ -66,16 +90,24 @@ export function withDialect(nextConfig = {}, dialect = {}) {
     throw new Error(`[next-dialect] withDialect: localeSource must be 'cookie' or 'url', got "${d.localeSource}".`)
   }
 
-  process.env.DIALECT_MESSAGES = path.resolve(d.messages)
-  process.env.DIALECT_MESSAGES_PATTERN = d.messagesPattern
-  process.env.DIALECT_DEFAULT = d.defaultLocale
-  process.env.DIALECT_LOCALES = d.locales.join(',')
-  process.env.DIALECT_PARAM = d.localeParam
-  process.env.DIALECT_PREFIX = d.localePrefix
-  process.env.DIALECT_COOKIE = d.detection.cookie
-  process.env.DIALECT_LOCALE_SOURCE = d.localeSource
-  process.env.DIALECT_DIST_DIR = path.resolve(nextConfig.distDir || '.next')
-  process.env.DIALECT_ASSET_PREFIX = nextConfig.assetPrefix || nextConfig.basePath || ''
+  if (staticExport) d.localeSource = exportForked ? 'cookie' : 'url'
+  if (d.timeZone !== undefined) assertTimeZone(d.timeZone)
+
+  const settings = {
+    DIALECT_MESSAGES: path.resolve(d.messages),
+    DIALECT_MESSAGES_PATTERN: d.messagesPattern,
+    DIALECT_DEFAULT: d.defaultLocale,
+    DIALECT_LOCALES: d.locales.join(','),
+    DIALECT_PARAM: d.localeParam,
+    DIALECT_PREFIX: d.localePrefix,
+    DIALECT_COOKIE: d.detection.cookie,
+    DIALECT_LOCALE_SOURCE: d.localeSource,
+    DIALECT_TIME_ZONE: d.timeZone || '',
+    DIALECT_DIST_DIR: path.resolve((!staticExport && nextConfig.distDir) || '.next'),
+    DIALECT_STATIC_EXPORT: staticExport && !exportForked ? '1' : '',
+    DIALECT_ASSET_PREFIX: nextConfig.assetPrefix || nextConfig.basePath || '',
+  }
+  Object.assign(process.env, settings)
   typegen.setupTypes(d)
 
   // Substituting messages changes string lengths after the bundle (and its
@@ -94,14 +126,18 @@ export function withDialect(nextConfig = {}, dialect = {}) {
     transpilePackages: [...new Set([...(nextConfig.transpilePackages || []), 'next-dialect'])],
     compiler: {
       ...nextConfig.compiler,
+      defineServer: { ...nextConfig.compiler?.defineServer, ...compiledSettings(settings) },
       runAfterProductionCompile: productionCompileHook({
         localeSource: d.localeSource,
         messages: process.env.DIALECT_MESSAGES,
         locales: d.locales,
         defaultLocale: d.defaultLocale,
+        timeZone: d.timeZone,
         assetPrefix: process.env.DIALECT_ASSET_PREFIX,
         runtimeDistDir: process.env.DIALECT_DIST_DIR,
-        staticExport: nextConfig.output === 'export',
+        staticExport,
+        exportForked,
+        standalone: nextConfig.output === 'standalone',
         userHook: nextConfig.compiler?.runAfterProductionCompile,
       }),
     },

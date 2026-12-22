@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import vm from 'node:vm'
 import { createRequire, register } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { scratchParent } from './scratch.mjs'
 
 register(
   'data:text/javascript,' +
@@ -24,7 +24,6 @@ const {
   buildLocaleTables,
   chunkEpilogue,
   chunkId,
-  neutralizeChunk,
   neutralChunkSource,
   readSegmentChunks,
   segmentGroups,
@@ -33,39 +32,15 @@ const {
   urlLocaleState,
   URL_LOCALE_MANIFEST,
 } = await import('../src/url-locale.mjs')
-const { emitUrlLocaleAssets, versionedName } = await import('../src/url-locale-build.mjs')
+const { emitUrlLocaleAssets, neutralizeChunk, versionedName } = await import('../src/url-locale-build.mjs')
 const { installUrlTables } = await import('../src/runtime/url-tables.js')
 const { createUrlLocaleProxy } = await import('../src/url-proxy.mjs')
 const { createDialectProxy } = await import('../src/next-proxy.mjs')
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures')
 const TOK = tokens.TOK
-const SCRATCH = path.join(os.homedir(), '.cache', 'next-dialect-tests')
+const SCRATCH = scratchParent()
 const LOCALES = ['en', 'nl']
-
-const lookup = (key) => `L[${JSON.stringify(key)}]`
-
-test('neutralize: a whole token literal becomes a lookup, whatever the quote', () => {
-  const src = [
-    `a("\\x01plain\\x01")`,
-    `b('\\u0001params\\u0001')`,
-    'c(`\u0001plural\u0001`)',
-    `d("\\x01@locale\\x01")`,
-  ].join(';')
-  const { out, keys, errors } = tokens.neutralizeTokens(src, lookup)
-  assert.equal(out, 'a(L["plain"]);b(L["params"]);c(L["plural"]);d(L["@locale"])')
-  assert.deepEqual([...keys].sort(), ['@locale', 'params', 'plain', 'plural'])
-  assert.deepEqual(errors, [])
-})
-
-test('neutralize: a token inside a larger literal is reported, not rewritten', () => {
-  const src = `a="pre \\x01plain\\x01";b="say \\"\\x01params\\x01"`
-  const { out, keys, errors } = tokens.neutralizeTokens(src, lookup)
-  assert.equal(out, src)
-  assert.equal(keys.size, 0)
-  assert.equal(errors.length, 2)
-  assert.match(errors[0], /"plain" is part of a larger literal/)
-})
 
 test('neutralizeChunk: lookups index the chunk table, @locale reads the document', () => {
   const rel = 'chunks/a.js'
@@ -569,6 +544,30 @@ test('segment chunks come from Turbopack entryJSFiles and from webpack client-mo
   fs.rmSync(turbopack, { recursive: true })
 })
 
+test('segment chunks are found behind a deployment id and an asset prefix', () => {
+  const page = 'static/chunks/app/%5Blocale%5D/page-c10ab252d53ca2da.js'
+  for (const [before, after] of [
+    ['', '?dpl=dep42'],
+    ['/_next/', '?dpl=dep42'],
+    ['/cdn/_next/', '?dpl=dep42'],
+    ['https://assets.example/_next/', ''],
+    ['https://assets.example/_next/', '?dpl=dep42'],
+  ]) {
+    const url = (file) => before + file + after
+    const distDir = fakeBuild({
+      'server/app/[locale]/page_client-reference-manifest.js': rscManifest('/[locale]/page', {
+        clientModules: { '/app/Demo.jsx': { chunks: ['980', url('static/chunks/980-94e8.js'), '465', url(page)] } },
+        entryJSFiles: { '[project]/app/[locale]/page': [url('static/chunks/0ab.js')] },
+      }),
+    })
+    assert.deepEqual(readSegmentChunks(distDir), {
+      '[project]/app/[locale]/page': ['chunks/0ab.js'],
+      '/[locale]/page': ['chunks/980-94e8.js', 'chunks/app/[locale]/page-c10ab252d53ca2da.js'],
+    }, url(page))
+    fs.rmSync(distDir, { recursive: true })
+  }
+})
+
 const settings = (distDir) => ({ distDir, messages: FIXTURES, locales: LOCALES, defaultLocale: 'en' })
 
 test('emit: neutralizes, versions chunk names and their references, writes tables + manifest, idempotent', () => {
@@ -632,6 +631,123 @@ test('emit: neutralizes, versions chunk names and their references, writes table
   fs.rmSync(distDir, { recursive: true })
 })
 
+const SHARED_HASH = '94e866c009073027'
+const HOME = `chunks/app/[locale]/page-${SHARED_HASH}.js`
+const FEED = `chunks/app/[locale]/feed/page-${SHARED_HASH}.js`
+const LAZY = [`chunks/12.${SHARED_HASH}.js`, `chunks/panel.${SHARED_HASH}.js`]
+const WEBPACK_RUNTIME = 'static/chunks/webpack-1111111111111111.js'
+const encoded = (rel) => 'static/' + rel.replace('[locale]', '%5Blocale%5D')
+
+function sharedHashBuild(extra = {}, query = '') {
+  const chunk = (id) => `push([[${id}],{7:()=>x("\\x01plain\\x01")}])`
+  return fakeBuild({
+    ['static/' + HOME]: chunk(1),
+    ['static/' + FEED]: chunk(2),
+    ['static/' + LAZY[0]]: chunk(12),
+    ['static/' + LAZY[1]]: chunk(34),
+    [`static/chunks/56-${SHARED_HASH}.js`]: 'plain()',
+    [`static/chunks/56-${SHARED_HASH}.js.map`]: '{}',
+    [WEBPACK_RUNTIME]:
+      `r.u=e=>56===e?"static/chunks/56-${SHARED_HASH}.js":"static/chunks/"+(({34:"panel"})[e]||e)+"."+({12:"${SHARED_HASH}",34:"${SHARED_HASH}"})[e]+".js"`,
+    'server/app/en.html': `<script src="/_next/${encoded(HOME)}${query}"></script>`,
+    'server/app/en/feed.rsc': `1:I[7,["2","${encoded(FEED)}${query}"],"default"]`,
+    ...Object.fromEntries([['', HOME], ['/feed', FEED]].map(([dir, rel]) => [
+      `server/app/[locale]${dir}/page_client-reference-manifest.js`,
+      rscManifest(`/[locale]${dir}/page`, { clientModules: { '/Shelf.jsx': { chunks: ['1', encoded(rel) + query] } } }),
+    ])),
+    ...extra,
+  })
+}
+
+for (const query of ['', '?dpl=dep42']) {
+  test(`emit: chunks sharing a content hash are renamed together${query && ' with a deployment id'}`, () => {
+    const distDir = sharedHashBuild({}, query)
+    emitUrlLocaleAssets(settings(distDir))
+    const { servedAs, groups } = urlLocaleState(settings(distDir))
+    assert.deepEqual(groups, { '/[locale]/page': [HOME], '/[locale]/feed/page': [FEED] })
+    const hashes = [HOME, FEED, ...LAZY].map((rel) => servedAs[rel].match(/([0-9a-f]{16})\.js$/)[1])
+    const [hash] = hashes
+    assert.deepEqual(hashes, [hash, hash, hash, hash])
+    assert.notEqual(hash, SHARED_HASH)
+    const read = (rel) => fs.readFileSync(path.join(distDir, rel), 'utf8')
+    for (const rel of [HOME, FEED, ...LAZY]) assert.ok(read('static/' + servedAs[rel]).endsWith(chunkEpilogue(rel)))
+    assert.equal(read(`static/chunks/56-${hash}.js`), 'plain()')
+    assert.equal(read(`static/chunks/56-${hash}.js.map`), '{}')
+    assert.ok(read('server/app/en.html').includes(encoded(servedAs[HOME]) + query))
+    assert.ok(read('server/app/en/feed.rsc').includes(encoded(servedAs[FEED]) + query))
+    assert.ok(read(WEBPACK_RUNTIME).includes(`{12:"${hash}",34:"${hash}"}`))
+    fs.rmSync(distDir, { recursive: true })
+  })
+}
+
+test('emit: a change in one of the chunks sharing a hash renames all of them', () => {
+  const served = [`y("\\x01plain\\x01")`, `z("\\x01plain\\x01")`].map((source) => {
+    const distDir = sharedHashBuild({ ['static/' + FEED]: source })
+    emitUrlLocaleAssets(settings(distDir))
+    const { servedAs } = urlLocaleState(settings(distDir))
+    fs.rmSync(distDir, { recursive: true })
+    return servedAs
+  })
+  assert.notEqual(served[0][HOME], served[1][HOME])
+})
+
+test('emit: a reference to a renamed chunk that does not exist fails the build', () => {
+  const missing = encoded(HOME).replace('page-', 'gone/page-')
+  for (const [file, content, reported] of [
+    ['server/app/en/gone.html', `<script src="/_next/${missing}?dpl=dep42"></script>`, /en\/gone\.html: static\/chunks\/app\/%5Blocale%5D\/gone\/page-[0-9a-f]{16}\.js does not exist/],
+    ['server/app/en/gone.rsc', `1:I[7,["2","${missing}"]]`, /en\/gone\.rsc: static\/chunks/],
+    ['build-manifest.json', JSON.stringify({ files: [missing] }), /build-manifest\.json: static\/chunks/],
+    ['static/chunks/main-2222222222222222.js', `({12:"${SHARED_HASH}",99:"${SHARED_HASH}"})[e]`, /main-2{16}\.js: chunk 99 with hash [0-9a-f]{16} does not exist/],
+  ]) {
+    const distDir = sharedHashBuild({ [file]: content })
+    assert.throws(() => emitUrlLocaleAssets(settings(distDir)), (error) => {
+      assert.match(error.message, /renamed chunks left dangling references/)
+      assert.match(error.message, reported)
+      assert.equal(error.message.split('\n').length, 2, error.message)
+      return true
+    })
+    assert.ok(!fs.existsSync(path.join(distDir, URL_LOCALE_MANIFEST)))
+    fs.rmSync(distDir, { recursive: true })
+  }
+})
+
+test('emit: a lone lazy chunk whose hash webpack writes inline is renamed, and must exist', () => {
+  const runtime = `r.u=e=>"static/chunks/"+e+".${SHARED_HASH}.js"`
+  const lone = sharedHashBuild({ [WEBPACK_RUNTIME]: runtime })
+  emitUrlLocaleAssets(settings(lone))
+  const { servedAs } = urlLocaleState(settings(lone))
+  assert.ok(fs.readFileSync(path.join(lone, WEBPACK_RUNTIME), 'utf8').includes(servedAs[LAZY[0]].slice('chunks/12'.length)))
+  fs.rmSync(lone, { recursive: true })
+
+  const chunk = 'chunks/0aaaaaaaaaaa1.js'
+  const broken = fakeBuild({
+    ['static/' + chunk]: `x("\\x01plain\\x01")`,
+    [WEBPACK_RUNTIME]: `r.u=e=>"static/chunks/"+e+".0aaaaaaaaaaa1.js"`,
+  })
+  const rename = fs.renameSync
+  fs.renameSync = (from, to) => rename(from, to.replace(/[^/]+$/, 'elsewhere.js'))
+  try {
+    assert.throws(() => emitUrlLocaleAssets(settings(broken)), /webpack-1{16}\.js: chunk name ending in \w{13}\.js does not exist/)
+  } finally {
+    fs.renameSync = rename
+  }
+  fs.rmSync(broken, { recursive: true })
+})
+
+test('emit: existing files count as shipped under any asset prefix, also in folders named static', () => {
+  const nested = `chunks/app/static/page-${SHARED_HASH}.js`
+  const distDir = sharedHashBuild({
+    ['static/' + nested]: 'plain()',
+    'server/app/static.html': [
+      `https://assets.example/static/_next/static/${nested}?dpl=dep42`,
+      `../../static/${nested}`,
+      `/_next/static/${HOME}`,
+    ].map((src) => `<script src="${src}"></script>`).join(''),
+  })
+  emitUrlLocaleAssets(settings(distDir))
+  fs.rmSync(distDir, { recursive: true })
+})
+
 test('versionedName keeps the name shape and changes with content and rewrite version', () => {
   const a = versionedName('chunks/0aaaaaaaaaaa1.js', 'one')
   const b = versionedName('chunks/0aaaaaaaaaaa1.js', 'two')
@@ -641,13 +757,46 @@ test('versionedName keeps the name shape and changes with content and rewrite ve
   assert.equal(versionedName('chunks/a.js', 'one'), null)
 })
 
-test('emit: refuses tokens it cannot turn into lookups and leaves the build untouched', () => {
-  const chunk = `x("pre \\x01plain\\x01")`
-  const distDir = fakeBuild({ 'static/chunks/a.js': chunk, 'static/css/a.css': `a{content:"\\x01plain\\x01"}` })
-  assert.throws(() => emitUrlLocaleAssets(settings(distDir)), /larger literal[\s\S]*CSS|CSS[\s\S]*larger literal/)
+test('emit: refuses tokens it cannot turn into lookups, names their source files and leaves the build untouched', () => {
+  const chunk = 'tag`pre \\x01plain\\x01`;x("\\x01status.open\\x01");tag`\\x01status.open\\x01`;tag`\\x01gone\\x01`'
+  const app = fakeBuild({
+    'package.json': '{}',
+    'package-lock.json': '{}',
+    'components/Shelf.jsx': "import { t } from 'next-dialect'\n\nexport const shelf = () => tag`pre ${t('plain')}`\n",
+    'components/Status.tsx': 'import { t } from "next-dialect"\nexport const status = (s) => tag`${t(`status.${s}`)}`\n',
+    'components/Unrelated.jsx': "export const plain = 'plain'\n",
+    'node_modules/lib/index.js': "import { t } from 'next-dialect'\nt('plain')\n",
+    '.next/static/chunks/a.js': chunk,
+    '.next/static/css/a.css': `a{content:"\\x01plain\\x01"}`,
+  })
+  const distDir = path.join(app, '.next')
+  assert.throws(() => emitUrlLocaleAssets(settings(distDir)), ({ message }) => {
+    assert.match(message, /chunks\/a\.js: token "plain" \(used in components\/Shelf\.jsx:3\) is part of a tagged template/)
+    assert.match(message, /chunks\/a\.js: token "status\.open" \(used in components\/Status\.tsx:2\) is part of a tagged template/)
+    assert.match(message, /chunks\/a\.js: token "gone" \(source file not found\)/)
+    assert.match(message, /css\/a\.css: token "plain" \(used in components\/Shelf\.jsx:3\) is in CSS/)
+    return true
+  })
   assert.equal(fs.readFileSync(path.join(distDir, 'static/chunks/a.js'), 'utf8'), chunk)
   assert.ok(!fs.existsSync(path.join(distDir, URL_LOCALE_MANIFEST)))
-  fs.rmSync(distDir, { recursive: true })
+  fs.rmSync(app, { recursive: true })
+})
+
+test('emit: sources are still named for a chunk that fails after chunks sharing a hash were renamed', () => {
+  const page = (dir) => `.next/static/chunks/app/${dir}/page-${SHARED_HASH}.js`
+  const app = fakeBuild({
+    'package.json': '{}',
+    'package-lock.json': '{}',
+    'components/Shelf.jsx': "import { t } from 'next-dialect'\nexport const shelf = () => tag`${t('plain')}`\n",
+    [page('shop')]: 'x("\\x01plain\\x01")',
+    [page('stand')]: 'y("\\x01plain\\x01")',
+  })
+  const distDir = path.join(app, '.next')
+  emitUrlLocaleAssets(settings(distDir))
+  assert.ok(!fs.existsSync(path.join(app, page('shop'))))
+  fs.writeFileSync(path.join(distDir, 'static/chunks/late.js'), 'tag`\\x01plain\\x01`')
+  assert.throws(() => emitUrlLocaleAssets(settings(distDir)), /late\.js: token "plain" \(used in components\/Shelf\.jsx:2\) is part of a tagged template/)
+  fs.rmSync(app, { recursive: true })
 })
 
 const req = (url, headers = {}) =>

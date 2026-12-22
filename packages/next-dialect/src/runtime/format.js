@@ -5,7 +5,22 @@
 export function __fmt(pattern, params) {
   if (pattern == null) return ''
   if (!params) return pattern
-  return pattern.replace(/\{(\w+)\}/g, (m, k) => (params[k] != null ? String(params[k]) : m))
+  return pattern.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k] ?? '') : m))
+}
+
+export function __lookup(table, name, prefix, suffix = '') {
+  return table[name] ?? (prefix == null ? name : `${prefix}${name}${suffix}`)
+}
+
+const MAX_REPORTED_KEYS = 1000
+
+export function reportMissingKey(key, locale) {
+  const reported = (globalThis.__DIALECT_MISSING__ = globalThis.__DIALECT_MISSING__ || new Set())
+  if (reported.has(key) || reported.size >= MAX_REPORTED_KEYS) return
+  reported.add(key)
+  console.error(
+    `[next-dialect] MISSING_MESSAGE: no message for key "${key}" (locale "${locale}", default locale included); showing the key instead.`
+  )
 }
 
 const astCache = new Map()
@@ -33,40 +48,10 @@ export function __icu(serialized, params, locale) {
   return ast ? evalNodes(ast, params, locale) : __fmt(serialized, params)
 }
 
-export function formatter(kind, locale, style) {
-  const skeleton = style && typeof style === 'object' ? style.parsedOptions : undefined
-  const key = kind + ':' + locale + ':' + (skeleton ? JSON.stringify(skeleton) : String(style))
+export function formatter(intl, locale, options) {
+  const key = intl + locale + JSON.stringify(options)
   let f = fmtCache.get(key)
-  if (!f) {
-    if (kind === 'number') {
-      f = new Intl.NumberFormat(
-        locale,
-        skeleton ||
-          (style === 'percent'
-            ? { style: 'percent' }
-            : style === 'integer'
-              ? { maximumFractionDigits: 0 }
-              : undefined)
-      )
-    } else if (kind === 'date') {
-      f = new Intl.DateTimeFormat(
-        locale,
-        skeleton || {
-          dateStyle: ['short', 'medium', 'long', 'full'].includes(style) ? style : 'medium',
-        }
-      )
-    } else if (kind === 'time') {
-      f = new Intl.DateTimeFormat(
-        locale,
-        skeleton || {
-          timeStyle: ['short', 'medium', 'long', 'full'].includes(style) ? style : 'short',
-        }
-      )
-    } else {
-      f = new Intl.PluralRules(locale, { type: kind === 'ordinal' ? 'ordinal' : 'cardinal' })
-    }
-    fmtCache.set(key, f)
-  }
+  if (!f) fmtCache.set(key, (f = new Intl[intl](locale, options)))
   return f
 }
 
@@ -83,9 +68,7 @@ export function pluralChoice(node, params, locale) {
   const num = raw - (node.offset || 0)
   const opt =
     node.options['=' + raw] ||
-    node.options[
-      formatter(node.pluralType === 'ordinal' ? 'ordinal' : 'plural', locale).select(num)
-    ] ||
+    node.options[formatter('PluralRules', locale, { type: node.pluralType }).select(num)] ||
     node.options.other
   return { opt, pound: num }
 }
@@ -104,14 +87,15 @@ export function evalNodes(nodes, params, locale, pound) {
         out += v == null ? '' : String(v)
         break
       }
-      case 2:
-        out += formatter('number', locale, n.style).format(Number(params ? params[n.value] : NaN))
+      case 2: {
+        const v = params ? params[n.value] : undefined
+        const scale = n.style && n.style.scale
+        out += formatter('NumberFormat', locale, n.style).format(scale ? v * scale : v)
         break
+      }
       case 3:
-        out += formatter('date', locale, n.style).format(new Date(params ? params[n.value] : 0))
-        break
       case 4:
-        out += formatter('time', locale, n.style).format(new Date(params ? params[n.value] : 0))
+        out += formatter('DateTimeFormat', locale, n.style).format(new Date(params ? params[n.value] : 0))
         break
       case 5: {
         const opt = selectChoice(n, params)
@@ -124,7 +108,7 @@ export function evalNodes(nodes, params, locale, pound) {
         break
       }
       case 7:
-        out += formatter('number', locale).format(pound)
+        out += formatter('NumberFormat', locale).format(pound)
         break
       case 8:
         if (n.children) out += evalNodes(n.children, params, locale, pound)

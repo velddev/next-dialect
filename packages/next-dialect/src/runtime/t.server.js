@@ -6,10 +6,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import catalogs_ from '../compiler/catalog.cjs'
 import icu from '../compiler/icu.cjs'
-import { __fmt, __icu } from './format.js'
+import { __fmt, __icu, reportMissingKey } from './format.js'
 import { __icuRich } from './rich.js'
 
-const store = cache(() => ({ locale: null }))
+const BIND_WAIT_MS = 10_000
+const store = cache(() => ({ locale: null, arrival: null, arrive: null }))
 const catalogs = new Map()
 
 function messagesDir() {
@@ -36,50 +37,99 @@ export function __compiled(locale) {
   const raw = catalogs_.loadResolved(messagesDir(), locale, defaultLocale())
   const messages = {}
   for (const [key, msg] of Object.entries(raw)) {
-    const { kind, ast } = icu.analyze(msg)
-    messages[key] = kind === 'icu' ? ast : msg
+    const { kind, ast, text } = icu.analyze(msg, locale)
+    messages[key] = kind === 'icu' ? ast : text
   }
   catalogs.set(locale, { version, messages })
   return messages
 }
 
-export function __bind(locale) {
-  const known = knownLocales()
-  if (!locale || (known.length && !known.includes(locale))) {
+const CONFIG_HINT = 'Check `locales` and `localeParam` in withDialect.'
+const warned = new Set()
+
+function warnUnknownInDev(locale, segment) {
+  if (process.env.NODE_ENV !== 'development' || warned.has(locale)) return
+  warned.add(locale)
+  console.warn(
+    `[next-dialect] "${locale}" from the ${segment} segment is not a configured locale, so its page is not found. ${CONFIG_HINT}`
+  )
+}
+
+const localeSegment = () => `[${process.env.DIALECT_PARAM || 'locale'}]`
+
+function assertLocaleParamIsNotNested(locale, params, known) {
+  for (const [name, value] of Object.entries(params || {})) {
+    if (name === process.env.DIALECT_PARAM) return
+    if (!known.includes(value)) continue
     throw new Error(
-      `[next-dialect] Unknown locale "${locale}" from the [${
-        process.env.DIALECT_PARAM || 'locale'
-      }] segment.`
+      `[next-dialect] Unknown locale "${locale}" from the ${localeSegment()} segment, while [${name}] above it holds "${value}". ${CONFIG_HINT}`
     )
   }
-  store().locale = locale
+}
+
+export function __bind(locale, params) {
+  const segment = localeSegment()
+  if (!locale) throw new Error(`[next-dialect] No locale in the route params: there is no ${segment} segment. ${CONFIG_HINT}`)
+  const known = knownLocales()
+  const isKnown = !known.length || known.includes(locale)
+  if (!isKnown) {
+    if (process.env.NEXT_PHASE === 'phase-production-build') {
+      throw new Error(`[next-dialect] Unknown locale "${locale}" from the ${segment} segment. ${CONFIG_HINT}`)
+    }
+    assertLocaleParamIsNotNested(locale, params, known)
+    warnUnknownInDev(locale, segment)
+  }
+  const bound = isKnown ? locale : defaultLocale()
+  const request = store()
+  request.locale = bound
+  if (request.arrive) request.arrive(bound)
   // Registry for SSR of client components (separate module graph).
   const reg = (globalThis.__DIALECT_MSGS__ = globalThis.__DIALECT_MSGS__ || {})
-  reg[locale] = __compiled(locale)
-  return locale
+  reg[bound] = __compiled(bound)
+  return bound
+}
+
+const unboundError = () =>
+  new Error(
+    `[next-dialect] t used before a locale was bound — is this route under the ${localeSegment()} segment? ${CONFIG_HINT}`
+  )
+
+export function __boundLocale() {
+  const request = store()
+  if (request.locale) return Promise.resolve(request.locale)
+  request.arrival ||= new Promise((resolve, reject) => {
+    const expiry = setTimeout(() => reject(unboundError()), BIND_WAIT_MS)
+    request.arrive = (locale) => {
+      clearTimeout(expiry)
+      resolve(locale)
+    }
+  })
+  return request.arrival
 }
 
 function currentLocale() {
   const locale = store().locale
-  if (!locale) {
-    throw new Error(
-      '[next-dialect] t used before a locale was bound — is this route under the [locale] segment?'
-    )
-  }
+  if (!locale) throw unboundError()
   return locale
 }
 
 export function t(key, params) {
   const locale = currentLocale()
   const entry = __compiled(locale)[key]
-  if (entry == null) return key
+  if (entry == null) {
+    reportMissingKey(key, locale)
+    return key
+  }
   return Array.isArray(entry) ? __icu(entry, params, locale) : __fmt(entry, params)
 }
 
 t.rich = (key, params) => {
   const locale = currentLocale()
   const entry = __compiled(locale)[key]
-  if (entry == null) return key
+  if (entry == null) {
+    reportMissingKey(key, locale)
+    return key
+  }
   return __icuRich(entry, params, locale)
 }
 

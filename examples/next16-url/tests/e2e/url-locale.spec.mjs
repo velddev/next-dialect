@@ -173,6 +173,65 @@ for (const [locale, texts] of [
   })
 }
 
+test('nl: a passed t, an alias and a missing dynamic key show what the server rendered', async ({ page, request }) => {
+  const errors = trackConsole(page)
+  const html = await (await request.get(base + '/nl')).text()
+  const texts = {
+    'passed-t': 'Het verzoek duurde te lang.',
+    'passed-t-key': '1 artikel in je winkelwagen',
+    'alias-t': 'Gesloten',
+    'missing-key': 'errors.unlisted',
+    'missing-dynamic': 'errors.unlisted',
+  }
+  for (const [id, text] of Object.entries(texts)) expect(html).toContain(`data-testid="${id}">${text}<`)
+  await page.goto(base + '/nl')
+  await (await hydrated(page.getByTestId('reason-next'))).click()
+  await expect(page.getByTestId('missing-key')).toHaveText('Je hebt daar geen toegang toe.')
+  await expect(page.getByTestId('missing-dynamic')).toHaveText('Je hebt daar geen toegang toe.')
+  await expect(page.getByTestId('passed-t-key')).toHaveText('2 artikelen in je winkelwagen')
+  await page.getByTestId('reason-next').click()
+  await expect(page.getByTestId('missing-key')).toHaveText('errors.unlisted')
+  for (const id of ['passed-t', 'alias-t', 'missing-dynamic']) await expect(page.getByTestId(id)).toHaveText(texts[id])
+  expect(errors).toEqual([])
+})
+
+for (const route of ['shop', 'stand']) {
+  test(`${route}: hydrates although another page renders the same client component`, async ({ page }) => {
+    const errors = trackConsole(page)
+    await page.goto(`${base}/nl/${route}`)
+    await (await hydrated(page.getByRole('button', { name: 'Wissel voorraad' }))).click()
+    await expect(page.getByTestId('shop-stock')).toHaveText('Uitverkocht')
+    expect(errors).toEqual([])
+  })
+}
+
+for (const [locale, { title, inStock, soldOut }] of Object.entries({
+  en: { title: 'Shop', inStock: 'In stock', soldOut: 'Sold out' },
+  nl: { title: 'Winkel', inStock: 'Op voorraad', soldOut: 'Uitverkocht' },
+})) {
+  test(`${locale}: messages work in every literal position and next to other text`, async ({ page }) => {
+    const errors = trackConsole(page)
+    await page.goto(`${base}/${locale}/literals`)
+    const button = await hydrated(page.getByTestId('literal-title'))
+    await expect(button).toHaveAttribute('title', `${title} (1)`)
+    await button.click()
+    await expect(button).toHaveAttribute('title', `${title} (2)`)
+    await expect(page.getByTestId('literal-link')).toHaveAttribute('href', `/${locale}/shop`)
+    expect(JSON.parse(await page.getByTestId('literal-positions').textContent())).toEqual({
+      returned: title,
+      cases: 'first,second,string',
+      of: [...title].join('-'),
+      in: 'true',
+      key: `${inStock},${soldOut} (x)`,
+      single: `it's "${title}"`,
+      double: '`${' + title + '}` \\ \n\t</script>é\u2028\u00001',
+      several: `${inStock} / ${soldOut} [${locale}]`,
+      leading: `${title}: 2 ${inStock}.`,
+    })
+    expect(errors).toEqual([])
+  })
+}
+
 test('force-dynamic page hydrates in the URL locale and switches by link', async ({ page }) => {
   const errors = trackConsole(page)
   await page.goto(base + '/nl/dynamic')
@@ -183,6 +242,28 @@ test('force-dynamic page hydrates in the URL locale and switches by link', async
   await expect(page.getByTestId('greeting')).toHaveText('Hello, Ada!')
   expect(errors).toEqual([])
 })
+
+for (const [locale, quoted, rich, opens] of [
+  ['en', "It's Ada's {turn}", "It's Ada's turn", /^Opens January 1, 2026 at 1:00\sAM$/],
+  ['nl', "Nu is 't Ada's {beurt}", "Nu is 't Ada's beurt", /^Opent op 1 januari 2026 om 01:00$/],
+]) {
+  test(`${locale}: a browser and a server in different time zones hydrate the same dates and quoting`, async ({ browser }) => {
+    const context = await browser.newContext({ timezoneId: 'America/Los_Angeles' })
+    const page = await context.newPage()
+    const errors = trackConsole(page)
+    for (const path of ['', '/dynamic']) {
+      await page.goto(`${base}/${locale}${path}`)
+      expect(await page.evaluate(() => new Date(1767225600000).getDate())).toBe(31)
+      await (await hydrated(page.getByTestId('cart-add'))).click()
+      await expect(page.getByTestId('cart')).toHaveText(/^1 /)
+      await expect(page.getByTestId('quoted')).toHaveText(quoted)
+      await expect(page.getByTestId('quoted-rich')).toHaveText(rich)
+      await expect(page.getByTestId('opens')).toHaveText(opens)
+    }
+    expect(errors).toEqual([])
+    await context.close()
+  })
+}
 
 test('no sentinel tokens or raw keys in the rendered DOM', async ({ page }) => {
   await page.goto(base + '/nl')
@@ -321,3 +402,44 @@ test('nl: what the browser really downloads matches the build-time byte estimate
   }
   expect(seen.some((s) => !HOME_TABLE.test(s.pathname))).toBe(true)
 })
+
+for (const [path, title, body, retry, searched] of [
+  ['/none.png', 'Page not found', 'There is nothing at this address.', 'Search again', 'Still nothing'],
+  ['/none.png/streamed', 'Page not found', 'There is nothing at this address.', 'Search again', 'Still nothing'],
+  ['/nl/nope', 'Pagina niet gevonden', 'Op dit adres staat niets.', 'Zoek opnieuw', 'Nog steeds niets'],
+]) {
+  test(`${path} renders the app's not-found page with working strings`, async ({ page }) => {
+    const pageErrors = []
+    page.on('pageerror', (error) => pageErrors.push(error.message))
+    const response = await page.goto(base + path)
+    expect(response.status()).toBe(404)
+    await expect(page.getByTestId('not-found')).toHaveText(title)
+    await expect(page.locator('html')).toHaveAttribute('lang', path.startsWith('/nl/') ? 'nl' : 'en')
+    await expect(page.getByText(body)).toBeVisible()
+    await expect(page.getByTestId('search-again')).toHaveText(retry)
+    await page.getByTestId('search-again').click()
+    await expect(page.getByTestId('search-again')).toHaveText(searched)
+    expect(pageErrors).toEqual([])
+  })
+}
+
+for (const [locale, { section, streamed, title, browse }] of Object.entries({
+  en: { section: 'You are browsing in English', streamed: 'Loaded while you wait', title: 'Shop', browse: 'Visit the shop' },
+  nl: { section: 'Je bekijkt de site in het Nederlands', streamed: 'Geladen terwijl je wacht', title: 'Winkel', browse: 'Naar de winkel' },
+})) {
+  test(`${locale}: templates keep their server text while navigating between pages`, async ({ page }) => {
+    const errors = trackConsole(page)
+    await page.goto(`${base}/${locale}/browse`)
+    await expect(page.getByTestId('template')).toHaveText(section)
+    await page.evaluate(() => (window.__softNav = true))
+    await (await hydrated(page.getByTestId('streamed-link'))).click()
+    await expect(page.getByTestId('streamed-template')).toHaveText(streamed)
+    await expect(page.getByTestId('streamed-title')).toHaveText(title)
+    await expect(page.getByTestId('template')).toHaveText(section)
+    await (await hydrated(page.getByTestId('back-link'))).click()
+    await expect(page.getByTestId('browse-title')).toHaveText(browse)
+    await expect(page.getByTestId('template')).toHaveText(section)
+    expect(await page.evaluate(() => window.__softNav)).toBe(true)
+    expect(errors).toEqual([])
+  })
+}

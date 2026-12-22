@@ -6,7 +6,10 @@ import { createElement } from 'react'
 import { __Ctx, __setClientState } from './t.client.js'
 import { installUrlTables } from './url-tables.js'
 
-export default function DialectProvider({ locale, messages, base, children }) {
+export default function DialectProvider({ locale, messages, base, notFoundDigest, children }) {
+  if (typeof window === 'undefined' && notFoundDigest) {
+    throw Object.assign(new Error(notFoundDigest), { digest: notFoundDigest })
+  }
   if (typeof window !== 'undefined') {
     __setClientState(locale, messages)
     if (base) installUrlTables(locale, base)

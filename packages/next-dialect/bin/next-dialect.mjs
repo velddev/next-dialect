@@ -29,6 +29,7 @@ if (cmd === 'build') {
   const build = spawnSync(process.execPath, [req.resolve('next/dist/bin/next'), 'build', ...process.argv.slice(3)], {
     stdio: 'inherit',
     cwd,
+    env: { ...process.env, DIALECT_EXPORT_FORK: '1' },
   })
   if (build.status) process.exit(build.status)
 

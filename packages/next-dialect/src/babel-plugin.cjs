@@ -27,26 +27,47 @@ function bundleTarget(file) {
   )
 }
 
+const PHASES = ['enter', 'exit']
+
+function visitorPhase(visitor, nodeType, phase) {
+  const visit = visitor[nodeType]
+  return typeof visit === 'function' ? phase === 'enter' && visit : visit && visit[phase]
+}
+
+function dispatchByTarget(transforms) {
+  const nodeTypes = new Set(Object.values(transforms).flatMap(({ visitor }) => Object.keys(visitor)))
+  const dispatch = (nodeType, phase) => (nodePath, state) => {
+    const transform = transforms[state.dialectTarget]
+    const visit = transform && visitorPhase(transform.visitor, nodeType, phase)
+    if (visit) visit.call(state, nodePath, state)
+  }
+  return Object.fromEntries(
+    [...nodeTypes].map((nodeType) => [
+      nodeType,
+      Object.fromEntries(
+        PHASES.filter((phase) => Object.values(transforms).some(({ visitor }) => visitorPhase(visitor, nodeType, phase))).map(
+          (phase) => [phase, dispatch(nodeType, phase)]
+        )
+      ),
+    ])
+  )
+}
+
 function perFileTargetPlugin(api) {
-  const client = createDialectTransform(api, { isServer: false }).visitor
-  const server = createDialectTransform(api, { isServer: true }).visitor
-  const onClient = (visit) => (nodePath, state) => {
-    if (state.dialectTarget === 'client') visit(nodePath, state)
+  const transforms = {
+    client: createDialectTransform(api, { isServer: false }),
+    server: createDialectTransform(api, { isServer: true }),
   }
   return {
     name: PKG,
     pre(file) {
       this.dialectTarget = bundleTarget(file)
       removePluginGuard(file.path)
+      transforms[this.dialectTarget]?.pre?.call(this, file)
     },
-    visitor: {
-      Program: {
-        exit(programPath, state) {
-          if (state.dialectTarget === 'server') server.Program.exit(programPath, state)
-        },
-      },
-      MemberExpression: onClient(client.MemberExpression),
-      CallExpression: onClient(client.CallExpression),
+    visitor: dispatchByTarget(transforms),
+    post(file) {
+      transforms[this.dialectTarget]?.post?.call(this, file)
     },
   }
 }
@@ -56,5 +77,12 @@ module.exports = function nextDialectBabelPlugin(api) {
     (caller) => !!caller && caller.name === 'next-babel-turbo-loader' && caller.isServer === undefined
   )
   if (isTurbopack) return perFileTargetPlugin(api)
-  return { ...createDialectTransform(api), pre: (file) => removePluginGuard(file.path) }
+  const transform = createDialectTransform(api)
+  return {
+    ...transform,
+    pre(file) {
+      removePluginGuard(file.path)
+      transform.pre?.call(this, file)
+    },
+  }
 }

@@ -9,6 +9,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { TABLE_DIR } from './url-locale.mjs'
 
 const require_ = createRequire(import.meta.url)
 const catalogs = require_('./compiler/catalog.cjs')
@@ -33,6 +34,14 @@ function walk(dir, files = []) {
     else files.push(p)
   }
   return files
+}
+
+if (fs.existsSync(path.join(outDir, '_next', 'static', TABLE_DIR))) {
+  console.error(
+    `next-dialect: ${outDir} already holds every locale, so there is nothing to fork. ` +
+      'Deploy that folder, or run `next-dialect build` for one site per locale.'
+  )
+  process.exit(1)
 }
 
 const errors = []
