@@ -41,10 +41,22 @@ type TurbopackRules = NonNullable<NonNullable<NextConfig['turbopack']>['rules']>
 
 export type TurbopackRule = Exclude<TurbopackRules[string], unknown[]>
 
-export declare function turbopackRules(): TurbopackRule[]
+export interface DialectLoaderOptions {
+  messages?: string
+  messagesPattern?: string
+  locales?: string[]
+  defaultLocale?: string
+  localeParam?: string
+  trackOnly?: boolean
+}
+
+export declare function turbopackRules(options?: DialectLoaderOptions): TurbopackRule[]
+
+type CompilerOptions = NonNullable<NextConfig['compiler']>
 
 export type DialectNextConfig<C extends NextConfig> = C &
   Required<Pick<NextConfig, 'transpilePackages'>> & {
+    compiler: Required<Pick<CompilerOptions, 'runAfterProductionCompile'>>
     readonly [DIALECT_CONFIG]: ResolvedDialectOptions
   }
 

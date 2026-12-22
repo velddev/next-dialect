@@ -25,48 +25,53 @@ const { TOK, LOCALE_TOK } = require('./tokens.cjs')
 
 const PKG = 'next-dialect'
 
-function catalogSettings() {
-  const defaultLocale = process.env.DIALECT_DEFAULT || 'en'
-  const configured = (process.env.DIALECT_LOCALES || '').split(',').filter(Boolean)
+function settingsFromEnv() {
   return {
-    dir: process.env.DIALECT_MESSAGES || path.resolve(process.cwd(), 'messages'),
-    defaultLocale,
-    locales: [...new Set([defaultLocale, ...configured])],
+    messages: process.env.DIALECT_MESSAGES || path.resolve(process.cwd(), 'messages'),
+    messagesPattern: process.env.DIALECT_MESSAGES_PATTERN,
+    locales: (process.env.DIALECT_LOCALES || '').split(',').filter(Boolean),
+    defaultLocale: process.env.DIALECT_DEFAULT || 'en',
+    localeParam: process.env.DIALECT_PARAM || 'locale',
   }
 }
 
-function catalogFiles() {
-  const { dir, locales } = catalogSettings()
-  return locales.map((locale) => localeFile(dir, locale))
+const catalogLocales = ({ defaultLocale, locales }) => [...new Set([defaultLocale, ...locales])]
+
+function catalogFiles(settings = settingsFromEnv()) {
+  return catalogLocales(settings).map((locale) => localeFile(settings.messages, locale, settings.messagesPattern))
 }
 
 function catalogVersion(files) {
   return files.map((f) => f + '@' + fs.statSync(f, { throwIfNoEntry: false })?.mtimeMs).join('|')
 }
 
-let catalogCache = { version: null }
-function catalogsForVersion() {
-  if (process.env.NODE_ENV === 'production' && catalogCache.version !== null) return catalogCache
-  const version = catalogVersion(catalogFiles())
-  if (catalogCache.version !== version) catalogCache = { version }
-  return catalogCache
+const catalogCaches = new Map()
+function catalogsForVersion(settings) {
+  const id = JSON.stringify(settings)
+  const cached = catalogCaches.get(id)
+  if (process.env.NODE_ENV === 'production' && cached) return cached
+  const version = catalogVersion(catalogFiles(settings))
+  if (cached && cached.version === version) return cached
+  const fresh = { version }
+  catalogCaches.set(id, fresh)
+  return fresh
 }
 
-function getCatalog() {
-  const cache = catalogsForVersion()
+function getCatalog(settings) {
+  const cache = catalogsForVersion(settings)
   if (!cache.defaultCatalog) {
-    const { dir, defaultLocale } = catalogSettings()
-    cache.defaultCatalog = loadResolved(dir, defaultLocale, defaultLocale)
+    const { messages, messagesPattern, defaultLocale } = settings
+    cache.defaultCatalog = loadResolved(messages, defaultLocale, defaultLocale, messagesPattern)
   }
   return cache.defaultCatalog
 }
 
-function getLocaleCatalogs() {
-  const cache = catalogsForVersion()
+function getLocaleCatalogs(settings) {
+  const cache = catalogsForVersion(settings)
   if (!cache.localeCatalogs) {
-    const { dir, defaultLocale, locales } = catalogSettings()
+    const { messages, messagesPattern, defaultLocale } = settings
     cache.localeCatalogs = Object.fromEntries(
-      locales.map((locale) => [locale, loadResolved(dir, locale, defaultLocale)])
+      catalogLocales(settings).map((locale) => [locale, loadResolved(messages, locale, defaultLocale, messagesPattern)])
     )
   }
   return cache.localeCatalogs
@@ -74,9 +79,9 @@ function getLocaleCatalogs() {
 
 const KIND_RANK = { static: 0, params: 1, icu: 2 }
 
-function kindInAnyLocale(key, defaultCatalog) {
+function kindInAnyLocale(key, defaultCatalog, settings) {
   let kind = analyze(defaultCatalog[key]).kind
-  for (const catalog of Object.values(getLocaleCatalogs())) {
+  for (const catalog of Object.values(getLocaleCatalogs(settings))) {
     if (catalog[key] === undefined) continue
     const other = analyze(catalog[key]).kind
     if (KIND_RANK[other] > KIND_RANK[kind]) kind = other
@@ -90,8 +95,7 @@ function escapeRe(s) {
 
 // Entries under the [locale] segment must be wrapped even when they never
 // import `t` themselves — they are where the request locale gets bound.
-function segmentEntryRe() {
-  const param = process.env.DIALECT_PARAM || 'locale'
+function segmentEntryRe(param) {
   return new RegExp(
     '/app/(?:.*/)?\\[' +
       escapeRe(param) +
@@ -104,23 +108,25 @@ function segmentId(file, param) {
   return file.slice(file.lastIndexOf('/app/', segment) + '/app/'.length).replace(/\.[cm]?[jt]sx?$/, '')
 }
 
-function isSegmentEntry(filename) {
-  return segmentEntryRe().test((filename || '').split('\\').join('/'))
+function isSegmentEntry(filename, { localeParam } = settingsFromEnv()) {
+  return segmentEntryRe(localeParam).test((filename || '').split('\\').join('/'))
 }
 
-function mayNeedTransform(source, filename) {
-  return source.includes(PKG) || isSegmentEntry(filename)
+function mayNeedTransform(source, filename, settings) {
+  return source.includes(PKG) || isSegmentEntry(filename, settings)
 }
 
 module.exports = createDialectTransform
 module.exports.isSegmentEntry = isSegmentEntry
 module.exports.segmentId = segmentId
 module.exports.catalogFiles = catalogFiles
-module.exports.catalogStamp = () => catalogVersion(catalogFiles())
+module.exports.catalogStamp = (settings) => catalogVersion(catalogFiles(settings))
+module.exports.settingsFromEnv = settingsFromEnv
 module.exports.mayNeedTransform = mayNeedTransform
 
 function createDialectTransform(api, options = {}) {
   const { types: t } = api
+  const settings = options.settings || settingsFromEnv()
   const isServer =
     options.isServer !== undefined
       ? options.isServer
@@ -143,10 +149,10 @@ function createDialectTransform(api, options = {}) {
             // Segments render independently (a page can execute before its
             // layout), so every segment entry binds the locale itself; only
             // the layout mounts the client provider.
-            const m = segmentEntryRe().exec(file)
+            const m = segmentEntryRe(settings.localeParam).exec(file)
             if (!m) return
             const isLayout = m[1] === 'layout'
-            const param = process.env.DIALECT_PARAM || 'locale'
+            const param = settings.localeParam
 
             const exportPath = programPath
               .get('body')
@@ -289,7 +295,7 @@ function createDialectTransform(api, options = {}) {
           `[next-dialect] Unknown message key "${keyArg.value}" (checked the default-locale catalog with fallbacks resolved).`
         )
       }
-      return { expr: t.stringLiteral(TOK(keyArg.value)), kinds: [kindInAnyLocale(keyArg.value, catalog)] }
+      return { expr: t.stringLiteral(TOK(keyArg.value)), kinds: [kindInAnyLocale(keyArg.value, catalog, settings)] }
     }
 
     if (t.isTemplateLiteral(keyArg)) {
@@ -319,7 +325,7 @@ function createDialectTransform(api, options = {}) {
           keyArg.expressions[0],
           true
         ),
-        kinds: entries.map((k) => kindInAnyLocale(k, catalog)),
+        kinds: entries.map((k) => kindInAnyLocale(k, catalog, settings)),
       }
     }
 
@@ -360,7 +366,7 @@ function createDialectTransform(api, options = {}) {
         }
         if (!mode) return
 
-        const catalog = state.__dialectCatalog || (state.__dialectCatalog = getCatalog())
+        const catalog = state.__dialectCatalog || (state.__dialectCatalog = getCatalog(settings))
         const [keyArg, paramsArg] = node.arguments
         if (!keyArg) return
         const params = paramsArg || t.unaryExpression('void', t.numericLiteral(0))

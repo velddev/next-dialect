@@ -11,13 +11,20 @@ const require_ = createRequire(import.meta.url)
 const LOADER = require_.resolve('../src/loader.cjs')
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures')
 const dialect = { locales: ['en', 'nl'], messages: FIXTURES, types: false }
+const LOADER_OPTIONS = {
+  messages: '../test/fixtures',
+  messagesPattern: '{locale}.json',
+  locales: ['en', 'nl'],
+  defaultLocale: 'en',
+  localeParam: 'locale',
+}
 
 test('turbopack: one rule per bundle, browser = client, everything else = server', () => {
   const rules = withDialect({}, dialect).turbopack.rules[TURBOPACK_GLOB]
-  assert.deepEqual(rules, turbopackRules())
+  assert.deepEqual(rules, turbopackRules(LOADER_OPTIONS))
   const [client, server] = rules
-  assert.deepEqual(client.loaders, [{ loader: LOADER, options: { target: 'client' } }])
-  assert.deepEqual(server.loaders, [{ loader: LOADER, options: { target: 'server' } }])
+  assert.deepEqual(client.loaders, [{ loader: LOADER, options: { ...LOADER_OPTIONS, target: 'client' } }])
+  assert.deepEqual(server.loaders, [{ loader: LOADER, options: { ...LOADER_OPTIONS, target: 'server' } }])
   assert.equal(client.condition.all[1], 'browser')
   assert.deepEqual(server.condition.all[1], { not: 'browser' })
 })
@@ -52,7 +59,7 @@ test('turbopack: user config is merged, not replaced', () => {
   )
   assert.deepEqual(cfg.turbopack.resolveAlias, { foo: './bar' })
   assert.equal(cfg.turbopack.rules['*.svg'], svg)
-  assert.deepEqual(cfg.turbopack.rules[TURBOPACK_GLOB], [...turbopackRules(), userSameGlob])
+  assert.deepEqual(cfg.turbopack.rules[TURBOPACK_GLOB], [...turbopackRules(LOADER_OPTIONS), userSameGlob])
 })
 
 test('webpack: the pre-loader is still pushed and the user hook still runs', () => {
@@ -69,20 +76,90 @@ test('webpack: the pre-loader is still pushed and the user hook still runs', () 
   const config = cfg.webpack({ module: { rules: [] } }, {})
   assert.ok(userRan)
   assert.deepEqual(config.module.rules, [
-    { test: /\.(m?[jt]sx?)$/, exclude: /node_modules/, enforce: 'pre', use: [{ loader: LOADER }] },
+    {
+      test: /\.(m?[jt]sx?)$/,
+      exclude: /node_modules/,
+      enforce: 'pre',
+      use: [{ loader: LOADER, options: JSON.stringify(LOADER_OPTIONS) }],
+    },
   ])
 })
 
-test('babel compiler front-end registers no bundler rules', () => {
+const webpackLoaderOptions = (cfg) => cfg.webpack({ module: { rules: [] } }, {}).module.rules[0].use[0].options
+const turbopackLoaderOptions = (cfg) => cfg.turbopack.rules[TURBOPACK_GLOB].map((rule) => rule.loaders[0].options)
+const cacheKeys = (settings) => {
+  const cfg = withDialect({}, { ...dialect, ...settings })
+  return { webpack: webpackLoaderOptions(cfg), turbopack: JSON.stringify(turbopackLoaderOptions(cfg)) }
+}
+
+test('cache key: every setting the compiler reads changes the loader options of both bundlers', () => {
+  const base = cacheKeys({})
+  assert.equal(typeof base.webpack, 'string', 'webpack keys modules on string options, not on option objects')
+  const compiled = {
+    messages: path.join(FIXTURES, 'elsewhere'),
+    messagesPattern: '{locale}/messages.json',
+    locales: ['en', 'nl', 'de'],
+    defaultLocale: 'nl',
+    localeParam: 'lang',
+  }
+  for (const [name, value] of Object.entries(compiled)) {
+    const changed = cacheKeys({ [name]: value })
+    assert.notEqual(changed.webpack, base.webpack, name)
+    assert.notEqual(changed.turbopack, base.turbopack, name)
+  }
+})
+
+test('cache key: settings the compiler never reads, and an unchanged config, keep the cache', () => {
+  const base = cacheKeys({})
+  const runtimeOnly = { localeSource: 'url', localePrefix: 'as-needed', detection: { cookie: 'LANG' } }
+  assert.deepEqual(cacheKeys({}), base)
+  for (const [name, value] of Object.entries(runtimeOnly)) assert.deepEqual(cacheKeys({ [name]: value }), base, name)
+})
+
+test('cache key: holds no absolute path and tells apart one relative path seen from two folders', () => {
+  assert.ok(!cacheKeys({}).webpack.includes(path.dirname(LOADER)))
+  const cwd = process.cwd()
+  try {
+    process.chdir(FIXTURES)
+    const fromFixtures = cacheKeys({ messages: '.' })
+    assert.deepEqual(fromFixtures, cacheKeys({}))
+    process.chdir('..')
+    assert.notDeepEqual(cacheKeys({ messages: '.' }), fromFixtures)
+  } finally {
+    process.chdir(cwd)
+  }
+})
+
+test('turbopackRules without arguments leaves the settings to the environment', () => {
+  assert.deepEqual(
+    turbopackRules().map((rule) => rule.loaders[0].options),
+    [{ target: 'client' }, { target: 'server' }]
+  )
+})
+
+test('babel compiler front-end: both bundlers track its settings and catalogs, and leave the source to Babel', async () => {
   const cfg = withDialect({}, { ...dialect, compiler: 'babel' })
-  assert.equal(cfg.turbopack, undefined)
-  assert.equal(cfg.webpack, undefined)
+  const tracked = { ...LOADER_OPTIONS, trackOnly: true }
+  assert.deepEqual(JSON.parse(webpackLoaderOptions(cfg)), tracked)
+  assert.deepEqual(turbopackLoaderOptions(cfg), [{ ...tracked, target: 'client' }, { ...tracked, target: 'server' }])
+  const compiled = async (options) => {
+    const { code, dependencies } = await runLoader({ getOptions: () => options }, CLIENT_SOURCE)
+    assert.ok(code.startsWith(CLIENT_SOURCE))
+    assert.match(code.slice(CLIENT_SOURCE.length), /^\n\/\* next-dialect [0-9a-f]{16} \*\/\n$/)
+    return { code, dependencies }
+  }
+  const { code, dependencies } = await compiled(tracked)
+  assert.deepEqual(dependencies, [path.join(FIXTURES, 'en.json'), path.join(FIXTURES, 'nl.json')])
+  assert.equal((await compiled(tracked)).code, code)
+  for (const change of [{ localeParam: 'lang' }, { locales: ['en'] }, { messagesPattern: 'locale-folders/{locale}/messages.json' }]) {
+    assert.notEqual((await compiled({ ...tracked, ...change })).code, code)
+  }
 })
 
 test('dialect settings ride on a symbol, invisible to Next config validation', () => {
   const cfg = withDialect({ output: 'export' }, dialect)
   assert.deepEqual(cfg[DIALECT_CONFIG].locales, ['en', 'nl'])
-  assert.deepEqual(Object.keys(cfg).sort(), ['output', 'transpilePackages', 'turbopack', 'webpack'])
+  assert.deepEqual(Object.keys(cfg).sort(), ['compiler', 'output', 'transpilePackages', 'turbopack', 'webpack'])
   assert.equal(process.env.DIALECT_MESSAGES, FIXTURES)
 })
 
@@ -107,6 +184,11 @@ function runLoader(context, source) {
     dialectLoader.call(
       {
         resourcePath: '/app/components/Widget.tsx',
+        rootContext: '/app',
+        getResolve: () => async (_, file) => {
+          if (!fs.existsSync(file)) throw new Error('unresolvable')
+          return file
+        },
         addDependency: (f) => dependencies.push(f),
         async: () => (err, code) => (err ? reject(err) : resolve({ code, dependencies })),
         ...context,
@@ -129,6 +211,86 @@ test('loader: turbopack options pick the client bundle and keep TS syntax for SW
 test('loader: turbopack server option leaves t() for the server runtime', async () => {
   const { code } = await runLoader({ getOptions: () => ({ target: 'server' }) }, CLIENT_SOURCE)
   assert.match(code, /t\('plain'\)/)
+})
+
+test('loader: its options win over the environment, for the catalog, the locales and the segment', async () => {
+  withDialect({}, dialect)
+  const options = {
+    messages: '../test/fixtures/locale-folders',
+    messagesPattern: '{locale}/messages.json',
+    locales: ['nl'],
+    defaultLocale: 'nl',
+    localeParam: 'lang',
+  }
+  const folders = path.join(FIXTURES, 'locale-folders')
+  const source = CLIENT_SOURCE.replace("'plain'", "'home.title'")
+  const client = await runLoader({ getOptions: () => ({ ...options, target: 'client' }) }, source)
+  assert.deepEqual(client.dependencies, [path.join(folders, 'nl', 'messages.json')])
+  assert.doesNotMatch(client.code, /t\('home/)
+  await assert.rejects(runLoader({ getOptions: () => ({ target: 'client' }) }, source), /Unknown message key "home\.title"/)
+
+  const page = 'export default function Page() {\n  return null\n}\n'
+  const entry = (param) =>
+    runLoader({ resourcePath: `/repo/app/[${param}]/page.jsx`, getOptions: () => ({ ...options, target: 'server' }) }, page)
+  assert.match((await entry('lang')).code, /DialectLocaleEntry[\s\S]*\["lang"\]/)
+  assert.equal((await entry('locale')).code, page)
+})
+
+const OUTSIDE_APP = '/app'
+async function runTracked(rootContext, overrides, source) {
+  const registered = []
+  const context = {
+    rootContext,
+    addDependency: (file) => registered.push(file),
+    getOptions: () => ({ ...LOADER_OPTIONS, ...overrides }),
+  }
+  const error = await runLoader(context, source).then(() => null, (err) => err)
+  return { registered, error }
+}
+
+test('loader: a missing catalog is a loader error, and is registered only where Turbopack can track it', async () => {
+  const missing = { messages: '../test/fixtures/nowhere', target: 'client' }
+  const outside = await runTracked(OUTSIDE_APP, missing, CLIENT_SOURCE)
+  assert.match(outside.error.message, /ENOENT.*nowhere/)
+  assert.deepEqual(outside.registered, [])
+  const inside = await runTracked(FIXTURES, missing, CLIENT_SOURCE)
+  assert.match(inside.error.message, /ENOENT.*nowhere/)
+  assert.equal(inside.registered.length, 2)
+})
+
+test('loader: server code compiles while a non-default catalog is missing, inside and outside the app', async () => {
+  for (const rootContext of [OUTSIDE_APP, FIXTURES]) {
+    const { error } = await runTracked(rootContext, { locales: ['en', 'xx'], target: 'server' }, CLIENT_SOURCE)
+    assert.equal(error, null)
+  }
+})
+
+test('loader: an existing catalog outside the Turbopack root names the setting to change', async () => {
+  const getResolve = () => () => Promise.reject(new Error('unresolvable'))
+  const getOptions = () => ({ ...LOADER_OPTIONS, target: 'client' })
+  await assert.rejects(runLoader({ getResolve, getOptions }, CLIENT_SOURCE), /en\.json lies outside the Turbopack root[\s\S]*turbopack\.root/)
+})
+
+test('loader: invalid settings reach the bundler as an error', async () => {
+  const getOptions = () => ({ ...LOADER_OPTIONS, messagesPattern: 'messages.json' })
+  await assert.rejects(runLoader({ getOptions }, CLIENT_SOURCE), /must contain \{locale\}/)
+})
+
+test('babel front-end: still compiles from the environment', () => {
+  withDialect({}, { ...dialect, compiler: 'babel' })
+  const babel = require_('next/dist/compiled/babel/core')
+  const caller = { name: 'next-test', isServer: false }
+  const previous = process.env.NODE_ENV
+  process.env.NODE_ENV = 'production'
+  try {
+    const source = "import { t } from 'next-dialect'\nexport const L = () => t('plain')\n"
+    const plugins = [require_.resolve('../src/babel-plugin.cjs')]
+    const { code } = babel.transformSync(source, { plugins, caller, configFile: false, babelrc: false, filename: '/repo/a.js' })
+    assert.doesNotMatch(code, /t\('plain'\)/)
+    assert.match(code, /plain/)
+  } finally {
+    process.env.NODE_ENV = previous
+  }
 })
 
 test('loader: without options the webpack layer decides', async () => {

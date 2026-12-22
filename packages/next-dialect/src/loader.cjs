@@ -7,6 +7,9 @@
 //
 // The client/server split comes from the webpack layer Next assigns:
 // 'app-pages-browser' is the browser bundle; 'rsc'/'ssr' are server layers.
+const crypto = require('node:crypto')
+const fs = require('node:fs')
+const path = require('node:path')
 const createDialectTransform = require('./compiler/transform.cjs')
 
 let babel = null
@@ -23,27 +26,65 @@ function getBabel() {
 
 const BROWSER_LAYERS = new Set(['app-pages-browser', 'client', 'pages-dir-browser'])
 
-function bundleTarget(loaderContext) {
-  const { target } = (loaderContext.getOptions && loaderContext.getOptions()) || {}
+function loaderSettings({ target, trackOnly, messages, ...settings }) {
+  if (messages === undefined) return createDialectTransform.settingsFromEnv()
+  return { ...settings, messages: path.resolve(__dirname, messages) }
+}
+
+function isInside(dir, file) {
+  const rel = path.relative(dir, file)
+  return !path.isAbsolute(rel) && rel.split(path.sep)[0] !== '..'
+}
+
+async function trackableByTurbopack(loaderContext, file) {
+  if (isInside(loaderContext.rootContext, file)) return true
+  try {
+    await loaderContext.getResolve({})(path.dirname(loaderContext.resourcePath), file)
+    return true
+  } catch {
+    if (!fs.existsSync(file)) return false
+    throw new Error(
+      `[next-dialect] The message catalog ${file} lies outside the Turbopack root. ` +
+        'Set `turbopack.root` in next.config to a folder that contains it.'
+    )
+  }
+}
+
+function bundleTarget(loaderContext, { target }) {
   if (target === 'client' || target === 'server') return target
   const layer = (loaderContext._module && loaderContext._module.layer) || ''
   return BROWSER_LAYERS.has(layer) ? 'client' : 'server'
 }
 
-function devCatalogStamp(isServer, file) {
-  if (process.env.NODE_ENV === 'production' || !isServer || !createDialectTransform.isSegmentEntry(file)) return ''
-  return '\n;' + JSON.stringify('next-dialect catalogs ' + createDialectTransform.catalogStamp()) + '\n'
+function devCatalogStamp(isServer, file, settings) {
+  if (process.env.NODE_ENV === 'production' || !isServer || !createDialectTransform.isSegmentEntry(file, settings)) return ''
+  return '\n;' + JSON.stringify('next-dialect catalogs ' + createDialectTransform.catalogStamp(settings)) + '\n'
+}
+
+function babelCacheStamp(options, catalogs) {
+  const hash = crypto.createHash('sha256').update(JSON.stringify(options))
+  for (const file of catalogs) hash.update('\0').update(fs.existsSync(file) ? fs.readFileSync(file) : 'missing')
+  return `\n/* next-dialect ${hash.digest('hex').slice(0, 16)} */\n`
 }
 
 module.exports = function dialectLoader(source, inputSourceMap) {
   const callback = this.async()
-  if (!createDialectTransform.mayNeedTransform(source, this.resourcePath || '')) {
-    return callback(null, source, inputSourceMap)
-  }
+  compile(this, source).then((code) => callback(null, code, inputSourceMap), callback)
+}
 
-  const isServer = bundleTarget(this) === 'server'
-  for (const file of createDialectTransform.catalogFiles()) this.addDependency(file)
-  const file = this.resourcePath || ''
+async function compile(loaderContext, source) {
+  const options = (loaderContext.getOptions && loaderContext.getOptions()) || {}
+  const settings = loaderSettings(options)
+  const file = loaderContext.resourcePath || ''
+  if (!createDialectTransform.mayNeedTransform(source, file, settings)) return source
+
+  const isServer = bundleTarget(loaderContext, options) === 'server'
+  const catalogs = createDialectTransform.catalogFiles(settings)
+  for (const catalog of catalogs) {
+    if (!options.target || (await trackableByTurbopack(loaderContext, catalog))) loaderContext.addDependency(catalog)
+  }
+  if (options.trackOnly) return source + babelCacheStamp(options, catalogs)
+
   const isTs = /\.[cm]?tsx?$/.test(file)
   const isJsx = /x$/.test(file) || /\.[cm]?jsx?$/.test(file)
 
@@ -51,26 +92,22 @@ module.exports = function dialectLoader(source, inputSourceMap) {
   if (isTs) parserPlugins.push('typescript')
   if (isJsx || /\.tsx$/.test(file)) parserPlugins.push('jsx')
 
-  try {
-    const result = getBabel().transformSync(source, {
-      filename: file,
-      configFile: false,
-      babelrc: false,
-      compact: false,
-      sourceMaps: false,
-      // No presets: syntax is preserved and handed to SWC afterwards; this
-      // pass only rewrites t(...) call sites and wraps [locale] entries.
-      parserOpts: { sourceType: 'module', plugins: parserPlugins },
-      generatorOpts: { jsescOption: { minimal: true } },
-      plugins: [
-        function dialectPlugin(api) {
-          return createDialectTransform(api, { isServer, filename: file })
-        },
-      ],
-    })
-    const code = result && result.code != null ? result.code : source
-    callback(null, code + devCatalogStamp(isServer, file), inputSourceMap)
-  } catch (err) {
-    callback(err)
-  }
+  const result = getBabel().transformSync(source, {
+    filename: file,
+    configFile: false,
+    babelrc: false,
+    compact: false,
+    sourceMaps: false,
+    // No presets: syntax is preserved and handed to SWC afterwards; this
+    // pass only rewrites t(...) call sites and wraps [locale] entries.
+    parserOpts: { sourceType: 'module', plugins: parserPlugins },
+    generatorOpts: { jsescOption: { minimal: true } },
+    plugins: [
+      function dialectPlugin(api) {
+        return createDialectTransform(api, { isServer, filename: file, settings })
+      },
+    ],
+  })
+  const code = result && result.code != null ? result.code : source
+  return code + devCatalogStamp(isServer, file, settings)
 }

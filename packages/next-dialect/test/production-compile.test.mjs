@@ -1,0 +1,139 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { withDialect } from '../src/config.mjs'
+import { hasTokens } from '../src/compiler/tokens.cjs'
+
+const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures')
+const SCRATCH = path.join(os.homedir(), '.cache', 'next-dialect-tests')
+const CHUNK = 'static/chunks/0aaaaaaaaaaa1.js'
+const TOKENIZED = `x("\\x01plain\\x01","\\x01@locale\\x01")`
+const PAGE_MANIFEST = 'server/app/[locale]/page_client-reference-manifest.js'
+
+const dialect = (localeSource) => ({ locales: ['en', 'nl'], messages: FIXTURES, types: false, localeSource })
+
+function compiledDist(t, chunk = TOKENIZED) {
+  fs.mkdirSync(SCRATCH, { recursive: true })
+  const distDir = fs.mkdtempSync(path.join(SCRATCH, 'hook-'))
+  t.after(() => fs.rmSync(distDir, { recursive: true, force: true }))
+  const entry = { entryJSFiles: { '[project]/app/[locale]/page': [CHUNK] } }
+  const files = {
+    [CHUNK]: chunk,
+    [PAGE_MANIFEST]: `globalThis.__RSC_MANIFEST={"/[locale]/page":${JSON.stringify(entry)}}`,
+  }
+  for (const [rel, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(distDir, rel)), { recursive: true })
+    fs.writeFileSync(path.join(distDir, rel), content)
+  }
+  return distDir
+}
+
+function snapshot(distDir) {
+  const files = fs.readdirSync(distDir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
+  return Object.fromEntries(
+    files
+      .map((e) => path.join(e.parentPath, e.name))
+      .sort()
+      .map((file) => [path.relative(distDir, file), fs.readFileSync(file, 'utf8')])
+  )
+}
+
+async function runHook(t, config, distDir) {
+  const log = t.mock.method(console, 'log', () => {})
+  try {
+    await config.compiler.runAfterProductionCompile({ projectDir: FIXTURES, distDir })
+    return log.mock.calls.map((call) => call.arguments.join(' '))
+  } finally {
+    log.mock.restore()
+  }
+}
+
+const missingReports = (lines) => lines.filter((line) => /nl is missing 1 key\(s\), using en: onlyInEn$/.test(line))
+
+test('cookie mode: reports missing keys once and changes no file', async (t) => {
+  const distDir = compiledDist(t)
+  const before = snapshot(distDir)
+  const lines = await runHook(t, withDialect({}, dialect('cookie')), distDir)
+  assert.equal(missingReports(lines).length, 1)
+  assert.equal(lines.length, 1)
+  assert.deepEqual(snapshot(distDir), before)
+})
+
+test('url mode: reports missing keys and leaves neutral chunks, tables, manifest and estimate', async (t) => {
+  const distDir = compiledDist(t)
+  const lines = await runHook(t, withDialect({ distDir }, dialect('url')), distDir)
+  assert.equal(missingReports(lines).length, 1)
+  const files = snapshot(distDir)
+  const manifest = JSON.parse(files['dialect-url-locale.json'])
+  const served = manifest.servedAs[CHUNK.replace('static/', '')]
+  assert.ok(files['static/' + served].includes('self.__DIALECT__.g('))
+  assert.ok(files[PAGE_MANIFEST].includes(served))
+  assert.equal(files[CHUNK], undefined)
+  for (const [file, content] of Object.entries(files)) assert.ok(!hasTokens(content), file)
+  for (const base of Object.values(manifest.bases)) {
+    assert.ok(Object.keys(files).some((file) => ('/_next/' + file).startsWith(base)), base)
+  }
+  assert.deepEqual(Object.keys(JSON.parse(files['dialect-url-estimate.json']).files.chunks), [served])
+})
+
+test("the app's own hook runs after dialect, on the files that ship, with Next's metadata", async (t) => {
+  const distDir = compiledDist(t)
+  const seen = []
+  const userHook = async (metadata) => seen.push({ metadata, files: snapshot(metadata.distDir) })
+  const userCompiler = { removeConsole: true, runAfterProductionCompile: userHook }
+  const config = withDialect({ distDir, compiler: userCompiler }, dialect('url'))
+  assert.equal(config.compiler.removeConsole, true)
+  assert.equal(userCompiler.runAfterProductionCompile, userHook)
+  await runHook(t, config, distDir)
+  assert.equal(seen.length, 1)
+  assert.deepEqual(seen[0].metadata, { projectDir: FIXTURES, distDir })
+  assert.deepEqual(seen[0].files, snapshot(distDir))
+  assert.ok(seen[0].files['dialect-url-locale.json'])
+})
+
+test("a failure in the app's own hook fails the build", async (t) => {
+  const compiler = { runAfterProductionCompile: async () => { throw new Error('upload failed') } }
+  await assert.rejects(runHook(t, withDialect({ compiler }, dialect('cookie')), compiledDist(t)), /upload failed/)
+})
+
+test("an emit error rejects before the app's own hook and leaves the chunks as built", async (t) => {
+  const broken = `x("pre \\x01plain\\x01")`
+  const distDir = compiledDist(t, broken)
+  let userRan = false
+  const compiler = { runAfterProductionCompile: async () => { userRan = true } }
+  await assert.rejects(runHook(t, withDialect({ distDir, compiler }, dialect('url')), distDir), /url locale build failed[\s\S]*larger literal/)
+  assert.equal(userRan, false)
+  assert.equal(snapshot(distDir)[CHUNK], broken)
+})
+
+for (const localeSource of ['cookie', 'url']) {
+  test(`static export, ${localeSource} mode: only the app's own hook runs, the fork owns the rest`, async (t) => {
+    const distDir = compiledDist(t)
+    const before = snapshot(distDir)
+    let userRan = false
+    const compiler = { runAfterProductionCompile: async () => { userRan = true } }
+    const lines = await runHook(t, withDialect({ output: 'export', compiler }, dialect(localeSource)), distDir)
+    assert.deepEqual(lines, [])
+    assert.equal(userRan, true)
+    assert.deepEqual(snapshot(distDir), before)
+  })
+}
+
+test('the hook keeps its settings when a plugin rebuilds the config without symbol keys', async (t) => {
+  const withPlugin = (config) => Object.fromEntries(Object.entries({ ...config, env: { PLUGIN: '1' } }))
+  const distDir = compiledDist(t)
+  const config = withPlugin(withDialect({ distDir }, dialect('url')))
+  assert.deepEqual(Object.getOwnPropertySymbols(config), [])
+  await runHook(t, config, distDir)
+  assert.ok(snapshot(distDir)['dialect-url-locale.json'])
+})
+
+test('url mode fails the build when the runtime would look for the tables in another folder', async (t) => {
+  const distDir = compiledDist(t)
+  const before = snapshot(distDir)
+  await assert.rejects(runHook(t, withDialect({}, dialect('url')), distDir), /Run next from the app folder/)
+  assert.deepEqual(snapshot(distDir), before)
+})
