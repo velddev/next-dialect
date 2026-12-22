@@ -12,6 +12,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { getBabel } = require('./compiler/babel.cjs')
 const createDialectTransform = require('./compiler/transform.cjs')
+const { babelStamp } = require('./compiler/babel-stamp.cjs')
 
 const BROWSER_LAYERS = new Set(['app-pages-browser', 'client', 'pages-dir-browser'])
 
@@ -53,7 +54,7 @@ function devCatalogStamp(isServer, file, settings) {
 function babelCacheStamp(options, catalogs) {
   const hash = crypto.createHash('sha256').update(JSON.stringify(options))
   for (const file of catalogs) hash.update('\0').update(fs.existsSync(file) ? fs.readFileSync(file) : 'missing')
-  return `\n/* next-dialect ${hash.digest('hex').slice(0, 16)} */\n`
+  return babelStamp(hash.digest('hex'), options.target)
 }
 
 module.exports = function dialectLoader(source, inputSourceMap) {

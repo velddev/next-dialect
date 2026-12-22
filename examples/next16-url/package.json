@@ -6,10 +6,11 @@
     "build": "next build",
     "build:standalone": "cross-env STANDALONE=1 next build",
     "start": "next start",
-    "test": "node ../shared/steps.mjs build build:standalone test:http test:rebuild \"test:rebuild -- --babel\" test:deployment test:standalone test:e2e --",
+    "test": "node ../shared/steps.mjs build build:standalone test:http test:rebuild \"test:rebuild -- --babel\" test:babel test:deployment test:standalone test:e2e --",
     "test:webpack": "node ../shared/steps.mjs \"build -- --webpack\" \"build:standalone -- --webpack\" test:http \"test:rebuild -- --webpack\" \"test:rebuild -- --webpack --babel\" \"test:deployment -- --webpack\" test:standalone test:e2e --",
     "test:http": "node tests/http.mjs",
     "test:rebuild": "node tests/rebuild.mjs",
+    "test:babel": "node tests/babel-app.mjs",
     "test:deployment": "node tests/deployment.mjs",
     "test:standalone": "node tests/standalone.mjs",
     "test:e2e": "playwright test"
