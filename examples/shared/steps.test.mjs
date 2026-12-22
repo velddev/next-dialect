@@ -4,11 +4,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { scratchParent } from '../../packages/next-dialect/test/scratch.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 
 function run(t, scripts, forwarded = []) {
-  const dir = fs.mkdtempSync(path.join(HERE, '.scratch-steps-'))
+  const dir = fs.mkdtempSync(path.join(scratchParent(HERE), '.scratch-steps-'))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'steps', scripts }))
   const { status, stdout } = spawnSync(process.execPath, [path.join(HERE, 'steps.mjs'), ...Object.keys(scripts), '--', ...forwarded], {

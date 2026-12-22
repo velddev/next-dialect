@@ -1,14 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { withDialect } from '../src/config.mjs'
 import { hasTokens } from '../src/compiler/tokens.cjs'
+import { scratchParent } from './scratch.mjs'
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures')
-const SCRATCH = path.join(os.homedir(), '.cache', 'next-dialect-tests')
+const SCRATCH = scratchParent()
 const CHUNK = 'static/chunks/0aaaaaaaaaaa1.js'
 const TOKENIZED = `x("\\x01plain\\x01","\\x01@locale\\x01")`
 const PAGE_MANIFEST = 'server/app/[locale]/page_client-reference-manifest.js'
