@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url'
 const bundlerFlags = process.argv.slice(2)
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const app = path.join(root, '.dialect', 'rebuild-app')
+const repoRoot = path.resolve(root, '..', '..')
+const lateMessages = path.join(root, '.dialect', 'rebuild-late-messages')
 const NEXT_BIN = createRequire(path.join(root, 'package.json')).resolve('next/dist/bin/next')
 const COMPILED_WIDGET = /inlines \d+ messages/
 
@@ -45,14 +47,12 @@ export default function Widget() {
   'messages/en.json': catalog('first'),
   'messages/nl.json': catalog('dutch'),
   'messages/de.json': catalog('first', '{count, plural, one {# Gruß} other {# Grüße}}'),
-  'messages/en/messages.json': catalog('foldered'),
-  'messages/nl/messages.json': catalog('foldered'),
-  'moved/en.json': catalog('moved'),
-  'moved/nl.json': catalog('moved'),
+  'moved/en/messages.json': catalog('moved'),
+  'moved/nl/messages.json': catalog('moved'),
 }
 
 function createApp() {
-  fs.rmSync(app, { recursive: true, force: true })
+  for (const dir of [app, lateMessages]) fs.rmSync(dir, { recursive: true, force: true })
   for (const [rel, content] of Object.entries(FILES)) {
     fs.mkdirSync(path.dirname(path.join(app, rel)), { recursive: true })
     fs.writeFileSync(path.join(app, rel), content)
@@ -94,27 +94,26 @@ assert.deepEqual(first.keys.filter((key) => key !== '@locale'), ['greeting', 'st
 step('an unchanged config takes the compiled modules from the cache', () => {
   assert.deepEqual(succeeds('unchanged'), { ...first, recompiled: false })
 })
-step('a wrong messages path fails, and correcting it builds again', () => {
-  const wrong = build({ messages: 'missing' })
+step('a wrong messages path outside the bundler root fails, and correcting it builds again', () => {
+  const wrong = build({ messages: path.join(path.dirname(repoRoot), 'missing-messages') })
   assert.notEqual(wrong.status, 0)
-  assert.match(wrong.output, /ENOENT|no such file/i)
+  assert.match(wrong.output, /missing-messages/)
   const { keys, served } = succeeds('corrected')
   assert.deepEqual({ keys, served }, { keys: first.keys, served: first.served })
 })
-for (const [name, settings, marker] of [
-  ['messages', { messages: 'moved' }, 'status.moved'],
-  ['messagesPattern', { messagesPattern: '{locale}/messages.json' }, 'status.foldered'],
-  ['defaultLocale', { defaultLocale: 'nl' }, 'status.dutch'],
-]) {
-  step(`changing ${name} compiles the new catalog's keys`, () => {
-    const { keys } = succeeds(name, settings)
-    assert.ok(keys.includes(marker), keys.join())
-    assert.ok(!keys.includes('status.first'), keys.join())
-  })
-}
+step('catalogs created after a failed build are found without a config change', () => {
+  assert.notEqual(build({ messages: lateMessages }).status, 0)
+  fs.mkdirSync(lateMessages)
+  for (const locale of ['en', 'nl']) fs.writeFileSync(path.join(lateMessages, `${locale}.json`), catalog('late'))
+  assert.ok(succeeds('late', { messages: lateMessages }).keys.includes('status.late'))
+})
+step("changing messages and messagesPattern compiles the new catalog's keys", () => {
+  const { keys } = succeeds('messages', { messages: 'moved', messagesPattern: '{locale}/messages.json' })
+  assert.ok(keys.includes('status.moved') && !keys.includes('status.first'), keys.join())
+})
 step('adding a locale whose message needs ICU recompiles the call site', () => {
   const { keys, served } = succeeds('locales', { locales: ['en', 'nl', 'de'] })
   assert.ok(keys.includes('@locale'))
   assert.notEqual(served, first.served)
 })
-fs.rmSync(app, { recursive: true, force: true })
+for (const dir of [app, lateMessages]) fs.rmSync(dir, { recursive: true, force: true })

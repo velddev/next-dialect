@@ -171,6 +171,11 @@ function runLoader(context, source) {
     dialectLoader.call(
       {
         resourcePath: '/app/components/Widget.tsx',
+        rootContext: '/app',
+        getResolve: () => async (_, file) => {
+          if (!fs.existsSync(file)) throw new Error('unresolvable')
+          return file
+        },
         addDependency: (f) => dependencies.push(f),
         async: () => (err, code) => (err ? reject(err) : resolve({ code, dependencies })),
         ...context,
@@ -216,6 +221,24 @@ test('loader: its options win over the environment, for the catalog, the locales
     runLoader({ resourcePath: `/repo/app/[${param}]/page.jsx`, getOptions: () => ({ ...options, target: 'server' }) }, page)
   assert.match((await entry('lang')).code, /DialectLocaleEntry[\s\S]*\["lang"\]/)
   assert.equal((await entry('locale')).code, page)
+})
+
+test('loader: a catalog Turbopack cannot track is a loader error, never a registered dependency', async () => {
+  const registered = []
+  const context = (rootContext) => ({
+    rootContext,
+    addDependency: (file) => registered.push(file),
+    getOptions: () => ({ ...LOADER_OPTIONS, messages: '../test/fixtures/nowhere', target: 'client' }),
+  })
+  await assert.rejects(runLoader(context('/app'), CLIENT_SOURCE), /Cannot read the message catalog .*nowhere/)
+  assert.deepEqual(registered, [])
+  await assert.rejects(runLoader(context(FIXTURES), CLIENT_SOURCE), /ENOENT/)
+  assert.equal(registered.length, 2, 'inside the app a missing catalog stays watched, so creating it rebuilds')
+})
+
+test('loader: invalid settings reach the bundler as an error', async () => {
+  const getOptions = () => ({ ...LOADER_OPTIONS, messagesPattern: 'messages.json' })
+  await assert.rejects(runLoader({ getOptions }, CLIENT_SOURCE), /must contain \{locale\}/)
 })
 
 test('babel front-end: still compiles from the environment', () => {
