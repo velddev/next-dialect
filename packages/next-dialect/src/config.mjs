@@ -23,6 +23,7 @@ function compilerOptions({ messages, messagesPattern, locales, defaultLocale, lo
     locales,
     defaultLocale,
     localeParam,
+    compilerFingerprint: compilerFingerprint(),
     ...(compiler === 'babel' && { trackOnly: true }),
   }
 }
@@ -107,11 +108,9 @@ export function withDialect(nextConfig = {}, dialect = {}) {
   }
 
   const options = compilerOptions(d)
-  const fingerprint = compilerFingerprint()
   const optionsInModuleRequest = JSON.stringify(options)
   const userWebpack = nextConfig.webpack
   cfg.webpack = (config, ctx) => {
-    if (config.cache?.version) config.cache.version += `|next-dialect ${fingerprint}`
     config.module.rules.push({
       test: /\.(m?[jt]sx?)$/,
       exclude: /node_modules/,
@@ -120,7 +119,7 @@ export function withDialect(nextConfig = {}, dialect = {}) {
     })
     return userWebpack ? userWebpack(config, ctx) : config
   }
-  cfg.turbopack = withTurbopackRules(nextConfig.turbopack, { ...options, compilerFingerprint: fingerprint })
+  cfg.turbopack = withTurbopackRules(nextConfig.turbopack, options)
 
   cfg[DIALECT_CONFIG] = d
   return cfg
