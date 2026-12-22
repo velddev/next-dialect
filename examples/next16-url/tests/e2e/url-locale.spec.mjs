@@ -173,6 +173,33 @@ for (const [locale, texts] of [
   })
 }
 
+for (const [locale, { title, inStock, soldOut }] of Object.entries({
+  en: { title: 'Shop', inStock: 'In stock', soldOut: 'Sold out' },
+  nl: { title: 'Winkel', inStock: 'Op voorraad', soldOut: 'Uitverkocht' },
+})) {
+  test(`${locale}: messages work in every literal position and next to other text`, async ({ page }) => {
+    const errors = trackConsole(page)
+    await page.goto(`${base}/${locale}/literals`)
+    const button = await hydrated(page.getByTestId('literal-title'))
+    await expect(button).toHaveAttribute('title', `${title} (1)`)
+    await button.click()
+    await expect(button).toHaveAttribute('title', `${title} (2)`)
+    await expect(page.getByTestId('literal-link')).toHaveAttribute('href', `/${locale}/shop`)
+    expect(JSON.parse(await page.getByTestId('literal-positions').textContent())).toEqual({
+      returned: title,
+      cases: 'first,second,string',
+      of: [...title].join('-'),
+      in: 'true',
+      key: `${inStock},${soldOut} (x)`,
+      single: `it's "${title}"`,
+      double: '`${' + title + '}` \\ \n\t</script>é\u2028\u00001',
+      several: `${inStock} / ${soldOut} [${locale}]`,
+      leading: `${title}: 2 ${inStock}.`,
+    })
+    expect(errors).toEqual([])
+  })
+}
+
 test('force-dynamic page hydrates in the URL locale and switches by link', async ({ page }) => {
   const errors = trackConsole(page)
   await page.goto(base + '/nl/dynamic')

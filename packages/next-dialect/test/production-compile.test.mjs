@@ -100,11 +100,11 @@ test("a failure in the app's own hook fails the build", async (t) => {
 })
 
 test("an emit error rejects before the app's own hook and leaves the chunks as built", async (t) => {
-  const broken = `x("pre \\x01plain\\x01")`
+  const broken = 'tag`pre \\x01plain\\x01`'
   const distDir = compiledDist(t, broken)
   let userRan = false
   const compiler = { runAfterProductionCompile: async () => { userRan = true } }
-  await assert.rejects(runHook(t, withDialect({ distDir, compiler }, dialect('url')), distDir), /url locale build failed[\s\S]*larger literal/)
+  await assert.rejects(runHook(t, withDialect({ distDir, compiler }, dialect('url')), distDir), /url locale build failed[\s\S]*tagged template/)
   assert.equal(userRan, false)
   assert.equal(snapshot(distDir)[CHUNK], broken)
 })
