@@ -46,6 +46,7 @@ export default function Literals() {
       <a href={`/${t.locale}/shop`} data-testid="literal-link">
         {t('nav.shop')}
       </a>
+      <p data-testid="outside-prefix-client">{t.dynamic('template.section', undefined, 'errors.')}</p>
       <p data-testid="literal-positions">{JSON.stringify(positions(count))}</p>
     </section>
   )

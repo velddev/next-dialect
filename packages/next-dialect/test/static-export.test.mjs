@@ -29,7 +29,7 @@ function evaluateEntry(source) {
   const code = compileEntry(source, undefined, [require_(commonjs)])
   const module = { exports: {} }
   const shared = { rows: async () => [{ locale: 'en' }] }
-  const load = (id) => (id === 'next-dialect/internal' ? { staticParams, bindMetadata: (generate) => generate } : shared)
+  const load = (id) => (id === 'next-dialect/internal' ? { staticParams, bindMetadata: (generate) => generate, bindPageMetadata: (generate) => generate } : shared)
   new Function('module', 'exports', 'require', code)(module, module.exports, load)
   return module.exports
 }

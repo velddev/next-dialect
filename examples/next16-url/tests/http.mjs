@@ -180,6 +180,14 @@ try {
       for (const key of keys) assert.ok(!code.includes(key), `${f} names ${key}`)
     }
   })
+  await test('t.dynamic outside its prefix renders the key in server and client components alike', async () => {
+    for (const locale of ['en', 'nl']) {
+      const html = (await get(`/${locale}/literals`)).body.toString()
+      for (const side of ['server', 'client']) {
+        assert.ok(html.includes(`<p data-testid="outside-prefix-${side}">template.section</p>`), `${locale} ${side}`)
+      }
+    }
+  })
   await test('messages joined to other text render in the server HTML of each locale', async () => {
     for (const [locale, title, link] of [['en', 'Shop', 'Visit the shop'], ['nl', 'Winkel', 'Naar de winkel']]) {
       const html = (await get(`/${locale}/literals`)).body.toString()

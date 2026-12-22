@@ -237,6 +237,21 @@ step('t passed to another module of the browser bundle fails the build, naming t
   assert.match(output, /`t` is used as a value on line 8,/)
   assert.match(output, /label\(t\('your\.key'\)\)/)
 })
+step('broken messages fail the build in one error, naming each key, locale and file', () => {
+  const save = (locale, messages) => fs.writeFileSync(path.join(app, 'messages', `${locale}.json`), messages)
+  const withMessages = (marker, extra) => json({ ...JSON.parse(catalog(marker)), ...extra })
+  save('en', withMessages('first', { quoted: "It''s '{'", html: 'One<br>two', bye: 'Bye {two words}' }))
+  save('nl', withMessages('dutch', { apples: '{count, plural, one {# appel} other {# appels}' }))
+  const { status, output } = build()
+  save('en', withMessages('first', { quoted: "It''s '{'", html: 'One<br>two' }))
+  save('nl', catalog('dutch'))
+  assert.notEqual(status, 0)
+  assert.match(output, /2 message\(s\) are not valid ICU/)
+  assert.match(output, /messages\/en\.json \(en\) "bye": "\{" is not followed by an argument name at character 5 /)
+  assert.match(output, /messages\/nl\.json \(nl\) "apples": a "\{" has no matching "\}" at character 1 /)
+  succeeds('corrected messages')
+  save('en', catalog('first'))
+})
 if (babelOnTurbopack) {
   step("the Babel plugin without compiler: 'babel' fails the build instead of shipping keys", () => {
     const mismatched = build({ compiler: 'loader' })

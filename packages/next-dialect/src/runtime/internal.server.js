@@ -23,14 +23,17 @@ export function bindPage(locale, params) {
 
 const isServerReference = (value) => value.$$typeof !== undefined
 
-export function bindMetadata(generate, param) {
+const metadataBoundBy = (bindLocale) => (generate, param) => {
   if (typeof generate !== 'function' || isServerReference(generate)) return generate
   return async (props, parent) => {
     const params = await props.params
-    const bound = __bind(params && params[param], params)
+    const bound = bindLocale(params && params[param], params)
     return generate(withBoundLocale(props, params, param, bound), parent)
   }
 }
+
+export const bindMetadata = metadataBoundBy(bind)
+export const bindPageMetadata = metadataBoundBy(bindPage)
 
 export function withBoundLocale(props, params, param, bound) {
   if (!params || params[param] === bound) return props

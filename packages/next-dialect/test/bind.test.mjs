@@ -11,7 +11,7 @@ register(
     )
 )
 
-const { bind, bindMetadata, bindPage, notFoundDigest, withBoundLocale } = await import('../src/runtime/internal.server.js')
+const { bind, bindMetadata, bindPage, bindPageMetadata, notFoundDigest, withBoundLocale } = await import('../src/runtime/internal.server.js')
 
 const { default: DialectProvider } = await import('../src/runtime/provider.js')
 
@@ -45,6 +45,16 @@ test('metadata of an unknown segment is still generated, so a not-found page kee
   assert.equal(result.received, parent)
   const known = { params: Promise.resolve({ lang: 'en' }) }
   assert.equal((await generate(known, parent)).props, known)
+})
+
+test('metadata of a page under an unknown segment is a 404, so Next resolves the not-found metadata for hydration too', async () => {
+  const generated = []
+  const generate = bindPageMetadata(async (props) => generated.push(props), 'lang')
+  await assert.rejects(generate({ params: Promise.resolve({ lang: 'none.png' }) }), isNotFound)
+  assert.deepEqual(generated, [])
+  const known = { params: Promise.resolve({ lang: 'en' }) }
+  await generate(known)
+  assert.deepEqual(generated, [known])
 })
 
 test('a layout of an unknown segment receives the bound locale, so its own locale check passes', async () => {
