@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import dynamic from 'next/dynamic'
 import { t } from 'next-dialect'
+import TranslatorCases from './TranslatorCases'
 
 const LazyPanel = dynamic(() => import('./LazyPanel'), { ssr: false })
 const STATUSES = ['active', 'pending', 'closed']
@@ -67,6 +68,7 @@ export default function Demo() {
       <button data-testid="error-next" onClick={() => setErr(err + 1)}>
         next error
       </button>
+      <TranslatorCases />
     </section>
   )
 }

@@ -173,6 +173,28 @@ for (const [locale, texts] of [
   })
 }
 
+test('nl: a passed t, an alias and a missing dynamic key show what the server rendered', async ({ page, request }) => {
+  const errors = trackConsole(page)
+  const html = await (await request.get(base + '/nl')).text()
+  const texts = {
+    'passed-t': 'Het verzoek duurde te lang.',
+    'passed-t-key': '1 artikel in je winkelwagen',
+    'alias-t': 'Gesloten',
+    'missing-key': 'errors.unlisted',
+    'missing-dynamic': 'errors.unlisted',
+  }
+  for (const [id, text] of Object.entries(texts)) expect(html).toContain(`data-testid="${id}">${text}<`)
+  await page.goto(base + '/nl')
+  await (await hydrated(page.getByTestId('reason-next'))).click()
+  await expect(page.getByTestId('missing-key')).toHaveText('Je hebt daar geen toegang toe.')
+  await expect(page.getByTestId('missing-dynamic')).toHaveText('Je hebt daar geen toegang toe.')
+  await expect(page.getByTestId('passed-t-key')).toHaveText('2 artikelen in je winkelwagen')
+  await page.getByTestId('reason-next').click()
+  await expect(page.getByTestId('missing-key')).toHaveText('errors.unlisted')
+  for (const id of ['passed-t', 'alias-t', 'missing-dynamic']) await expect(page.getByTestId(id)).toHaveText(texts[id])
+  expect(errors).toEqual([])
+})
+
 test('force-dynamic page hydrates in the URL locale and switches by link', async ({ page }) => {
   const errors = trackConsole(page)
   await page.goto(base + '/nl/dynamic')

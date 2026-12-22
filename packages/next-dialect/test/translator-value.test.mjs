@@ -1,0 +1,252 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import vm from 'node:vm'
+import * as format from '../src/runtime/format.js'
+
+const require_ = createRequire(import.meta.url)
+const babel = require_('next/dist/compiled/babel/core')
+const createDialectTransform = require_('../src/compiler/transform.cjs')
+const tokens = require_('../src/compiler/tokens.cjs')
+const { loadResolved } = require_('../src/compiler/catalog.cjs')
+const { __icuRich } = await import('../src/runtime/rich.js')
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const FIXTURES = path.join(HERE, 'fixtures', 'locale-folders')
+const SETTINGS = {
+  messages: FIXTURES,
+  messagesPattern: '{locale}/messages.json',
+  locales: ['en', 'nl'],
+  defaultLocale: 'en',
+  localeParam: 'locale',
+}
+const IMPORT = "import { t } from 'next-dialect'\n"
+
+function compile(source, { isServer = false, isProduction = true, filename = '/repo/components/Shelf.tsx' } = {}) {
+  return babel.transformSync(source, {
+    filename,
+    configFile: false,
+    babelrc: false,
+    parserOpts: { sourceType: 'module', plugins: ['typescript', 'jsx'] },
+    plugins: [(api) => createDialectTransform(api, { isServer, isProduction, settings: SETTINGS, filename })],
+  }).code
+}
+
+function run(source, locale = 'nl') {
+  const compiled = compile(source)
+  assert.doesNotMatch(compiled, /\b_?t\d*\(/, compiled)
+  const catalog = loadResolved(FIXTURES, locale, 'en', SETTINGS.messagesPattern)
+  const { out, errors } = tokens.replaceTokens(compiled, { catalog, locale })
+  assert.deepEqual(errors, [])
+  const plain = babel.transformSync(out.replace(/^import .*$/gm, '').replace('export const out', 'globalThis.out'), {
+    filename: '/repo/a.tsx',
+    configFile: false,
+    babelrc: false,
+    presets: [[require_.resolve('next/dist/compiled/babel/preset-typescript'), {}]],
+  }).code
+  const context = vm.createContext({
+    __dialect_fmt: format.__fmt,
+    __dialect_icu: format.__icu,
+    __dialect_lookup: format.__lookup,
+    __dialect_rich: __icuRich,
+    useMemo: (compute, deps) => [compute(), deps.length],
+  })
+  vm.runInContext(plain, context)
+  return JSON.parse(JSON.stringify(context.out))
+}
+
+const COMPILED = {
+  'a const alias': ["const translate = t\nexport const out = translate('home.title')", 'Welkom'],
+  'an alias of an alias, cast': [
+    "const a = t as any\nconst b = a!\nexport const out = b('home.title')",
+    'Welkom',
+  ],
+  'an alias that shadows the import': [
+    "const outer = t\nexport const out = (() => { const t = outer; return t('home.title') })()",
+    'Welkom',
+  ],
+  'the locale and a dynamic key of an alias': [
+    "const a = t\nexport const out = [a.locale, a.dynamic('home.title'), a.dynamic('home.gone')]",
+    ['nl', 'Welkom', 'home.gone'],
+  ],
+  'a namespace import': [
+    "import * as dialect from 'next-dialect'\nexport const out = [dialect.t('home.title'), dialect.t.locale]",
+    ['Welkom', 'nl'],
+  ],
+  'a helper that calls the t it is given': [
+    "const label = (translate) => translate('home.title')\nexport const out = label(t)",
+    'Welkom',
+  ],
+  'a helper whose parameter shadows the import': [
+    "function label(t: Translate) { return t('home.title') }\nexport const out = label(t)",
+    'Welkom',
+  ],
+  'a helper that hands t to another helper and to itself': [
+    "function inner(n, tr) { return n ? inner(n - 1, tr) : tr('home.title') }\nconst outer = (tr) => inner(2, tr)\nexport const out = outer(t)",
+    'Welkom',
+  ],
+  'a helper called with literal keys': [
+    "const label = (translate, key) => translate(key)\nexport const out = [label(t, 'home.title'), label(t, 'home.onlyEn')]",
+    ['Welkom', 'English only'],
+  ],
+  'a helper that closes over t, called with literal keys': [
+    "const label = (key) => t(key)\nexport const out = [label('home.title'), label('home.onlyEn')]",
+    ['Welkom', 'English only'],
+  ],
+  't in a hook dependency list': [
+    "export const out = useMemo(() => t('home.title'), [t, 1])",
+    ['Welkom', 1],
+  ],
+  'the locale by destructuring and by string': [
+    "const { locale } = t\nexport const out = [locale, t['locale'], t?.locale]",
+    ['nl', 'nl', 'nl'],
+  ],
+}
+
+for (const [name, [source, expected]] of Object.entries(COMPILED)) {
+  test(`compiled for the browser: ${name}`, () => {
+    assert.deepEqual(run((source.startsWith('import') ? '' : IMPORT) + source), expected)
+  })
+}
+
+test('a helper called with literal keys inlines only those messages', () => {
+  const code = compile(IMPORT + "const label = (key) => t(key)\nexport const out = [label('home.title')]")
+  assert.deepEqual([...code.matchAll(tokens.TOKEN_RE)].map((m) => m[1]), ['home.title'])
+})
+
+test('a helper called with an unknown literal key is the usual unknown-key error', () => {
+  assert.throws(
+    () => compile(IMPORT + "const label = (key) => t(key)\nlabel('home.gone')"),
+    /Unknown message key "home\.gone"/
+  )
+})
+
+const REJECTED = {
+  'an argument to an imported function': "import { label } from './label'\nexport const out = label(t)",
+  'a component prop': 'export const Out = () => <Label translate={t} />',
+  'an object property': 'export const out = { t }',
+  'a return value': 'export const useT = () => t',
+  'an exported alias': "export const translate = t\ntranslate('home.title')",
+  'an exported helper': "export const label = (tr) => tr('home.title')\nlabel(t)",
+  'a helper that is also used as a value': "const label = (tr) => tr('home.title')\nlabel(t)\nregister(label)",
+  'a helper that also gets another translator': "const label = (tr) => tr('home.title')\nlabel(t)\nlabel(fake)",
+  'a helper that reassigns its parameter': "const label = (tr) => { tr = fake; return tr('home.title') }\nlabel(t)",
+  'a helper that stores the t it is given': 'const label = (tr) => { store.t = tr }\nlabel(t)',
+  'a reassigned alias': "let translate = t\ntranslate = fake\ntranslate('home.title')",
+  'a method as a value': 'export const out = keys.map(t.rich)',
+  'a destructured method': "const { rich } = t\nrich('home.title')",
+  'a method next-dialect does not have': "export const out = t.has('home.title')",
+  'the namespace': "import * as dialect from 'next-dialect'\nregister(dialect)",
+  'an array for a custom hook that may read it': "useTranslator('home', [t])",
+}
+
+for (const [name, source] of Object.entries(REJECTED)) {
+  test(`rejected for the browser: ${name}`, () => {
+    assert.throws(
+      () => compile((source.includes("from 'next-dialect'") ? '' : IMPORT) + source),
+      (error) => {
+        assert.match(error.message, /^\/repo\/components\/Shelf\.tsx: \[next-dialect\] `t` is used as a value on line \d+/)
+        assert.match(error.message, /label\(t\('your\.key'\)\)/)
+        return true
+      }
+    )
+  })
+}
+
+test('the error names the line that passes t', () => {
+  assert.throws(() => compile(IMPORT + "import { label } from './label'\n\nexport const out = label(t)"), /on line 4,/)
+})
+
+const UNTOUCHED = {
+  're-exports': "export { t } from 'next-dialect'\nexport * from 'next-dialect'",
+  'a re-export through a local import': "import { t } from 'next-dialect'\nexport { t, t as translate }",
+  'a default re-export': "import { t } from 'next-dialect'\nexport default t",
+  'type-only uses': [
+    "import type { t as T } from 'next-dialect'",
+    "import { t, type Translate } from 'next-dialect'",
+    'export type A = typeof t',
+    'export type B = typeof T',
+    'export type C = typeof t.rich',
+    'export const label = (tr: typeof t, other: Translate) => [tr, other]',
+  ].join('\n'),
+}
+
+for (const [name, source] of Object.entries(UNTOUCHED)) {
+  test(`still allowed in the browser: ${name}`, () => {
+    assert.doesNotThrow(() => compile(source))
+  })
+}
+
+test('t.rich, t.dynamic and t.locale still compile', () => {
+  const code = compile(IMPORT + "export const out = [t.rich('home.title'), t.dynamic(key, undefined, 'home.'), t.locale]")
+  assert.match(code, /__dialect_rich\(/)
+  assert.match(code, /__dialect_icu\(/)
+  assert.doesNotMatch(code, /\bt\./)
+})
+
+test('passing t is left alone on the server and in development', () => {
+  const source = IMPORT + "import { label } from './label'\nexport const out = label(t)"
+  for (const options of [{ isServer: true }, { isProduction: false }]) {
+    assert.match(compile(source, options), /label\(t\)/)
+  }
+})
+
+test('a missing dynamic key compiles to the key path the server renders', () => {
+  const source = (key) => `${IMPORT}const kind = ${JSON.stringify(key)}\nexport const out = t(\`home.\${kind}\`)`
+  assert.equal(run(source('title')), 'Welkom')
+  for (const key of ['unlisted', 'toString', '__proto__']) assert.equal(run(source(key)), `home.${key}`)
+  assert.equal(run(`${IMPORT}const s = 'gone'\nexport const out = t(\`home.status.\${s}\`)`), 'home.status.gone')
+})
+
+const CLIENT_RUNTIME = pathToFileURL(path.join(HERE, '..', 'src', 'runtime', 't.client.js')).href
+
+async function browserRuntime(t, nodeEnv) {
+  const previous = process.env.NODE_ENV
+  process.env.NODE_ENV = nodeEnv
+  globalThis.window = globalThis
+  delete globalThis.__DIALECT_MISSING__
+  t.after(() => {
+    delete globalThis.window
+    if (previous === undefined) delete process.env.NODE_ENV
+    else process.env.NODE_ENV = previous
+  })
+  const logged = t.mock.method(console, 'error', () => {})
+  const runtime = await import(`${CLIENT_RUNTIME}?env=${nodeEnv}`)
+  runtime.__setClientState('en', { 'home.title': 'Welcome', 'other.key': 'Other' })
+  return { translate: runtime.t, lines: () => logged.mock.calls.map((call) => call.arguments.join(' ')) }
+}
+
+test('development browser: a missing key renders the key and is reported once per key', async (t) => {
+  const { translate, lines } = await browserRuntime(t, 'development')
+  for (let i = 0; i < 2; i++) {
+    assert.equal(translate('home.title'), 'Welcome')
+    assert.equal(translate('home.gone'), 'home.gone')
+    assert.equal(translate.rich('home.gone'), 'home.gone')
+    assert.equal(translate.dynamic('home.other'), 'home.other')
+  }
+  assert.equal(lines().length, 2)
+  assert.match(lines()[0], /MISSING_MESSAGE.*"home\.gone".*"en"/)
+})
+
+test('t.dynamic outside its prefix renders the key, as the compiled browser code does', async (t) => {
+  const { translate } = await browserRuntime(t, 'development')
+  assert.equal(translate.dynamic('other.key', undefined, 'other.'), 'Other')
+  assert.equal(translate.dynamic('other.key', undefined, 'home.'), 'other.key')
+})
+
+test('production browser: nothing is logged', async (t) => {
+  const { translate, lines } = await browserRuntime(t, 'production')
+  assert.equal(translate('home.gone'), 'home.gone')
+  assert.deepEqual(lines(), [])
+})
+
+test('the number of reported keys is bounded', (t) => {
+  delete globalThis.__DIALECT_MISSING__
+  const logged = t.mock.method(console, 'error', () => {})
+  for (let i = 0; i < 1500; i++) format.reportMissingKey(`user.${i}`, 'en')
+  assert.equal(logged.mock.callCount(), 1000)
+  delete globalThis.__DIALECT_MISSING__
+})

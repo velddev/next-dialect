@@ -97,6 +97,7 @@ const servers = await Promise.all([
   }),
 ])
 const [STATIC, SSR, STATIC_AN, SSR_AN] = servers.map((s) => s.url)
+const ssrLog = () => servers[1].log
 
 // ---- artifact-level: per-bundle constants --------------------------------
 console.log('\nartifacts (static dist/)')
@@ -364,6 +365,25 @@ await test('rich text and dynamic keys render server-side', async () => {
   assert.match(nl.body, /data-testid="dynamic">Het verzoek duurde te lang\./)
   const en = await get(SSR + '/en')
   assert.match(en.body, /Read the <a href="\/terms">terms<\/a> and <em>privacy notice<\/em>/)
+})
+
+const MISSING_REPORT = /MISSING_MESSAGE.*"errors\.unlisted"/
+
+await test('a passed t and a missing dynamic key render server-side; the missing key is logged once', async () => {
+  for (let i = 0; i < 3; i++) {
+    const { body } = await get(SSR + '/nl/dynamic')
+    assert.match(body, /data-testid="passed-t">Het verzoek duurde te lang\./)
+    assert.match(body, /data-testid="missing-key">errors\.unlisted</)
+  }
+  assert.equal(ssrLog().filter((line) => MISSING_REPORT.test(line)).length, 1)
+})
+
+await test('browser chunks carry no missing-key report', () => {
+  for (const dir of ['dist/en/_next', '.next/static']) {
+    for (const f of walk(path.join(root, dir)).filter((file) => file.endsWith('.js'))) {
+      assert.ok(!fs.readFileSync(f, 'utf8').includes('MISSING_MESSAGE'), f)
+    }
+  }
 })
 
 await test('ISR: revalidate=5 caches then regenerates', async () => {

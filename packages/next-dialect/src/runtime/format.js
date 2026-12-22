@@ -8,6 +8,21 @@ export function __fmt(pattern, params) {
   return pattern.replace(/\{(\w+)\}/g, (m, k) => (params[k] != null ? String(params[k]) : m))
 }
 
+export function __lookup(table, name, prefix, suffix = '') {
+  return table[name] ?? (prefix == null ? name : `${prefix}${name}${suffix}`)
+}
+
+const MAX_REPORTED_KEYS = 1000
+
+export function reportMissingKey(key, locale) {
+  const reported = (globalThis.__DIALECT_MISSING__ = globalThis.__DIALECT_MISSING__ || new Set())
+  if (reported.has(key) || reported.size >= MAX_REPORTED_KEYS) return
+  reported.add(key)
+  console.error(
+    `[next-dialect] MISSING_MESSAGE: no message for key "${key}" (locale "${locale}", default locale included); showing the key instead.`
+  )
+}
+
 const astCache = new Map()
 const fmtCache = new Map()
 

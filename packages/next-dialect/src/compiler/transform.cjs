@@ -22,6 +22,7 @@ const path = require('node:path')
 const { loadResolved, localeFile } = require('./catalog.cjs')
 const { analyze } = require('./icu.cjs')
 const { TOK, LOCALE_TOK } = require('./tokens.cjs')
+const createTranslatorRefs = require('./translator-refs.cjs')
 
 const PKG = 'next-dialect'
 
@@ -249,6 +250,8 @@ function createDialectTransform(api, options = {}) {
   }
 
   // ---- client layer: call-site compilation -----------------------------
+  const translatorRefs = createTranslatorRefs(t)
+
   function isTImport(name, scope) {
     const b = scope.getBinding(name)
     return (
@@ -276,25 +279,34 @@ function createDialectTransform(api, options = {}) {
   }
 
   function tokenObject(entries, prefixLen, suffixLen) {
-    return t.objectExpression(
-      entries.map((k) =>
+    return t.objectExpression([
+      t.objectProperty(t.identifier('__proto__'), t.nullLiteral()),
+      ...entries.map((k) =>
         t.objectProperty(
           t.stringLiteral(k.slice(prefixLen, suffixLen ? k.length - suffixLen : undefined)),
           t.stringLiteral(TOK(k))
         )
-      )
-    )
+      ),
+    ])
+  }
+
+  function lookupOrKey(callPath, state, table, name, ...affixes) {
+    const lookup = ensureImport(callPath, state, '__lookup', '__dialect_lookup', PKG + '/format')
+    const missingKeyParts = affixes[1] ? affixes : affixes.slice(0, 1)
+    return t.callExpression(lookup, [table, name, ...missingKeyParts.map((part) => t.stringLiteral(part))])
   }
 
   // Resolves the key argument to { expr, kinds } or throws with guidance.
-  function resolveKey(callPath, keyArg, catalog, calleeLabel) {
+  function resolveKey(callPath, state, keyArg, catalog, calleeLabel) {
+    const assertKnown = (path, key) => {
+      if (catalog[key] !== undefined) return
+      throw path.buildCodeFrameError(
+        `[next-dialect] Unknown message key "${key}" (checked the default-locale catalog with fallbacks resolved).`
+      )
+    }
+
     if (t.isStringLiteral(keyArg)) {
-      const msg = catalog[keyArg.value]
-      if (msg === undefined) {
-        throw callPath.buildCodeFrameError(
-          `[next-dialect] Unknown message key "${keyArg.value}" (checked the default-locale catalog with fallbacks resolved).`
-        )
-      }
+      assertKnown(callPath, keyArg.value)
       return { expr: t.stringLiteral(TOK(keyArg.value)), kinds: [kindInAnyLocale(keyArg.value, catalog, settings)] }
     }
 
@@ -320,11 +332,24 @@ function createDialectTransform(api, options = {}) {
         )
       }
       return {
-        expr: t.memberExpression(
+        expr: lookupOrKey(
+          callPath,
+          state,
           tokenObject(entries, pre.length, post.length),
           keyArg.expressions[0],
-          true
+          pre,
+          post
         ),
+        kinds: entries.map((k) => kindInAnyLocale(k, catalog, settings)),
+      }
+    }
+
+    const passedKeys = t.isIdentifier(keyArg) && translatorRefs.literalArguments(callPath.get('arguments.0'))
+    if (passedKeys) {
+      for (const arg of passedKeys) assertKnown(arg, arg.node.value)
+      const entries = [...new Set(passedKeys.map((arg) => arg.node.value))]
+      return {
+        expr: t.memberExpression(tokenObject(entries, 0, 0), keyArg, true),
         kinds: entries.map((k) => kindInAnyLocale(k, catalog, settings)),
       }
     }
@@ -337,6 +362,10 @@ function createDialectTransform(api, options = {}) {
   return {
     name: 'next-dialect',
     visitor: {
+      Program(programPath) {
+        if (isProduction) translatorRefs.normalize(programPath)
+      },
+
       // t.locale -> a constant per locale
       MemberExpression(mp) {
         if (!isProduction) return
@@ -374,7 +403,7 @@ function createDialectTransform(api, options = {}) {
         // t.rich: always routed through the rich evaluator, which returns
         // React children so tag callbacks can wrap them.
         if (mode === 'rich') {
-          const { expr } = resolveKey(callPath, keyArg, catalog, 't.rich')
+          const { expr } = resolveKey(callPath, state, keyArg, catalog, 't.rich')
           const rich = ensureImport(callPath, state, '__icuRich', '__dialect_rich', PKG + '/rich')
           callPath.replaceWith(
             t.callExpression(rich, [expr, params, t.stringLiteral(LOCALE_TOK)])
@@ -402,7 +431,7 @@ function createDialectTransform(api, options = {}) {
             }.`
           )
           // Keys stay full so callers pass the same key they would to t().
-          const lookup = t.memberExpression(tokenObject(entries, 0, 0), keyArg, true)
+          const lookup = lookupOrKey(callPath, state, tokenObject(entries, 0, 0), keyArg)
           const icu = ensureImport(callPath, state, '__icu', '__dialect_icu', PKG + '/format')
           callPath.replaceWith(
             t.callExpression(icu, [lookup, params, t.stringLiteral(LOCALE_TOK)])
@@ -411,7 +440,7 @@ function createDialectTransform(api, options = {}) {
         }
 
         // plain t(): emit the cheapest runtime the message kinds allow.
-        const { expr, kinds } = resolveKey(callPath, keyArg, catalog, 't()')
+        const { expr, kinds } = resolveKey(callPath, state, keyArg, catalog, 't()')
         if (kinds.includes('icu')) {
           const icu = ensureImport(callPath, state, '__icu', '__dialect_icu', PKG + '/format')
           callPath.replaceWith(
