@@ -3,6 +3,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
+import vm from 'node:vm'
 import zlib from 'node:zlib'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -150,6 +151,24 @@ try {
       for (const [, asset] of fs.readFileSync(f, 'utf8').matchAll(/\/_next\/static\/([^"'\\?\s]+\.(?:js|css))/g)) {
         assert.ok(fs.existsSync(path.join(staticDir, decodeURI(asset))), `${f} names missing ${asset}`)
       }
+    }
+  })
+
+  await test('every chunk with lookups is valid JavaScript and names only the keys t.dynamic compares', () => {
+    const keys = new Set(Object.values(manifest.chunks).flat().filter((key) => key !== '@locale' && !key.startsWith('errors.')))
+    assert.ok(withStrings.some((r) => ['shop.title', 'shop.soldOut', 'nav.shop'].every((key) => manifest.chunks[r].includes(key))), 'the literals page compiled its messages')
+    for (const f of neutral) {
+      const code = fs.readFileSync(f, 'utf8')
+      assert.doesNotThrow(() => new vm.Script(code, { filename: f }))
+      assert.doesNotMatch(code, /[\w$]self\.__DIALECT__/, f)
+      for (const key of keys) assert.ok(!code.includes(key), `${f} names ${key}`)
+    }
+  })
+  await test('messages joined to other text render in the server HTML of each locale', async () => {
+    for (const [locale, title, link] of [['en', 'Shop', 'Visit the shop'], ['nl', 'Winkel', 'Naar de winkel']]) {
+      const html = (await get(`/${locale}/literals`)).body.toString()
+      assert.ok(html.includes(`title="${title} (1)"`))
+      assert.match(html, new RegExp(`<a href="/${locale}/shop"[^>]*>${link}</a>`))
     }
   })
 
