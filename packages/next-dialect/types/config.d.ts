@@ -47,6 +47,7 @@ export interface DialectLoaderOptions {
   locales?: string[]
   defaultLocale?: string
   localeParam?: string
+  trackOnly?: boolean
 }
 
 export declare function turbopackRules(options?: DialectLoaderOptions): TurbopackRule[]

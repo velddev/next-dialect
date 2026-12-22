@@ -137,10 +137,23 @@ test('turbopackRules without arguments leaves the settings to the environment', 
   )
 })
 
-test('babel compiler front-end registers no bundler rules', () => {
+test('babel compiler front-end: both bundlers track its settings and catalogs, and leave the source to Babel', async () => {
   const cfg = withDialect({}, { ...dialect, compiler: 'babel' })
-  assert.equal(cfg.turbopack, undefined)
-  assert.equal(cfg.webpack, undefined)
+  const tracked = { ...LOADER_OPTIONS, trackOnly: true }
+  assert.deepEqual(JSON.parse(webpackLoaderOptions(cfg)), tracked)
+  assert.deepEqual(turbopackLoaderOptions(cfg), [{ ...tracked, target: 'client' }, { ...tracked, target: 'server' }])
+  const compiled = async (options) => {
+    const { code, dependencies } = await runLoader({ getOptions: () => options }, CLIENT_SOURCE)
+    assert.ok(code.startsWith(CLIENT_SOURCE))
+    assert.match(code.slice(CLIENT_SOURCE.length), /^\n\/\* next-dialect [0-9a-f]{16} \*\/\n$/)
+    return { code, dependencies }
+  }
+  const { code, dependencies } = await compiled(tracked)
+  assert.deepEqual(dependencies, [path.join(FIXTURES, 'en.json'), path.join(FIXTURES, 'nl.json')])
+  assert.equal((await compiled(tracked)).code, code)
+  for (const change of [{ localeParam: 'lang' }, { locales: ['en'] }, { messagesPattern: 'locale-folders/{locale}/messages.json' }]) {
+    assert.notEqual((await compiled({ ...tracked, ...change })).code, code)
+  }
 })
 
 test('dialect settings ride on a symbol, invisible to Next config validation', () => {
@@ -223,17 +236,39 @@ test('loader: its options win over the environment, for the catalog, the locales
   assert.equal((await entry('locale')).code, page)
 })
 
-test('loader: a catalog Turbopack cannot track is a loader error, never a registered dependency', async () => {
+const OUTSIDE_APP = '/app'
+async function runTracked(rootContext, overrides, source) {
   const registered = []
-  const context = (rootContext) => ({
+  const context = {
     rootContext,
     addDependency: (file) => registered.push(file),
-    getOptions: () => ({ ...LOADER_OPTIONS, messages: '../test/fixtures/nowhere', target: 'client' }),
-  })
-  await assert.rejects(runLoader(context('/app'), CLIENT_SOURCE), /Cannot read the message catalog .*nowhere/)
-  assert.deepEqual(registered, [])
-  await assert.rejects(runLoader(context(FIXTURES), CLIENT_SOURCE), /ENOENT/)
-  assert.equal(registered.length, 2, 'inside the app a missing catalog stays watched, so creating it rebuilds')
+    getOptions: () => ({ ...LOADER_OPTIONS, ...overrides }),
+  }
+  const error = await runLoader(context, source).then(() => null, (err) => err)
+  return { registered, error }
+}
+
+test('loader: a missing catalog is a loader error, and is registered only where Turbopack can track it', async () => {
+  const missing = { messages: '../test/fixtures/nowhere', target: 'client' }
+  const outside = await runTracked(OUTSIDE_APP, missing, CLIENT_SOURCE)
+  assert.match(outside.error.message, /ENOENT.*nowhere/)
+  assert.deepEqual(outside.registered, [])
+  const inside = await runTracked(FIXTURES, missing, CLIENT_SOURCE)
+  assert.match(inside.error.message, /ENOENT.*nowhere/)
+  assert.equal(inside.registered.length, 2)
+})
+
+test('loader: server code compiles while a non-default catalog is missing, inside and outside the app', async () => {
+  for (const rootContext of [OUTSIDE_APP, FIXTURES]) {
+    const { error } = await runTracked(rootContext, { locales: ['en', 'xx'], target: 'server' }, CLIENT_SOURCE)
+    assert.equal(error, null)
+  }
+})
+
+test('loader: an existing catalog outside the Turbopack root names the setting to change', async () => {
+  const getResolve = () => () => Promise.reject(new Error('unresolvable'))
+  const getOptions = () => ({ ...LOADER_OPTIONS, target: 'client' })
+  await assert.rejects(runLoader({ getResolve, getOptions }, CLIENT_SOURCE), /en\.json lies outside the Turbopack root[\s\S]*turbopack\.root/)
 })
 
 test('loader: invalid settings reach the bundler as an error', async () => {

@@ -7,6 +7,8 @@
 //
 // The client/server split comes from the webpack layer Next assigns:
 // 'app-pages-browser' is the browser bundle; 'rsc'/'ssr' are server layers.
+const crypto = require('node:crypto')
+const fs = require('node:fs')
 const path = require('node:path')
 const createDialectTransform = require('./compiler/transform.cjs')
 
@@ -24,7 +26,7 @@ function getBabel() {
 
 const BROWSER_LAYERS = new Set(['app-pages-browser', 'client', 'pages-dir-browser'])
 
-function loaderSettings({ target, messages, ...settings }) {
+function loaderSettings({ target, trackOnly, messages, ...settings }) {
   if (messages === undefined) return createDialectTransform.settingsFromEnv()
   return { ...settings, messages: path.resolve(__dirname, messages) }
 }
@@ -34,19 +36,17 @@ function isInside(dir, file) {
   return !path.isAbsolute(rel) && rel.split(path.sep)[0] !== '..'
 }
 
-async function assertTurbopackCanTrack(loaderContext, files) {
-  const outsideApp = files.filter((file) => !isInside(loaderContext.rootContext, file))
-  if (!outsideApp.length) return
-  const resolve = loaderContext.getResolve({})
-  for (const file of outsideApp) {
-    try {
-      await resolve(path.dirname(loaderContext.resourcePath), file)
-    } catch {
-      throw new Error(
-        `[next-dialect] Cannot read the message catalog ${file}: it does not exist, or it lies outside ` +
-          'the Turbopack root (`turbopack.root` in next.config).'
-      )
-    }
+async function trackableByTurbopack(loaderContext, file) {
+  if (isInside(loaderContext.rootContext, file)) return true
+  try {
+    await loaderContext.getResolve({})(path.dirname(loaderContext.resourcePath), file)
+    return true
+  } catch {
+    if (!fs.existsSync(file)) return false
+    throw new Error(
+      `[next-dialect] The message catalog ${file} lies outside the Turbopack root. ` +
+        'Set `turbopack.root` in next.config to a folder that contains it.'
+    )
   }
 }
 
@@ -59,6 +59,12 @@ function bundleTarget(loaderContext, { target }) {
 function devCatalogStamp(isServer, file, settings) {
   if (process.env.NODE_ENV === 'production' || !isServer || !createDialectTransform.isSegmentEntry(file, settings)) return ''
   return '\n;' + JSON.stringify('next-dialect catalogs ' + createDialectTransform.catalogStamp(settings)) + '\n'
+}
+
+function babelCacheStamp(options, catalogs) {
+  const hash = crypto.createHash('sha256').update(JSON.stringify(options))
+  for (const file of catalogs) hash.update('\0').update(fs.existsSync(file) ? fs.readFileSync(file) : 'missing')
+  return `\n/* next-dialect ${hash.digest('hex').slice(0, 16)} */\n`
 }
 
 module.exports = function dialectLoader(source, inputSourceMap) {
@@ -74,8 +80,11 @@ async function compile(loaderContext, source) {
 
   const isServer = bundleTarget(loaderContext, options) === 'server'
   const catalogs = createDialectTransform.catalogFiles(settings)
-  if (options.target) await assertTurbopackCanTrack(loaderContext, catalogs)
-  for (const catalog of catalogs) loaderContext.addDependency(catalog)
+  for (const catalog of catalogs) {
+    if (!options.target || (await trackableByTurbopack(loaderContext, catalog))) loaderContext.addDependency(catalog)
+  }
+  if (options.trackOnly) return source + babelCacheStamp(options, catalogs)
+
   const isTs = /\.[cm]?tsx?$/.test(file)
   const isJsx = /x$/.test(file) || /\.[cm]?jsx?$/.test(file)
 
