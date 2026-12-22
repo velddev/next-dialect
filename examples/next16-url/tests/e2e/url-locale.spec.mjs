@@ -173,6 +173,16 @@ for (const [locale, texts] of [
   })
 }
 
+for (const route of ['shop', 'stand']) {
+  test(`${route}: hydrates although another page renders the same client component`, async ({ page }) => {
+    const errors = trackConsole(page)
+    await page.goto(`${base}/nl/${route}`)
+    await (await hydrated(page.getByRole('button', { name: 'Wissel voorraad' }))).click()
+    await expect(page.getByTestId('shop-stock')).toHaveText('Uitverkocht')
+    expect(errors).toEqual([])
+  })
+}
+
 test('force-dynamic page hydrates in the URL locale and switches by link', async ({ page }) => {
   const errors = trackConsole(page)
   await page.goto(base + '/nl/dynamic')

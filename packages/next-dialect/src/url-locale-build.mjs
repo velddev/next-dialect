@@ -17,6 +17,10 @@ const WEBPACK_HASH = /^(.*[-.])([0-9a-f]{16,})$/
 const MIN_TOKEN = 8
 const REFERENCING_FILES = /\.(js|cjs|mjs|json|html|rsc|txt|meta|body|map)$/
 
+const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const anyOf = (strings) => `(?:${strings.map(escapeRegExp).join('|')})`
+const toPosix = (p) => p.split(path.sep).join('/')
+
 export function versionedName(rel, content) {
   const dir = path.posix.dirname(rel)
   const stem = path.posix.basename(rel, '.js')
@@ -41,19 +45,98 @@ function walk(dir, skip, out = []) {
   return out
 }
 
-function replaceReferences(distDir, renames) {
-  if (!renames.length) return 0
-  const pattern = new RegExp(renames.map((r) => r.token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g')
-  const next = Object.fromEntries(renames.map((r) => [r.token, r.next]))
+function versionTokens(rewritten) {
+  const sharingToken = new Map()
+  for (const chunk of [...rewritten].sort((a, b) => (a.rel < b.rel ? -1 : 1))) {
+    const { token } = versionedName(chunk.rel, chunk.source)
+    sharingToken.set(token, [...(sharingToken.get(token) || []), chunk])
+  }
+  return new Map(
+    [...sharingToken].map(([token, chunks]) => {
+      const [{ rel, source }] = chunks
+      const content = chunks.length === 1 ? source : JSON.stringify(chunks.map((c) => [c.rel, c.source]))
+      return [token, versionedName(rel, content).next]
+    })
+  )
+}
+
+function staticFiles(distDir) {
+  const staticDir = path.join(distDir, 'static')
+  return walk(staticDir, [path.join(staticDir, TABLE_DIR)]).map((file) => toPosix(path.relative(staticDir, file)))
+}
+
+function renameFiles(distDir, versions) {
+  const pattern = new RegExp(anyOf([...versions.keys()]), 'g')
+  const renamed = {}
+  for (const from of staticFiles(distDir)) {
+    const name = path.posix.basename(from).replace(pattern, (token) => versions.get(token))
+    const to = path.posix.join(path.posix.dirname(from), name)
+    if (to === from) continue
+    fs.renameSync(path.join(distDir, 'static', from), path.join(distDir, 'static', to))
+    renamed[from] = to
+  }
+  return renamed
+}
+
+function decodedPath(url) {
+  try {
+    return decodeURIComponent(url)
+  } catch {
+    return url
+  }
+}
+
+function danglingReferenceFinder(distDir, versions) {
+  const shipped = new Set(staticFiles(distDir))
+  const names = anyOf([...versions.values()])
+  const assetPath = new RegExp(`static/[^"'\`\\\\\\s?#<>]*?${names}[^"'\`\\\\\\s?#<>/]*?\\.(?:js|css)(?:\\.map)?`, 'g')
+  const chunkMapEntry = new RegExp(`(?:"([^"]+)"|([\\w$]+)):["'](${names})["']`, 'g')
+  const chunkSuffix = new RegExp(`["'](?:[-.]?)(${names}\\.js)["']`, 'g')
+  const isShipped = (url) => {
+    const parts = url.split('static/')
+    return parts.some((_, i) => i > 0 && shipped.has(parts.slice(i).join('static/')))
+  }
+  const shippedChunk = (name, hash) =>
+    ['-', '.'].some((separator) => shipped.has(`chunks/${name}${separator}${hash}.js`))
+
+  return (file, content) => {
+    const dangling = [...content.matchAll(assetPath)]
+      .map(([url]) => url)
+      .filter((url) => !isShipped(url) && !isShipped(decodedPath(url)))
+    if (!file.endsWith('.js')) return dangling
+    for (const [, quoted, bare, hash] of content.matchAll(chunkMapEntry)) {
+      const id = quoted || bare
+      const aliases = [...content.matchAll(new RegExp(`(?<![\\w$])["']?${escapeRegExp(id)}["']?:["']([^"']+)["']`, 'g'))]
+      if (![id, ...aliases.map(([, alias]) => alias)].some((name) => shippedChunk(name, hash))) {
+        dangling.push(`chunk ${id} with hash ${hash}`)
+      }
+    }
+    for (const [, suffix] of content.matchAll(chunkSuffix)) {
+      if (![...shipped].some((rel) => rel.endsWith(suffix))) dangling.push(`chunk name ending in ${suffix}`)
+    }
+    return dangling
+  }
+}
+
+function replaceReferences(distDir, versions) {
+  const pattern = new RegExp(anyOf([...versions.keys()]), 'g')
+  const findDangling = danglingReferenceFinder(distDir, versions)
   const skip = [path.join(distDir, 'cache'), path.join(distDir, 'static', TABLE_DIR)]
+  const dangling = []
   let touched = 0
   for (const file of walk(distDir, skip)) {
     if (!REFERENCING_FILES.test(file)) continue
     const content = fs.readFileSync(file, 'utf8')
-    pattern.lastIndex = 0
-    if (!pattern.test(content)) continue
-    fs.writeFileSync(file, content.replace(pattern, (token) => next[token]))
+    const replaced = content.replace(pattern, (token) => versions.get(token))
+    if (replaced === content) continue
+    fs.writeFileSync(file, replaced)
     touched++
+    for (const reference of new Set(findDangling(file, replaced))) {
+      dangling.push(`${toPosix(path.relative(distDir, file))}: ${reference} does not exist`)
+    }
+  }
+  if (dangling.length) {
+    throw new Error('[next-dialect] renamed chunks left dangling references:\n  ' + dangling.join('\n  '))
   }
   return touched
 }
@@ -77,11 +160,10 @@ export function emitUrlLocaleAssets({ distDir, messages, locales, defaultLocale 
     errors.push(...neutral.errors.map((e) => `${rel}: ${e}`))
     chunkKeys[rel] = [...neutral.keys].sort()
   }
-  const renames = chunks.map(({ rel, neutral }) => {
+  const rewritten = chunks.map(({ rel, neutral }) => {
     const source = neutralChunkSource(rel, neutral)
-    const name = versionedName(rel, source)
-    if (!name) errors.push(`${rel}: chunk name has no content hash to version`)
-    return { from: rel, to: name && name.rel, token: name && name.token, next: name && name.next, source }
+    if (!versionedName(rel, source)) errors.push(`${rel}: chunk name has no content hash to version`)
+    return { rel, source }
   })
   const groups = segmentGroups(originalSegments(distDir, servedAs), chunkKeys)
   const built = buildLocaleTables({ chunkKeys, groups, messages, locales, defaultLocale, assetPrefix })
@@ -91,12 +173,14 @@ export function emitUrlLocaleAssets({ distDir, messages, locales, defaultLocale 
   }
 
   const staticDir = path.join(distDir, 'static')
-  for (const { from, to, source } of renames) {
-    fs.writeFileSync(path.join(staticDir, to), source)
-    if (to !== from) fs.rmSync(path.join(staticDir, from))
-    servedAs[from] = to
+  let references = 0
+  if (rewritten.length) {
+    for (const { rel, source } of rewritten) fs.writeFileSync(path.join(staticDir, rel), source)
+    const versions = versionTokens(rewritten)
+    const renamed = renameFiles(distDir, versions)
+    for (const { rel } of rewritten) servedAs[rel] = renamed[rel]
+    references = replaceReferences(distDir, versions)
   }
-  const references = replaceReferences(distDir, renames)
   fs.rmSync(path.join(staticDir, TABLE_DIR), { recursive: true, force: true })
   for (const [rel, body] of built.files) {
     const file = path.join(staticDir, rel)

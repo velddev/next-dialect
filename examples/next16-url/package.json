@@ -5,10 +5,11 @@
   "scripts": {
     "build": "next build",
     "start": "next start",
-    "test": "node ../shared/steps.mjs build test:http test:rebuild \"test:rebuild -- --babel\" test:e2e --",
-    "test:webpack": "node ../shared/steps.mjs \"build -- --webpack\" test:http \"test:rebuild -- --webpack\" \"test:rebuild -- --webpack --babel\" test:e2e --",
+    "test": "node ../shared/steps.mjs build test:http test:rebuild \"test:rebuild -- --babel\" test:deployment test:e2e --",
+    "test:webpack": "node ../shared/steps.mjs \"build -- --webpack\" test:http \"test:rebuild -- --webpack\" \"test:rebuild -- --webpack --babel\" \"test:deployment -- --webpack\" test:e2e --",
     "test:http": "node tests/http.mjs",
     "test:rebuild": "node tests/rebuild.mjs",
+    "test:deployment": "node tests/deployment.mjs",
     "test:e2e": "playwright test"
   },
   "dependencies": {

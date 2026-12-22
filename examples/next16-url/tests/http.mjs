@@ -153,6 +153,24 @@ try {
     }
   })
 
+  await test('pages rendering the same client component each name their own existing page chunk', async () => {
+    const pageChunks = ['shop', 'stand'].map((dir) =>
+      Object.keys(manifest.servedAs).find((r) => r.startsWith(`chunks/app/[locale]/${dir}/page-`))
+    )
+    const webpack = jsFiles.some((f) => /^chunks\/webpack-/.test(rel(f)))
+    if (webpack) {
+      const [shopHash, standHash] = pageChunks.map((r) => r.match(/page-([0-9a-f]+)\.js$/)[1])
+      assert.equal(shopHash, standHash, 'the two pages no longer cover a shared content hash')
+    }
+    for (const [i, dir] of ['shop', 'stand'].entries()) {
+      const html = (await get('/nl/' + dir)).body.toString()
+      if (webpack) assert.ok(html.includes(encodeURI(served(pageChunks[i]))), served(pageChunks[i]))
+      const named = new Set([...html.matchAll(/\/?(static\/chunks\/[^"'\\?\s]+\.js)/g)].map((m) => m[1]))
+      assert.ok(named.size > 0)
+      for (const url of named) assert.equal((await get('/_next/' + url)).status, 200, url)
+    }
+  })
+
   const estimate = JSON.parse(fs.readFileSync(path.join(distDir, 'dialect-url-estimate.json'), 'utf8'))
   await test('the build-time byte estimate matches what the server really sends', async () => {
     assert.match(estimate.estimate, /modelled from a cookie-mode/)
