@@ -137,3 +137,75 @@ test('url mode fails the build when the runtime would look for the tables in ano
   await assert.rejects(runHook(t, withDialect({}, dialect('url')), distDir), /Run next from the app folder/)
   assert.deepEqual(snapshot(distDir), before)
 })
+
+const PAGE_TRACE = 'server/app/[locale]/page.js.nft.json'
+const ROUTE_TRACE = 'server/app/feed/route.js.nft.json'
+const PROXY_TRACE = 'server/middleware.js.nft.json'
+const TRACED = { version: 1, files: ['../chunks/runtime.js'], fileHashes: ['abc'] }
+
+function tracedDist(t, traces) {
+  const distDir = compiledDist(t)
+  for (const rel of traces) {
+    fs.mkdirSync(path.dirname(path.join(distDir, rel)), { recursive: true })
+    fs.writeFileSync(path.join(distDir, rel), JSON.stringify(TRACED))
+  }
+  return distDir
+}
+
+function tracedFiles(distDir, rel) {
+  const trace = path.join(distDir, rel)
+  const { files, ...rest } = JSON.parse(fs.readFileSync(trace, 'utf8'))
+  assert.deepEqual(rest, { version: 1, fileHashes: ['abc'] })
+  assert.equal(files[0], TRACED.files[0])
+  return files.slice(1).map((file) => path.resolve(path.dirname(trace), file))
+}
+
+const CATALOGS = ['en.json', 'nl.json'].map((name) => path.join(FIXTURES, name))
+
+async function runFromApp(t, output, localeSource, distDir) {
+  const cwd = t.mock.method(process, 'cwd', () => FIXTURES)
+  try {
+    return await runHook(t, withDialect({ output, distDir }, dialect(localeSource)), distDir)
+  } finally {
+    cwd.mock.restore()
+  }
+}
+
+test('every page, route handler and proxy trace lists the catalogs, and no static file outside standalone', async (t) => {
+  const traces = [PAGE_TRACE, ROUTE_TRACE, PROXY_TRACE]
+  const distDir = tracedDist(t, traces)
+  await runFromApp(t, undefined, 'cookie', distDir)
+  for (const rel of traces) assert.deepEqual(tracedFiles(distDir, rel), CATALOGS, rel)
+})
+
+test('url mode traces also list the manifest', async (t) => {
+  const distDir = tracedDist(t, [PAGE_TRACE])
+  await runFromApp(t, undefined, 'url', distDir)
+  assert.deepEqual(tracedFiles(distDir, PAGE_TRACE), [...CATALOGS, path.join(distDir, 'dialect-url-locale.json')])
+})
+
+for (const localeSource of ['cookie', 'url']) {
+  test(`standalone, ${localeSource} mode: one trace lists every static file that ships`, async (t) => {
+    const distDir = tracedDist(t, [PAGE_TRACE, PROXY_TRACE])
+    await runFromApp(t, 'standalone', localeSource, distDir)
+    const shipped = Object.keys(snapshot(path.join(distDir, 'static'))).map((rel) => path.join(distDir, 'static', rel))
+    const listed = (rel) => tracedFiles(distDir, rel).filter((file) => file.startsWith(path.join(distDir, 'static')))
+    assert.deepEqual(listed(PROXY_TRACE).sort(), shipped.sort())
+    assert.deepEqual(listed(PAGE_TRACE), [])
+  })
+}
+
+test('running the hook again on its own output adds nothing twice', async (t) => {
+  const distDir = tracedDist(t, [PAGE_TRACE])
+  await runFromApp(t, 'standalone', 'cookie', distDir)
+  const once = tracedFiles(distDir, PAGE_TRACE)
+  await runFromApp(t, 'standalone', 'cookie', distDir)
+  assert.deepEqual(tracedFiles(distDir, PAGE_TRACE), once)
+})
+
+test('standalone fails the build when next runs from outside the app folder', async (t) => {
+  const distDir = tracedDist(t, [PAGE_TRACE])
+  const before = snapshot(distDir)
+  await assert.rejects(runHook(t, withDialect({ output: 'standalone' }, dialect('cookie')), distDir), /standalone server starts in the app folder/)
+  assert.deepEqual(snapshot(distDir), before)
+})

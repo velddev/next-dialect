@@ -272,7 +272,7 @@ for (const t of builds) {
 }
 
 if (needsCookieArtifacts) {
-  const measured = measureTranslationBytes({
+  const measured = await measureTranslationBytes({
     distDir: path.join(app, 'dialect-cookie', '.next'),
     messages: messagesDir,
     locales: MEASURED_LOCALES,

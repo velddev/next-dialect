@@ -163,6 +163,32 @@ test('dialect settings ride on a symbol, invisible to Next config validation', (
   assert.equal(process.env.DIALECT_MESSAGES, FIXTURES)
 })
 
+test('compiled settings: the server bundle gets every published setting, with no path of the build machine', () => {
+  const custom = { localeParam: 'lang', localePrefix: 'as-needed', localeSource: 'url', detection: { cookie: 'LANG' } }
+  const { defineServer } = withDialect({ distDir: 'build', assetPrefix: '/cdn' }, { ...dialect, ...custom }).compiler
+  const published = Object.keys(process.env).filter((name) => name.startsWith('DIALECT_'))
+  assert.deepEqual(Object.keys(defineServer).sort(), published.map((name) => `process.env.${name}`).sort())
+  const paths = ['DIALECT_MESSAGES', 'DIALECT_DIST_DIR']
+  for (const name of published) {
+    const value = defineServer[`process.env.${name}`]
+    assert.ok(!path.isAbsolute(value) || name === 'DIALECT_ASSET_PREFIX', `${name}=${value}`)
+    assert.equal(paths.includes(name) ? path.resolve(value) : value, process.env[name], name)
+  }
+})
+
+test('compiled settings: a catalog above the app stays relative to it, and defines of the app are kept', () => {
+  const cwd = process.cwd()
+  try {
+    process.chdir(path.join(FIXTURES, 'locale-folders'))
+    const { defineServer } = withDialect({ compiler: { defineServer: { __BUILD__: 'x' } } }, { ...dialect, messages: '..' }).compiler
+    assert.equal(defineServer['process.env.DIALECT_MESSAGES'], '..')
+    assert.equal(defineServer['process.env.DIALECT_DIST_DIR'], '.next')
+    assert.equal(defineServer.__BUILD__, 'x')
+  } finally {
+    process.chdir(cwd)
+  }
+})
+
 test('dialect settings survive a plugin that spreads the config', () => {
   const withPlugin = (config) => ({ ...config, env: { PLUGIN: '1' } })
   assert.deepEqual(withPlugin(withDialect({}, dialect))[DIALECT_CONFIG].locales, ['en', 'nl'])

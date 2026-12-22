@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import catalogs from './compiler/catalog.cjs'
+import { traceRuntimeFiles } from './output-trace.mjs'
 
 const REPORTED_KEYS = 8
 
@@ -18,7 +19,7 @@ async function emitUrlLocale(settings) {
     import('./url-locale-build.mjs'),
     import('./url-locale-measure.mjs'),
   ])
-  const estimate = measureTranslationBytes(settings)
+  const estimate = await measureTranslationBytes(settings)
   if (Object.keys(estimate.files.chunks).length) {
     fs.writeFileSync(path.join(settings.distDir, 'dialect-url-estimate.json'), JSON.stringify(estimate, null, 2))
   }
@@ -37,14 +38,24 @@ function assertRuntimeReadsDistDir(runtimeDistDir, distDir) {
   )
 }
 
-export function productionCompileHook({ localeSource, staticExport, runtimeDistDir, userHook, ...settings }) {
+function assertRunFromApp(projectDir) {
+  if (path.relative(process.cwd(), projectDir) === '') return
+  throw new Error(
+    `[next-dialect] the standalone server starts in the app folder ${projectDir}, but next runs from ${process.cwd()}. ` +
+      'Run next from the app folder, so the catalog paths compiled into the server match.'
+  )
+}
+
+export function productionCompileHook({ localeSource, staticExport, standalone, runtimeDistDir, userHook, ...settings }) {
   return async function dialectAfterProductionCompile(metadata) {
     if (!staticExport) {
+      if (standalone) assertRunFromApp(metadata.projectDir)
       reportMissingKeys(settings)
       if (localeSource === 'url') {
         assertRuntimeReadsDistDir(runtimeDistDir, metadata.distDir)
         await emitUrlLocale({ ...settings, distDir: metadata.distDir })
       }
+      traceRuntimeFiles({ ...settings, distDir: metadata.distDir, withStaticFiles: standalone })
     }
     if (userHook) await userHook(metadata)
   }
