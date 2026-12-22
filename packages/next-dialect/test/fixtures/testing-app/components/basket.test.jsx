@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { t } from 'next-dialect'
 import Basket from './Basket'
-import { labels, localeOfLabels, richLabel } from './labels'
+import { labelOutsidePrefix, labels, labelWithPrefix, localeOfLabels, richLabel } from './labels'
 import ReceiptPage from '../app/[locale]/page'
 
 const EDITED_TITLE = process.env.TESTING_APP_TITLE || 'Basket'
@@ -85,4 +85,20 @@ test('a message read while a module loads follows the locale after a module rese
   expect(await load()).toBe(EDITED_TITLE)
   document.documentElement.lang = 'nl'
   expect(await load()).toBe('Mandje')
+})
+
+test('a key outside the prefix given to t.dynamic counts as missing', () => {
+  const reported = []
+  const consoleError = console.error
+  console.error = (message) => reported.push(message)
+  try {
+    expect(t('shop.name')).toBe('Shop')
+    renderIn('', { dynamicKey: 'shop.name' })
+    expect(text('dynamic')).toBe('shop.name')
+    expect(labelWithPrefix('added')).toBe('Added')
+    expect(labelOutsidePrefix()).toBe('shop.name')
+  } finally {
+    console.error = consoleError
+  }
+  expect(reported).toEqual([expect.stringContaining('MISSING_MESSAGE: no message for key "shop.name" (locale "en"')])
 })

@@ -1,4 +1,5 @@
 {
+  "shop": { "name": "Shop" },
   "basket": {
     "title": "Basket",
     "greeting": "Hello {name}",
