@@ -22,15 +22,15 @@ const LOADER_OPTIONS = {
   locales: ['en', 'nl'],
   defaultLocale: 'en',
   localeParam: 'locale',
-  compilerFingerprint: compilerFingerprint(),
 }
+const TURBOPACK_OPTIONS = { ...LOADER_OPTIONS, compilerFingerprint: compilerFingerprint() }
 
 test('turbopack: one rule per bundle, browser = client, everything else = server', () => {
   const rules = withDialect({}, dialect).turbopack.rules[TURBOPACK_GLOB]
-  assert.deepEqual(rules, turbopackRules(LOADER_OPTIONS))
+  assert.deepEqual(rules, turbopackRules(TURBOPACK_OPTIONS))
   const [client, server] = rules
-  assert.deepEqual(client.loaders, [{ loader: LOADER, options: { ...LOADER_OPTIONS, target: 'client' } }])
-  assert.deepEqual(server.loaders, [{ loader: LOADER, options: { ...LOADER_OPTIONS, target: 'server' } }])
+  assert.deepEqual(client.loaders, [{ loader: LOADER, options: { ...TURBOPACK_OPTIONS, target: 'client' } }])
+  assert.deepEqual(server.loaders, [{ loader: LOADER, options: { ...TURBOPACK_OPTIONS, target: 'server' } }])
   assert.equal(client.condition.all[1], 'browser')
   assert.deepEqual(server.condition.all[1], { not: 'browser' })
 })
@@ -65,7 +65,7 @@ test('turbopack: user config is merged, not replaced', () => {
   )
   assert.deepEqual(cfg.turbopack.resolveAlias, { foo: './bar' })
   assert.equal(cfg.turbopack.rules['*.svg'], svg)
-  assert.deepEqual(cfg.turbopack.rules[TURBOPACK_GLOB], [...turbopackRules(LOADER_OPTIONS), userSameGlob])
+  assert.deepEqual(cfg.turbopack.rules[TURBOPACK_GLOB], [...turbopackRules(TURBOPACK_OPTIONS), userSameGlob])
 })
 
 test('webpack: the pre-loader is still pushed and the user hook still runs', () => {
@@ -174,11 +174,20 @@ test('compiler fingerprint: changes with the version of the message parser', () 
   assert.notEqual(compilerFingerprint({ parserVersion: version + '-other' }), compilerFingerprint())
 })
 
+test('compiler fingerprint: joins the webpack cache version, not the module requests that name chunks', () => {
+  const cfg = withDialect({}, dialect)
+  const webpackCache = (cache) => cfg.webpack({ module: { rules: [] }, cache }, {}).cache
+  const versioned = webpackCache({ type: 'filesystem', version: 'next' })
+  assert.deepEqual(versioned, { type: 'filesystem', version: `next|next-dialect ${compilerFingerprint()}` })
+  for (const unversioned of [false, undefined, { type: 'memory' }]) assert.deepEqual(webpackCache(unversioned), unversioned)
+  assert.ok(!webpackLoaderOptions(cfg).includes(compilerFingerprint()))
+})
+
 test('loader: the compiler fingerprint never reaches the emitted output', async () => {
   for (const target of ['client', 'server']) {
     const compiled = (compilerFingerprint) =>
       runLoader({ getOptions: () => ({ ...LOADER_OPTIONS, compilerFingerprint, target }) }, CLIENT_SOURCE)
-    assert.deepEqual(await compiled('other'), await compiled(LOADER_OPTIONS.compilerFingerprint))
+    assert.deepEqual(await compiled('other'), await compiled(TURBOPACK_OPTIONS.compilerFingerprint))
   }
 })
 
@@ -193,7 +202,11 @@ test('babel compiler front-end: both bundlers track its settings and catalogs, a
   const cfg = withDialect({}, { ...dialect, compiler: 'babel' })
   const tracked = { ...LOADER_OPTIONS, trackOnly: true }
   assert.deepEqual(JSON.parse(webpackLoaderOptions(cfg)), tracked)
-  assert.deepEqual(turbopackLoaderOptions(cfg), [{ ...tracked, target: 'client' }, { ...tracked, target: 'server' }])
+  const trackedByTurbopack = { ...TURBOPACK_OPTIONS, trackOnly: true }
+  assert.deepEqual(turbopackLoaderOptions(cfg), [
+    { ...trackedByTurbopack, target: 'client' },
+    { ...trackedByTurbopack, target: 'server' },
+  ])
   const compiled = async (options) => {
     const { code, dependencies } = await runLoader({ getOptions: () => options }, CLIENT_SOURCE)
     assert.ok(code.startsWith(CLIENT_SOURCE))
