@@ -9,10 +9,10 @@ import { spawnSync } from 'node:child_process'
 import { withDialect, DIALECT_CONFIG, TURBOPACK_GLOB, turbopackRules } from '../src/config.mjs'
 
 const require_ = createRequire(import.meta.url)
-const { compilerFingerprint } = require_('../src/compiler/fingerprint.cjs')
 const LOADER = require_.resolve('../src/loader.cjs')
 const SCRATCH = path.join(os.homedir(), '.cache', 'next-dialect-tests')
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures')
+const { compilerFingerprint } = require_('../src/compiler/fingerprint.cjs')
 const dialect = { locales: ['en', 'nl'], messages: FIXTURES, types: false }
 const LOADER_OPTIONS = {
   messages: '../test/fixtures',
