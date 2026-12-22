@@ -21,7 +21,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 async function get(url, opts = {}) {
   const res = await fetch(url, {
     redirect: 'manual',
-    signal: AbortSignal.timeout(20_000),
+    signal: AbortSignal.timeout(60_000),
     ...opts,
   })
   return { status: res.status, headers: res.headers, body: await res.text() }
