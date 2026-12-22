@@ -29,11 +29,22 @@ async function emitUrlLocale(settings) {
   )
 }
 
-export function productionCompileHook({ localeSource, staticExport, userHook, ...settings }) {
+function assertRuntimeReadsDistDir(runtimeDistDir, distDir) {
+  if (path.relative(runtimeDistDir, distDir) === '') return
+  throw new Error(
+    `[next-dialect] url mode reads its tables from ${runtimeDistDir}, but Next built into ${distDir}. ` +
+      'Run next from the app folder, and set `distDir` in the config passed to withDialect.'
+  )
+}
+
+export function productionCompileHook({ localeSource, staticExport, runtimeDistDir, userHook, ...settings }) {
   return async function dialectAfterProductionCompile(metadata) {
     if (!staticExport) {
       reportMissingKeys(settings)
-      if (localeSource === 'url') await emitUrlLocale({ ...settings, distDir: metadata.distDir })
+      if (localeSource === 'url') {
+        assertRuntimeReadsDistDir(runtimeDistDir, metadata.distDir)
+        await emitUrlLocale({ ...settings, distDir: metadata.distDir })
+      }
     }
     if (userHook) await userHook(metadata)
   }

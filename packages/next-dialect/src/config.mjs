@@ -86,6 +86,7 @@ export function withDialect(nextConfig = {}, dialect = {}) {
         locales: d.locales,
         defaultLocale: d.defaultLocale,
         assetPrefix: process.env.DIALECT_ASSET_PREFIX,
+        runtimeDistDir: process.env.DIALECT_DIST_DIR,
         staticExport: nextConfig.output === 'export',
         userHook: nextConfig.compiler?.runAfterProductionCompile,
       }),
