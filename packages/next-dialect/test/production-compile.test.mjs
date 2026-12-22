@@ -195,6 +195,36 @@ for (const localeSource of ['cookie', 'url']) {
   })
 }
 
+test('standalone, url mode: pages sharing a content hash are traced under their new names only', async (t) => {
+  const HASH = '94e866c009073027'
+  const page = (dir) => `static/chunks/app/[locale]/${dir}page-${HASH}.js`
+  const shared = {
+    [page('')]: TOKENIZED,
+    [page('feed/')]: TOKENIZED + ';2',
+    [`static/chunks/56-${HASH}.js`]: 'plain()',
+    [`static/chunks/56-${HASH}.js.map`]: '{}',
+  }
+  const distDir = tracedDist(t, [PAGE_TRACE, PROXY_TRACE])
+  for (const [rel, content] of Object.entries(shared)) {
+    fs.mkdirSync(path.dirname(path.join(distDir, rel)), { recursive: true })
+    fs.writeFileSync(path.join(distDir, rel), content)
+  }
+  const alreadyTraced = path.posix.relative(path.posix.dirname(PAGE_TRACE), page('feed/'))
+  fs.writeFileSync(path.join(distDir, PAGE_TRACE), JSON.stringify({ ...TRACED, files: [...TRACED.files, alreadyTraced] }))
+  await runFromApp(t, 'standalone', 'url', distDir)
+  const { servedAs } = JSON.parse(fs.readFileSync(path.join(distDir, 'dialect-url-locale.json'), 'utf8'))
+  const served = (rel) => path.join(distDir, 'static', servedAs[rel.replace('static/', '')])
+  const listed = tracedFiles(distDir, PROXY_TRACE)
+  assert.notEqual(served(page('')), path.join(distDir, page('')))
+  for (const rel of [page(''), page('feed/')]) assert.ok(listed.includes(served(rel)), rel)
+  assert.ok(tracedFiles(distDir, PAGE_TRACE).includes(served(page('feed/'))))
+  for (const file of [...listed, ...tracedFiles(distDir, PAGE_TRACE)]) {
+    assert.ok(!file.includes(HASH), file)
+    assert.ok(fs.existsSync(file), file)
+  }
+  assert.equal(listed.filter((file) => /56-[0-9a-f]{16}\.js(\.map)?$/.test(file)).length, 2)
+})
+
 test('running the hook again on its own output adds nothing twice', async (t) => {
   const distDir = tracedDist(t, [PAGE_TRACE])
   await runFromApp(t, 'standalone', 'cookie', distDir)

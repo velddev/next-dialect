@@ -304,7 +304,7 @@ const segmentEntry = async (name, source) =>
 test('loader: only a page turns an unknown locale into a 404, so layouts can still render the not-found page', async () => {
   const component = 'export default function Entry() {\n  return null\n}\n'
   assert.match(await segmentEntry('page', component), /\.bindPage\(/)
-  for (const name of ['layout', 'template']) assert.match(await segmentEntry(name, component), /\.bind\(/)
+  assert.match(await segmentEntry('layout', component), /\.bind\(/)
 })
 
 test('loader: every way to export generateMetadata binds the locale first', async () => {
@@ -326,6 +326,37 @@ test('loader: every way to export generateMetadata binds the locale first', asyn
       if (code.includes('revalidate')) assert.match(code, /export \{ revalidate \}/)
     }
   }
+})
+
+test('loader: a template waits for the locale instead of reading params, and a client template is left alone', async () => {
+  const component = 'export default function Entry() {\n  return null\n}\n'
+  const template = await segmentEntry('template', component)
+  assert.match(template, /await _dialect\.boundLocale\(\)/)
+  assert.doesNotMatch(template, /props\.params/)
+  const client = "'use client'\n" + component
+  assert.doesNotMatch(await segmentEntry('template', client), /DialectLocaleEntry|next-dialect\/internal/)
+})
+
+test('loader: every server layout binds the locale in its metadata, without hiding metadata it already has', async () => {
+  const component = 'export default function Entry() { return null }\n'
+  const bindings = (code) => (code.match(/\.bindMetadata\(/g) || []).length
+  for (const [source, bound] of [
+    ['', /bindMetadata\(\(\) => \(\{\}\), "locale"\)/],
+    ["export const metadata = { title: 'Fixed' }\n", /bindMetadata\(\(\) => metadata, "locale"\)/],
+    ["export { seo as metadata } from './seo'\n", /bindMetadata\(\(\) => _metadata, "locale"\)/],
+    ['export const generateMetadata = () => ({})\n', /bindMetadata\(generateMetadata, "locale"\)/],
+  ]) {
+    const code = await segmentEntry('layout', source + component)
+    assert.match(code, bound)
+    assert.equal(bindings(code), 1)
+    assert.match(code, /export \{ \w+ as generateMetadata \}/)
+    assert.doesNotMatch(code, /export const metadata|as metadata \}/)
+  }
+  assert.equal(bindings(await segmentEntry('layout', "export * from './seo'\n" + component)), 0)
+  assert.equal(bindings(await segmentEntry('layout', "'use client'\n" + component)), 0)
+  const page = await segmentEntry('page', "export const metadata = { title: 'Fixed' }\n" + component)
+  assert.match(page, /export const metadata/)
+  assert.equal(bindings(page), 0)
 })
 
 test('loader: a not-found component is left alone, since Next gives it no params', async () => {

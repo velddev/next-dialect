@@ -154,6 +154,23 @@ try {
     }
   })
 
+  await test('pages rendering the same client component each name their own existing page chunk', async () => {
+    const pageChunks = ['shop', 'stand'].map((dir) =>
+      Object.keys(manifest.servedAs).find((r) => r.startsWith(`chunks/app/[locale]/${dir}/page-`))
+    )
+    const webpack = jsFiles.some((f) => /^chunks\/webpack-/.test(rel(f)))
+    if (webpack) {
+      const [shopHash, standHash] = pageChunks.map((r) => r.match(/page-([0-9a-f]+)\.js$/)[1])
+      assert.equal(shopHash, standHash, 'the two pages no longer cover a shared content hash')
+    }
+    for (const [i, dir] of ['shop', 'stand'].entries()) {
+      const html = (await get('/nl/' + dir)).body.toString()
+      if (webpack) assert.ok(html.includes(encodeURI(served(pageChunks[i]))), served(pageChunks[i]))
+      const named = new Set([...html.matchAll(/\/?(static\/chunks\/[^"'\\?\s]+\.js)/g)].map((m) => m[1]))
+      assert.ok(named.size > 0)
+      for (const url of named) assert.equal((await get('/_next/' + url)).status, 200, url)
+    }
+  })
   await test('every chunk with lookups is valid JavaScript and names only the keys t.dynamic compares', () => {
     const keys = new Set(Object.values(manifest.chunks).flat().filter((key) => key !== '@locale' && !key.startsWith('errors.')))
     assert.ok(withStrings.some((r) => ['shop.title', 'shop.soldOut', 'nav.shop'].every((key) => manifest.chunks[r].includes(key))), 'the literals page compiled its messages')
@@ -278,6 +295,20 @@ try {
   await test('static chunks and tables are immutable', async () => {
     for (const url of [homeTables('nl')[0], lazyTable('nl'), lazyChunk]) {
       assert.match((await get(url)).headers['cache-control'], /immutable/)
+    }
+  })
+
+  await test('templates render their own server text in the locale of the URL', async () => {
+    for (const [locale, section, streamed] of [
+      ['en', 'You are browsing in English', 'Loaded while you wait'],
+      ['nl', 'Je bekijkt de site in het Nederlands', 'Geladen terwijl je wacht'],
+    ]) {
+      for (const page of ['', '/dynamic', '/browse', '/streamed']) {
+        const { status, body } = await get(`/${locale}${page}`)
+        assert.equal(status, 200)
+        assert.ok(body.toString().includes(`<p data-testid="template">${section}</p>`), `${locale}${page}`)
+        if (page === '/streamed') assert.ok(body.toString().includes(`<p data-testid="streamed-template">${streamed}</p>`))
+      }
     }
   })
 

@@ -15,6 +15,10 @@
     "retry": "Zoek opnieuw",
     "searched": "Nog steeds niets"
   },
+  "template": {
+    "section": "Je bekijkt de site in het Nederlands",
+    "streamed": "Geladen terwijl je wacht"
+  },
   "nav": {
     "switch": "View in English",
     "dynamic": "SSR-testpagina",

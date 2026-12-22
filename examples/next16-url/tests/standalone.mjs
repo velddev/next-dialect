@@ -11,6 +11,12 @@ const TITLES = {
 }
 const TABLE_SRC = /<script src="([^"]*\/dialect\/[^"]+)"/g
 
+const NOT_FOUND = {
+  '/none.png': 'There is nothing at this address.',
+  '/en/nope': 'There is nothing at this address.',
+  '/nl/nope': 'Op dit adres staat niets.',
+}
+
 const OPENS = { en: /Opens January 1, 2026 at 1:00\sAM/, nl: /Opent op 1 januari 2026 om 01:00/ }
 
 const standalone = moveStandalone(root)
@@ -57,6 +63,13 @@ try {
           }
         })
       }
+    }
+    for (const [url, text] of Object.entries(NOT_FOUND)) {
+      await test(`${url} is a 404 with the not-found text of the app`, async () => {
+        const response = await get(url)
+        assert.equal(response.status, 404)
+        assert.ok((await response.text()).includes(text), text)
+      })
     }
   })
 

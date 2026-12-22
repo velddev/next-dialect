@@ -4,9 +4,10 @@ import { createElement } from 'react'
 import { preinit } from 'react-dom'
 import { notFound } from 'next/navigation'
 import { currentUrlLocaleState, segmentTableUrls } from '../url-locale.mjs'
-import { __bind, __compiled } from './t.server.js'
+import { __bind, __boundLocale, __compiled } from './t.server.js'
 
 export { createElement as el }
+export { __boundLocale as boundLocale }
 export { default as Provider } from './provider.js'
 
 export function bind(locale, params) {

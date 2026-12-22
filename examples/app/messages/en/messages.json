@@ -16,6 +16,10 @@
     "retry": "Search again",
     "searched": "Still nothing"
   },
+  "template": {
+    "section": "You are browsing in English",
+    "streamed": "Loaded while you wait"
+  },
   "nav": {
     "switch": "View in Dutch",
     "dynamic": "SSR test page",

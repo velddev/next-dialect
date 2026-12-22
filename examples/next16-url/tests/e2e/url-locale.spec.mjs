@@ -195,6 +195,16 @@ test('nl: a passed t, an alias and a missing dynamic key show what the server re
   expect(errors).toEqual([])
 })
 
+for (const route of ['shop', 'stand']) {
+  test(`${route}: hydrates although another page renders the same client component`, async ({ page }) => {
+    const errors = trackConsole(page)
+    await page.goto(`${base}/nl/${route}`)
+    await (await hydrated(page.getByRole('button', { name: 'Wissel voorraad' }))).click()
+    await expect(page.getByTestId('shop-stock')).toHaveText('Uitverkocht')
+    expect(errors).toEqual([])
+  })
+}
+
 for (const [locale, { title, inStock, soldOut }] of Object.entries({
   en: { title: 'Shop', inStock: 'In stock', soldOut: 'Sold out' },
   nl: { title: 'Winkel', inStock: 'Op voorraad', soldOut: 'Uitverkocht' },
@@ -410,5 +420,26 @@ for (const [path, title, body, retry, searched] of [
     await page.getByTestId('search-again').click()
     await expect(page.getByTestId('search-again')).toHaveText(searched)
     expect(pageErrors).toEqual([])
+  })
+}
+
+for (const [locale, { section, streamed, title, browse }] of Object.entries({
+  en: { section: 'You are browsing in English', streamed: 'Loaded while you wait', title: 'Shop', browse: 'Visit the shop' },
+  nl: { section: 'Je bekijkt de site in het Nederlands', streamed: 'Geladen terwijl je wacht', title: 'Winkel', browse: 'Naar de winkel' },
+})) {
+  test(`${locale}: templates keep their server text while navigating between pages`, async ({ page }) => {
+    const errors = trackConsole(page)
+    await page.goto(`${base}/${locale}/browse`)
+    await expect(page.getByTestId('template')).toHaveText(section)
+    await page.evaluate(() => (window.__softNav = true))
+    await (await hydrated(page.getByTestId('streamed-link'))).click()
+    await expect(page.getByTestId('streamed-template')).toHaveText(streamed)
+    await expect(page.getByTestId('streamed-title')).toHaveText(title)
+    await expect(page.getByTestId('template')).toHaveText(section)
+    await (await hydrated(page.getByTestId('back-link'))).click()
+    await expect(page.getByTestId('browse-title')).toHaveText(browse)
+    await expect(page.getByTestId('template')).toHaveText(section)
+    expect(await page.evaluate(() => window.__softNav)).toBe(true)
+    expect(errors).toEqual([])
   })
 }

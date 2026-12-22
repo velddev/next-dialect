@@ -176,14 +176,15 @@ function loadClientReferenceManifests(serverAppDir) {
   return manifests
 }
 
-const chunkRel = (file) => decodeURI(file).replace(/^\/?(?:_next\/)?static\//, '')
+const chunkRel = (file) =>
+  decodeURI(file.replace(/[?#].*$/, '')).replace(/^(?:.*\/)?_next\//, '').replace(/^\/?static\//, '')
 
 const WEBPACK_ENTRY_CHUNK = /^chunks\/app\/(.+)-[0-9a-f]+\.js$/
 
 function webpackChunkGroups(manifest) {
   const groups = []
   for (const { chunks = [] } of Object.values(manifest.clientModules || {})) {
-    const files = chunks.filter((c) => typeof c === 'string' && c.endsWith('.js')).map(chunkRel)
+    const files = chunks.filter((c) => typeof c === 'string').map(chunkRel).filter((rel) => rel.endsWith('.js'))
     const entry = files.map((f) => f.match(WEBPACK_ENTRY_CHUNK)).find(Boolean)
     if (entry) groups.push(['/' + entry[1], files])
   }

@@ -9,7 +9,8 @@ import icu from '../compiler/icu.cjs'
 import { __fmt, __icu, reportMissingKey } from './format.js'
 import { __icuRich } from './rich.js'
 
-const store = cache(() => ({ locale: null }))
+const BIND_WAIT_MS = 10_000
+const store = cache(() => ({ locale: null, arrival: null, arrive: null }))
 const catalogs = new Map()
 
 function messagesDir() {
@@ -79,20 +80,36 @@ export function __bind(locale, params) {
     warnUnknownInDev(locale, segment)
   }
   const bound = isKnown ? locale : defaultLocale()
-  store().locale = bound
+  const request = store()
+  request.locale = bound
+  if (request.arrive) request.arrive(bound)
   // Registry for SSR of client components (separate module graph).
   const reg = (globalThis.__DIALECT_MSGS__ = globalThis.__DIALECT_MSGS__ || {})
   reg[bound] = __compiled(bound)
   return bound
 }
 
+const unboundError = () =>
+  new Error(
+    `[next-dialect] t used before a locale was bound — is this route under the ${localeSegment()} segment? ${CONFIG_HINT}`
+  )
+
+export function __boundLocale() {
+  const request = store()
+  if (request.locale) return Promise.resolve(request.locale)
+  request.arrival ||= new Promise((resolve, reject) => {
+    const expiry = setTimeout(() => reject(unboundError()), BIND_WAIT_MS)
+    request.arrive = (locale) => {
+      clearTimeout(expiry)
+      resolve(locale)
+    }
+  })
+  return request.arrival
+}
+
 function currentLocale() {
   const locale = store().locale
-  if (!locale) {
-    throw new Error(
-      `[next-dialect] t used before a locale was bound — is this route under the ${localeSegment()} segment? ${CONFIG_HINT}`
-    )
-  }
+  if (!locale) throw unboundError()
   return locale
 }
 

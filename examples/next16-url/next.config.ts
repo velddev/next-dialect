@@ -9,7 +9,10 @@ export default withDialect(
   {
     turbopack: { root: repoRoot },
     outputFileTracingRoot: repoRoot,
-    ...(standalone && { output: 'standalone', distDir: '.next-standalone' }),
+    output: standalone ? 'standalone' : undefined,
+    distDir: process.env.EXAMPLE_DIST_DIR || (standalone ? '.next-standalone' : '.next'),
+    deploymentId: process.env.EXAMPLE_DEPLOYMENT_ID || undefined,
+    assetPrefix: process.env.EXAMPLE_ASSET_PREFIX || undefined,
   },
   {
     locales: ['en', 'nl'],

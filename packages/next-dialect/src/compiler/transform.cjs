@@ -97,6 +97,7 @@ function escapeRe(s) {
 const SEGMENT_ENTRIES = 'layout|page|template'
 const METADATA_ENTRIES = SEGMENT_ENTRIES + '|not-found|forbidden|unauthorized'
 const METADATA_EXPORTS = ['generateMetadata', 'generateViewport']
+const LAYOUT_METADATA_EXPORTS = [...METADATA_EXPORTS, 'metadata']
 
 // Entries under the [locale] segment must be wrapped even when they never
 // import `t` themselves — they are where the request locale gets bound.
@@ -130,14 +131,16 @@ function mayNeedTransform(source, filename, settings) {
   return source.includes(PKG) || isSegmentEntry(filename, settings) || exportsSegmentMetadata(source, filename, settings)
 }
 
-function takeMetadataExports(t, programPath) {
+const isClientModule = (programPath) => programPath.node.directives.some((d) => d.value.value === 'use client')
+
+function takeMetadataExports(t, programPath, taking) {
   const taken = []
   for (const statement of programPath.get('body')) {
     if (!statement.isExportNamedDeclaration() || statement.node.exportKind === 'type') continue
     const { declaration, specifiers, source } = statement.node
     if (t.isFunctionDeclaration(declaration) || t.isVariableDeclaration(declaration)) {
       const names = Object.keys(t.getBindingIdentifiers(declaration, false, true))
-      const metadata = names.filter((name) => METADATA_EXPORTS.includes(name))
+      const metadata = names.filter((name) => taking.includes(name))
       if (!metadata.length) continue
       const others = names.filter((name) => !metadata.includes(name))
       const exportOf = (name) => t.exportSpecifier(t.identifier(name), t.identifier(name))
@@ -149,7 +152,7 @@ function takeMetadataExports(t, programPath) {
       continue
     }
     const isMetadata = (s) =>
-      t.isExportSpecifier(s) && s.exportKind !== 'type' && METADATA_EXPORTS.includes(s.exported.name)
+      t.isExportSpecifier(s) && s.exportKind !== 'type' && taking.includes(s.exported.name)
     const metadata = specifiers.filter(isMetadata)
     if (!metadata.length) continue
     const imported = []
@@ -202,6 +205,8 @@ function createDialectTransform(api, options = {}) {
             // the layout mounts the client provider.
             const m = segmentEntryRe(settings.localeParam, METADATA_ENTRIES).exec(file)
             if (!m || programPath.node.__dialectWrapped) return
+            const isClient = isClientModule(programPath)
+            if (m[1] === 'template' && isClient) return
             programPath.node.__dialectWrapped = true
             const isLayout = m[1] === 'layout'
             const param = settings.localeParam
@@ -214,7 +219,18 @@ function createDialectTransform(api, options = {}) {
                 t.importDeclaration([t.importNamespaceSpecifier(t.cloneNode(ns))], t.stringLiteral(PKG + '/internal'))
               )
 
-            const metadataExports = takeMetadataExports(t, programPath)
+            const mayReexportMetadata = programPath.get('body').some((p) => p.isExportAllDeclaration() && !p.node.exported)
+            const taken = takeMetadataExports(t, programPath, isLayout ? LAYOUT_METADATA_EXPORTS : METADATA_EXPORTS)
+            const metadataExports = taken.map(({ exported, local }) =>
+              exported === 'metadata'
+                ? { exported: 'generateMetadata', local: t.arrowFunctionExpression([], local) }
+                : { exported, local }
+            )
+            const bindsInMetadata = metadataExports.some(({ exported }) => exported === 'generateMetadata')
+            if (isLayout && !isClient && !bindsInMetadata && !mayReexportMetadata) {
+              const empty = t.arrowFunctionExpression([], t.objectExpression([]))
+              metadataExports.push({ exported: 'generateMetadata', local: empty })
+            }
             for (const { exported, local } of metadataExports) {
               const bound = programPath.scope.generateUidIdentifier('bound_' + exported)
               programPath.pushContainer('body', [
@@ -253,28 +269,36 @@ function createDialectTransform(api, options = {}) {
                 t.identifier('DialectLocaleEntry'),
                 [props],
                 t.blockStatement([
-                  // await tolerates both a promise and a plain params object
-                  t.variableDeclaration('const', [
-                    t.variableDeclarator(
-                      p,
-                      t.awaitExpression(
-                        t.memberExpression(t.cloneNode(props), t.identifier('params'))
-                      )
-                    ),
-                  ]),
-                  t.variableDeclaration('const', [
-                    t.variableDeclarator(
-                      loc,
-                      t.callExpression(member(m[1] === 'page' ? 'bindPage' : 'bind'), [
-                        t.logicalExpression(
-                          '&&',
-                          t.cloneNode(p),
-                          localeParam()
-                        ),
-                        t.cloneNode(p),
-                      ])
-                    ),
-                  ]),
+                  ...(m[1] === 'template'
+                    ? [
+                        t.variableDeclaration('const', [
+                          t.variableDeclarator(loc, t.awaitExpression(t.callExpression(member('boundLocale'), []))),
+                        ]),
+                      ]
+                    : [
+                        // await tolerates both a promise and a plain params object
+                        t.variableDeclaration('const', [
+                          t.variableDeclarator(
+                            p,
+                            t.awaitExpression(
+                              t.memberExpression(t.cloneNode(props), t.identifier('params'))
+                            )
+                          ),
+                        ]),
+                        t.variableDeclaration('const', [
+                          t.variableDeclarator(
+                            loc,
+                            t.callExpression(member(m[1] === 'page' ? 'bindPage' : 'bind'), [
+                              t.logicalExpression(
+                                '&&',
+                                t.cloneNode(p),
+                                localeParam()
+                              ),
+                              t.cloneNode(p),
+                            ])
+                          ),
+                        ]),
+                      ]),
                   t.expressionStatement(
                     t.callExpression(member('assets'), [
                       t.cloneNode(loc),
