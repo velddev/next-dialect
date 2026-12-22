@@ -9,6 +9,7 @@ import { withDialect, DIALECT_CONFIG, TURBOPACK_GLOB, turbopackRules } from '../
 
 const require_ = createRequire(import.meta.url)
 const { PLUGIN_MISSING } = require_('../src/compiler/babel-stamp.cjs')
+const PLUGIN_GUARD = ` require(${JSON.stringify(PLUGIN_MISSING)})\n`
 const LOADER = require_.resolve('../src/loader.cjs')
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures')
 const dialect = { locales: ['en', 'nl'], messages: FIXTURES, types: false }
@@ -146,14 +147,16 @@ test('babel compiler front-end: both bundlers track its settings and catalogs, a
   const compiled = async (options) => {
     const { code, dependencies } = await runLoader({ getOptions: () => options }, CLIENT_SOURCE)
     assert.ok(code.startsWith(CLIENT_SOURCE))
-    assert.match(code.slice(CLIENT_SOURCE.length), /^\n\/\* next-dialect [0-9a-f]{16} \*\/\n$/)
+    assert.ok(code.endsWith(PLUGIN_GUARD))
+    assert.match(code.slice(CLIENT_SOURCE.length, -PLUGIN_GUARD.length), /^\n\/\* next-dialect [0-9a-f]{16} \*\/$/)
     return { code, dependencies }
   }
   const { code, dependencies } = await compiled(tracked)
   for (const target of ['client', 'server']) {
     const stamped = await runLoader({ getOptions: () => ({ ...tracked, target }) }, CLIENT_SOURCE)
-    assert.ok(stamped.code.includes(`require(${JSON.stringify(PLUGIN_MISSING)})`))
-    assert.match(stamped.code.slice(CLIENT_SOURCE.length), new RegExp(`\\n/\\* next-dialect ${target} [0-9a-f]{16} \\*/\\n$`))
+    assert.ok(stamped.code.endsWith(PLUGIN_GUARD))
+    const stamp = stamped.code.slice(CLIENT_SOURCE.length, -PLUGIN_GUARD.length)
+    assert.match(stamp, new RegExp(`^\\n/\\* next-dialect ${target} [0-9a-f]{16} \\*/$`))
   }
   assert.deepEqual(dependencies, [path.join(FIXTURES, 'en.json'), path.join(FIXTURES, 'nl.json')])
   assert.equal((await compiled(tracked)).code, code)
@@ -331,6 +334,37 @@ test('babel front-end on turbopack: one shared plugin compiles each module for t
       assert.match(entry, /DialectLocaleEntry/)
       assert.doesNotMatch(entry, /is missing from the plugins/)
       assert.match(entry, /t\('plain'\)/)
+    }
+  })
+})
+
+test('babel front-end on webpack: the missing-plugin guard leaves no trace in the output for either target', async () => {
+  const cfg = withDialect({}, { ...dialect, compiler: 'babel' })
+  const babel = require_('next/dist/compiled/babel/core')
+  const getOptions = () => JSON.parse(webpackLoaderOptions(cfg))
+  const unterminated = "import { t } from 'next-dialect'\nexport const L = () => t('plain')"
+  await inNodeEnv('production', async () => {
+    const compile = (code, isServer) => {
+      const result = babel.transformSync(code, {
+        plugins: [require_.resolve('../src/babel-plugin.cjs')],
+        caller: { name: 'next-babel-turbo-loader', transformMode: 'default', isServer },
+        parserOpts: { plugins: ['jsx', 'typescript'] },
+        configFile: false,
+        babelrc: false,
+        filename: '/repo/components/Widget.tsx',
+        sourceMaps: true,
+      })
+      return { code: result.code, mappings: result.map.mappings }
+    }
+    for (const source of [CLIENT_SOURCE, unterminated]) {
+      const { code } = await runLoader({ getOptions }, source)
+      const unguarded = code.replace(PLUGIN_GUARD, '\n')
+      assert.notEqual(unguarded, code)
+      for (const isServer of [true, false]) {
+        const compiled = compile(code, isServer)
+        assert.deepEqual(compiled, compile(unguarded, isServer))
+        assert.equal(/t\('plain'\)/.test(compiled.code), isServer)
+      }
     }
   })
 })

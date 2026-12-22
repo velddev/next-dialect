@@ -4,7 +4,7 @@
 // Prefer the loader front-end (compiler: 'loader' in withDialect) unless you
 // already run Babel for other reasons; both share src/compiler/transform.cjs.
 const createDialectTransform = require('./compiler/transform.cjs')
-const { stampedTarget, isUnresolvedPluginGuard } = require('./compiler/babel-stamp.cjs')
+const { stampedTarget, removePluginGuard } = require('./compiler/babel-stamp.cjs')
 
 const PKG = 'next-dialect'
 
@@ -37,9 +37,7 @@ function perFileTargetPlugin(api) {
     name: PKG,
     pre(file) {
       this.dialectTarget = bundleTarget(file)
-      for (const statement of file.path.get('body')) {
-        if (isUnresolvedPluginGuard(statement.node)) statement.remove()
-      }
+      removePluginGuard(file.path)
     },
     visitor: {
       Program: {
@@ -57,5 +55,6 @@ module.exports = function nextDialectBabelPlugin(api) {
   const isTurbopack = api.caller(
     (caller) => !!caller && caller.name === 'next-babel-turbo-loader' && caller.isServer === undefined
   )
-  return isTurbopack ? perFileTargetPlugin(api) : createDialectTransform(api)
+  if (isTurbopack) return perFileTargetPlugin(api)
+  return { ...createDialectTransform(api), pre: (file) => removePluginGuard(file.path) }
 }

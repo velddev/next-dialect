@@ -142,13 +142,15 @@ if (babelOnTurbopack) {
     assert.notEqual(mismatched.status, 0)
     assert.match(mismatched.output, /Set `compiler: 'babel'` in withDialect/)
   })
+}
+if (babel) {
   step("compiler: 'babel' without the Babel plugin fails the build and names the plugin", () => {
     for (const babelrc of [{ presets: ['next/babel'] }, null]) {
       const file = path.join(app, '.babelrc')
       babelrc ? fs.writeFileSync(file, json(babelrc)) : fs.rmSync(file)
       const unplugged = build()
       assert.notEqual(unplugged.status, 0)
-      assert.match(unplugged.output, /next-dialect\/babel is missing from the plugins in your Babel config/)
+      assert.match(unplugged.output, /Can't resolve '\\?"next-dialect\/babel\\?" is missing from the plugins in your Babel config/)
       assert.doesNotMatch(unplugged.output, /before a locale was bound/)
     }
   })
