@@ -11,7 +11,9 @@ register(
     )
 )
 
-const { bind, bindMetadata, bindPage } = await import('../src/runtime/internal.server.js')
+const { bind, bindMetadata, bindPage, notFoundDigest, withBoundLocale } = await import('../src/runtime/internal.server.js')
+
+const { default: DialectProvider } = await import('../src/runtime/provider.js')
 
 beforeEach(() => {
   Object.assign(process.env, {
@@ -39,8 +41,35 @@ test('metadata of an unknown segment is still generated, so a not-found page kee
   const generate = bindMetadata(async (props, received) => ({ props, received }), 'lang')
   const props = { params: Promise.resolve({ lang: 'none.png' }) }
   const result = await generate(props, parent)
-  assert.equal(result.props, props)
+  assert.deepEqual(await result.props.params, { lang: 'nl' })
   assert.equal(result.received, parent)
+  const known = { params: Promise.resolve({ lang: 'en' }) }
+  assert.equal((await generate(known, parent)).props, known)
+})
+
+test('a layout of an unknown segment receives the bound locale, so its own locale check passes', async () => {
+  const params = { lang: 'none.png', slug: 'a' }
+  const props = { params: Promise.resolve(params), children: 'page' }
+  const bound = withBoundLocale(props, params, 'lang', 'nl')
+  assert.equal(bound.children, 'page')
+  assert.deepEqual(await bound.params, { lang: 'nl', slug: 'a' })
+  assert.deepEqual(withBoundLocale({ params }, params, 'lang', 'nl').params, { lang: 'nl', slug: 'a' })
+  assert.equal(withBoundLocale(props, { lang: 'nl' }, 'lang', 'nl'), props)
+})
+
+test('the server render of an unknown segment fails with the 404 digest before anything streams', () => {
+  const digest = notFoundDigest('none.png', 'nl')
+  assert.throws(() => DialectProvider({ locale: 'nl', notFoundDigest: digest }), isNotFound)
+  assert.equal(notFoundDigest('en', 'en'), undefined)
+  assert.ok(DialectProvider({ locale: 'en' }))
+})
+
+test('a localeParam naming a segment below the real locale segment is an error in production', () => {
+  assert.throws(
+    () => bindPage('my-post', { locale: 'en', lang: 'my-post' }),
+    /Unknown locale "my-post" from the \[lang\] segment, while \[locale\] above it holds "en".*localeParam/
+  )
+  assert.throws(() => bindPage('none.png', { lang: 'none.png', slug: 'en' }), isNotFound)
 })
 
 test('a cached metadata function reaches Next unwrapped', () => {

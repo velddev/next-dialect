@@ -245,6 +245,7 @@ function createDialectTransform(api, options = {}) {
             const props = t.identifier('props')
             const p = t.identifier('__dialect_params')
             const loc = t.identifier('__dialect_locale')
+            const localeParam = () => t.memberExpression(t.cloneNode(p), t.stringLiteral(param), true)
 
             const wrapper = t.exportDefaultDeclaration(
               t.functionDeclaration(
@@ -267,8 +268,9 @@ function createDialectTransform(api, options = {}) {
                         t.logicalExpression(
                           '&&',
                           t.cloneNode(p),
-                          t.memberExpression(t.cloneNode(p), t.stringLiteral(param), true)
+                          localeParam()
                         ),
+                        t.cloneNode(p),
                       ])
                     ),
                   ]),
@@ -292,8 +294,20 @@ function createDialectTransform(api, options = {}) {
                               t.identifier('base'),
                               t.callExpression(member('base'), [t.cloneNode(loc)])
                             ),
+                            t.objectProperty(
+                              t.identifier('notFoundDigest'),
+                              t.callExpression(member('notFoundDigest'), [localeParam(), t.cloneNode(loc)])
+                            ),
                           ]),
-                          t.callExpression(member('el'), [t.cloneNode(orig), t.cloneNode(props)]),
+                          t.callExpression(member('el'), [
+                            t.cloneNode(orig),
+                            t.callExpression(member('withBoundLocale'), [
+                              t.cloneNode(props),
+                              t.cloneNode(p),
+                              t.stringLiteral(param),
+                              t.cloneNode(loc),
+                            ]),
+                          ]),
                         ])
                       : t.callExpression(member('el'), [t.cloneNode(orig), t.cloneNode(props)])
                   ),

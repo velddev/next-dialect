@@ -9,12 +9,12 @@ import { __bind, __compiled } from './t.server.js'
 export { createElement as el }
 export { default as Provider } from './provider.js'
 
-export function bind(locale) {
-  return __bind(locale)
+export function bind(locale, params) {
+  return __bind(locale, params)
 }
 
-export function bindPage(locale) {
-  const bound = __bind(locale)
+export function bindPage(locale, params) {
+  const bound = __bind(locale, params)
   if (bound !== locale) notFound()
   return bound
 }
@@ -25,8 +25,23 @@ export function bindMetadata(generate, param) {
   if (typeof generate !== 'function' || isServerReference(generate)) return generate
   return async (props, parent) => {
     const params = await props.params
-    __bind(params && params[param])
-    return generate(props, parent)
+    const bound = __bind(params && params[param], params)
+    return generate(withBoundLocale(props, params, param, bound), parent)
+  }
+}
+
+export function withBoundLocale(props, params, param, bound) {
+  if (!params || params[param] === bound) return props
+  const boundParams = { ...params, [param]: bound }
+  return { ...props, params: typeof props.params.then === 'function' ? Promise.resolve(boundParams) : boundParams }
+}
+
+export function notFoundDigest(locale, bound) {
+  if (locale === bound) return undefined
+  try {
+    notFound()
+  } catch (error) {
+    return error.digest
   }
 }
 

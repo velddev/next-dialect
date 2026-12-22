@@ -1,3 +1,4 @@
+import { notFound } from 'next/navigation'
 import { t } from 'next-dialect'
 
 export function generateStaticParams() {
@@ -10,6 +11,7 @@ export async function generateMetadata() {
 
 export default async function RootLayout({ children, params }) {
   const { locale } = await params
+  if (!['en', 'nl'].includes(locale)) notFound()
   return (
     <html lang={locale}>
       <body>{children}</body>

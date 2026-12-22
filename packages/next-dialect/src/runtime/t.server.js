@@ -54,8 +54,20 @@ function warnUnknownInDev(locale, segment) {
   )
 }
 
-export function __bind(locale) {
-  const segment = `[${process.env.DIALECT_PARAM || 'locale'}]`
+const localeSegment = () => `[${process.env.DIALECT_PARAM || 'locale'}]`
+
+function assertLocaleParamIsNotNested(locale, params, known) {
+  for (const [name, value] of Object.entries(params || {})) {
+    if (name === process.env.DIALECT_PARAM) return
+    if (!known.includes(value)) continue
+    throw new Error(
+      `[next-dialect] Unknown locale "${locale}" from the ${localeSegment()} segment, while [${name}] above it holds "${value}". ${CONFIG_HINT}`
+    )
+  }
+}
+
+export function __bind(locale, params) {
+  const segment = localeSegment()
   if (!locale) throw new Error(`[next-dialect] No locale in the route params: there is no ${segment} segment. ${CONFIG_HINT}`)
   const known = knownLocales()
   const isKnown = !known.length || known.includes(locale)
@@ -63,6 +75,7 @@ export function __bind(locale) {
     if (process.env.NEXT_PHASE === 'phase-production-build') {
       throw new Error(`[next-dialect] Unknown locale "${locale}" from the ${segment} segment. ${CONFIG_HINT}`)
     }
+    assertLocaleParamIsNotNested(locale, params, known)
     warnUnknownInDev(locale, segment)
   }
   const bound = isKnown ? locale : defaultLocale()
@@ -77,7 +90,7 @@ function currentLocale() {
   const locale = store().locale
   if (!locale) {
     throw new Error(
-      '[next-dialect] t used before a locale was bound — is this route under the [locale] segment?'
+      `[next-dialect] t used before a locale was bound — is this route under the ${localeSegment()} segment? ${CONFIG_HINT}`
     )
   }
   return locale

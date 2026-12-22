@@ -254,6 +254,7 @@ try {
   const notFoundPaths = [
     ['/none.png', 'en', 'an unknown segment that skips the proxy'],
     ['/pictures/none.png', 'en', 'a deeper unknown segment under a catch-all'],
+    ['/none.png/streamed', 'en', 'an unknown segment above a loading boundary'],
     ...['en', 'nl'].flatMap((locale) => [
       [`/${locale}/nope`, locale, 'an unmatched path'],
       [`/${locale}/gone`, locale, 'notFound() from a page'],

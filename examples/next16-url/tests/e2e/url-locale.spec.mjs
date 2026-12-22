@@ -324,6 +324,7 @@ test('nl: what the browser really downloads matches the build-time byte estimate
 
 for (const [path, title, body, retry, searched] of [
   ['/none.png', 'Page not found', 'There is nothing at this address.', 'Search again', 'Still nothing'],
+  ['/none.png/streamed', 'Page not found', 'There is nothing at this address.', 'Search again', 'Still nothing'],
   ['/nl/nope', 'Pagina niet gevonden', 'Op dit adres staat niets.', 'Zoek opnieuw', 'Nog steeds niets'],
 ]) {
   test(`${path} renders the app's not-found page with working strings`, async ({ page }) => {
@@ -332,6 +333,7 @@ for (const [path, title, body, retry, searched] of [
     const response = await page.goto(base + path)
     expect(response.status()).toBe(404)
     await expect(page.getByTestId('not-found')).toHaveText(title)
+    await expect(page.locator('html')).toHaveAttribute('lang', path.startsWith('/nl/') ? 'nl' : 'en')
     await expect(page.getByText(body)).toBeVisible()
     await expect(page.getByTestId('search-again')).toHaveText(retry)
     await page.getByTestId('search-again').click()
