@@ -1,10 +1,14 @@
 import os from 'node:os'
 
 export function elapsedUnlessBusy({ elapsedMs, loadBefore, loadAfter, cores }) {
-  return Math.max(loadBefore, loadAfter) >= cores ? null : elapsedMs
+  const quiet = (load) => load !== null && load < cores
+  return quiet(loadBefore) && quiet(loadAfter) ? elapsedMs : null
 }
 
-const oneMinuteLoad = () => os.loadavg()[0]
+export function oneMinuteLoad(platform = process.platform, loadavg = os.loadavg) {
+  const platformReportsLoad = platform !== 'win32'
+  return platformReportsLoad ? loadavg()[0] : null
+}
 
 export function startTimer() {
   const loadBefore = oneMinuteLoad()
