@@ -20,7 +20,7 @@ const binary = (name, file) => path.join(path.dirname(require_.resolve(`${name}/
 const JEST = binary('jest', 'bin/jest.js')
 const VITEST = binary('vitest', 'vitest.mjs')
 
-function appRunner(name, command) {
+function appRunner(name, command, { cwd = APP, messagesSetting } = {}) {
   const messages = path.join(SCRATCH, name, 'messages')
   const cache = path.join(SCRATCH, name, 'cache')
   fs.cpSync(path.join(APP, 'messages'), messages, { recursive: true })
@@ -35,12 +35,12 @@ function appRunner(name, command) {
       const env = {
         ...ENVIRONMENT,
         NODE_ENV: 'test',
-        TESTING_APP_MESSAGES: messages,
+        TESTING_APP_MESSAGES: messagesSetting || messages,
         TESTING_APP_CACHE: cache,
         ...(title && { TESTING_APP_TITLE: title }),
       }
       return new Promise((resolve) =>
-        execFile(process.execPath, command, { cwd: APP, env }, (error, stdout, stderr) =>
+        execFile(process.execPath, command, { cwd, env }, (error, stdout, stderr) =>
           resolve({ passed: !error, output: stdout + stderr })
         )
       )
@@ -51,6 +51,7 @@ function appRunner(name, command) {
 async function assertPasses(app, title) {
   const { passed, output } = await app.run(title)
   assert.ok(passed, output)
+  return output
 }
 
 const RUNNERS = {
@@ -62,11 +63,17 @@ const RUNNERS = {
 for (const [name, command] of Object.entries(RUNNERS)) {
   test(`${name} renders real messages, also after a catalog edit with a warm cache`, async () => {
     const app = appRunner(name.replace('/', '-'), command)
-    await assertPasses(app)
+    const first = await assertPasses(app)
+    assert.doesNotMatch(first, /inlines/)
     app.retitleAsIcuMessage('Trolley')
     await assertPasses(app, 'Trolley')
   })
 }
+
+test('inline projects compile messages, started from another folder with a relative messages path', async () => {
+  const command = [JEST, '--runInBand', '--config', path.join(APP, 'jest.projects.config.cjs')]
+  await assertPasses(appRunner('projects', command, { cwd: SCRATCH, messagesSetting: './messages' }))
+})
 
 test('Jest versions without exports or node: support can load the package', async () => {
   const { dialectJest } = require_('../src/testing/index.cjs')

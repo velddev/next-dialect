@@ -6,7 +6,9 @@ const { compilerFingerprint } = require('../compiler/fingerprint.cjs')
 const { TOKEN_CHAR } = require('../compiler/tokens.cjs')
 const createDialectTransform = require('../compiler/transform.cjs')
 
-const MESSAGES_MODULE = path.join(__dirname, 'messages.cjs').split(path.sep).join('/')
+const siblingModule = (name) => path.join(__dirname, name).split(path.sep).join('/')
+const MESSAGES_MODULE = siblingModule('messages.cjs')
+const TRANSLATOR_MODULE = siblingModule('translator.js')
 const SOURCE_FILE = /\.[cm]?[jt]sx?$/
 const DIALECT_IMPORT = /['"]next-dialect['"]/
 const FINGERPRINT = compilerFingerprint()
@@ -28,6 +30,8 @@ function catalogVersion(settings) {
 
 const compilationKey = (settings) => digest([settings, catalogVersion(settings)])
 
+const serialize = (settings) => JSON.stringify({ ...settings, version: catalogVersion(settings) })
+
 function readMessagesAtRuntime({ types: t }, { settings }) {
   const isToken = (value) => value.startsWith(TOKEN_CHAR) && value.endsWith(TOKEN_CHAR)
   return {
@@ -47,14 +51,13 @@ function readMessagesAtRuntime({ types: t }, { settings }) {
           })
           if (!found) return
           const key = t.identifier('key')
-          const serialized = JSON.stringify({ ...settings, version: catalogVersion(settings) })
           program.unshiftContainer('body', [
             t.importDeclaration([t.importSpecifier(read, t.identifier('readMessage'))], t.stringLiteral(MESSAGES_MODULE)),
             t.functionDeclaration(
               message,
               [key],
               t.blockStatement([
-                t.returnStatement(t.callExpression(t.cloneNode(read), [t.cloneNode(key), t.stringLiteral(serialized)])),
+                t.returnStatement(t.callExpression(t.cloneNode(read), [t.cloneNode(key), t.stringLiteral(serialize(settings))])),
               ])
             ),
           ])
@@ -64,13 +67,48 @@ function readMessagesAtRuntime({ types: t }, { settings }) {
   }
 }
 
-function compileForTests(source, file, settings) {
+function translateAtRuntime({ types: t }, { settings }) {
+  const importsT = ({ imported }) => imported && (imported.name || imported.value) === 't'
+  return {
+    visitor: {
+      Program(program) {
+        for (const statement of program.get('body')) {
+          if (!statement.isImportDeclaration() || statement.node.source.value !== 'next-dialect') continue
+          const translators = statement.node.specifiers.filter(importsT)
+          if (!translators.length) continue
+          const create = program.scope.generateUidIdentifier('createTranslator')
+          statement.node.specifiers = statement.node.specifiers.filter((specifier) => !translators.includes(specifier))
+          statement.insertBefore(
+            t.importDeclaration(
+              [t.importSpecifier(create, t.identifier('createTranslator'))],
+              t.stringLiteral(TRANSLATOR_MODULE)
+            )
+          )
+          statement.insertAfter(
+            translators.map(({ local }) =>
+              t.variableDeclaration('const', [
+                t.variableDeclarator(
+                  t.cloneNode(local),
+                  t.callExpression(t.cloneNode(create), [t.stringLiteral(serialize(settings))])
+                ),
+              ])
+            )
+          )
+          if (!statement.node.specifiers.length) statement.remove()
+        }
+      },
+    },
+  }
+}
+
+function transformWith(plugins, source, file) {
   const isTypeScript = /\.[cm]?tsx?$/.test(file)
   const allowsJsx = !isTypeScript || file.endsWith('x')
-  const { code, map } = getBabel().transformSync(source, {
+  const { code, map, ast } = getBabel().transformSync(source, {
     filename: file,
     configFile: false,
     babelrc: false,
+    ast: true,
     compact: false,
     retainLines: true,
     sourceMaps: true,
@@ -79,12 +117,32 @@ function compileForTests(source, file, settings) {
       plugins: [...(isTypeScript ? ['typescript'] : []), ...(allowsJsx ? ['jsx'] : [])],
     },
     generatorOpts: { jsescOption: { minimal: true } },
-    plugins: [
-      (api) => createDialectTransform(api, { isServer: false, isProduction: true, filename: file, settings }),
-      [readMessagesAtRuntime, { settings }],
-    ],
+    plugins,
   })
-  return { code, map }
+  return { code, map, isClientModule: ast.program.directives.some(({ value }) => value.value === 'use client') }
 }
 
-module.exports = { MESSAGES_MODULE, usesDialect, digest, compilationKey, compileForTests }
+const asClientBundle = (settings, file) => [
+  (api) =>
+    createDialectTransform(api, {
+      isServer: false,
+      isProduction: true,
+      reportsInlinedCatalog: false,
+      filename: file,
+      settings,
+    }),
+  [readMessagesAtRuntime, { settings }],
+]
+
+function compileForTests(source, file, settings) {
+  try {
+    const { code, map } = transformWith(asClientBundle(settings, file), source, file)
+    return { code, map }
+  } catch (clientError) {
+    const { code, map, isClientModule } = transformWith([[translateAtRuntime, { settings }]], source, file)
+    if (isClientModule) throw clientError
+    return { code, map }
+  }
+}
+
+module.exports = { usesDialect, digest, compilationKey, compileForTests }

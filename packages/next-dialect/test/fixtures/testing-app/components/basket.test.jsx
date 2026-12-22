@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { t } from 'next-dialect'
 import Basket from './Basket'
+import { labels, localeOfLabels, richLabel } from './labels'
 import ReceiptPage from '../app/[locale]/page'
 
 const EDITED_TITLE = process.env.TESTING_APP_TITLE || 'Basket'
@@ -66,4 +67,22 @@ test('a locale the app does not have is rejected', () => {
 test('an async server component renders when the test awaits it', async () => {
   render(await ReceiptPage({ total: Promise.resolve(3) }))
   expect(screen.getByText('3 apples')).toBeTruthy()
+})
+
+test('a module without "use client" can compute keys, as server code can in the app', () => {
+  document.documentElement.lang = 'nl'
+  expect(labels()).toEqual(['Mandje', '2 appels', 'basket.unknown'])
+  expect(render(richLabel('terms')).container.innerHTML).toBe('Lees de <b>voorwaarden</b>')
+  expect(localeOfLabels()).toBe('nl')
+})
+
+test('a message read while a module loads follows the locale after a module reset', async () => {
+  const runner = typeof vi === 'undefined' ? jest : vi
+  const load = async () => {
+    runner.resetModules()
+    return (await import('./heading')).heading
+  }
+  expect(await load()).toBe(EDITED_TITLE)
+  document.documentElement.lang = 'nl'
+  expect(await load()).toBe('Mandje')
 })

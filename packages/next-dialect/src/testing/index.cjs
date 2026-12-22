@@ -2,7 +2,7 @@ const { createRequire } = require('node:module')
 const path = require('node:path')
 const { exports: ENTRIES } = require('../../package.json')
 const { catalogFiles } = require('../compiler/transform.cjs')
-const { MESSAGES_MODULE, usesDialect, compileForTests } = require('./compile.cjs')
+const { usesDialect, compileForTests } = require('./compile.cjs')
 const { loadSettings } = require('./settings.cjs')
 
 const PACKAGE_ROOT = path.resolve(__dirname, '../..')
@@ -32,18 +32,20 @@ function resolveTransformer(name, rootDir) {
   }
 }
 
-function dialectJest(config = {}, { dir = '.' } = {}) {
+function dialectJest(config = {}, options = {}) {
   return async (...args) => {
     const jestConfig = await (typeof config === 'function' ? config(...args) : config)
-    const settings = await loadSettings(path.resolve(dir))
+    const settings = await loadSettings(path.resolve(options.dir || '.'))
     const rootDir = path.resolve(jestConfig.rootDir || '.')
     const compileFirst = ([pattern, transformer]) => {
       const [name, transformerConfig] = [transformer].flat()
       const wrapped = [resolveTransformer(name, rootDir), transformerConfig]
       return [pattern, [require.resolve('./jest-transformer.cjs'), { transformer: wrapped, settings }]]
     }
+    const wrapProject = (project) => (typeof project === 'string' ? project : dialectJest(project, options)())
     return {
       ...jestConfig,
+      ...(jestConfig.projects && { projects: await Promise.all(jestConfig.projects.map(wrapProject)) }),
       moduleNameMapper: { ...jestConfig.moduleNameMapper, ...entryFiles },
       transform: {
         [`^${PACKAGE_SOURCE}.+\\.[cm]?js$`]: require.resolve('./jest-package-transformer.cjs'),

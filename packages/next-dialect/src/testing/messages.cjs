@@ -19,15 +19,26 @@ function documentLocale({ locales, defaultLocale }) {
   )
 }
 
-function readMessage(key, serializedSettings) {
+const currentLocale = (serializedSettings) => documentLocale(catalogsFor(serializedSettings).settings)
+
+function currentCatalog(serializedSettings) {
   const { settings, catalogs } = catalogsFor(serializedSettings)
-  const { messages, messagesPattern, defaultLocale, timeZone } = settings
+  const { messages, messagesPattern, defaultLocale } = settings
   const locale = documentLocale(settings)
   if (!catalogs.has(locale)) catalogs.set(locale, loadResolved(messages, locale, defaultLocale, messagesPattern))
-  process.env.DIALECT_TIME_ZONE = timeZone
-  const { value, error } = resolveToken(key, { catalog: catalogs.get(locale), locale })
+  return catalogs.get(locale)
+}
+
+const hasMessage = (key, serializedSettings) => currentCatalog(serializedSettings)[key] !== undefined
+
+function readMessage(key, serializedSettings) {
+  process.env.DIALECT_TIME_ZONE = catalogsFor(serializedSettings).settings.timeZone
+  const { value, error } = resolveToken(key, {
+    catalog: currentCatalog(serializedSettings),
+    locale: currentLocale(serializedSettings),
+  })
   if (error) throw new Error(`[next-dialect] ${error}`)
   return value
 }
 
-module.exports = { readMessage }
+module.exports = { currentLocale, hasMessage, readMessage }
