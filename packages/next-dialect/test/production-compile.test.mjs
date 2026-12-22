@@ -1,14 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { withDialect } from '../src/config.mjs'
 import { hasTokens } from '../src/compiler/tokens.cjs'
+import { scratchParent } from './scratch.mjs'
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures')
-const SCRATCH = path.join(os.homedir(), '.cache', 'next-dialect-tests')
+const SCRATCH = scratchParent()
 const CHUNK = 'static/chunks/0aaaaaaaaaaa1.js'
 const TOKENIZED = `x("\\x01plain\\x01","\\x01@locale\\x01")`
 const PAGE_MANIFEST = 'server/app/[locale]/page_client-reference-manifest.js'
@@ -100,11 +100,11 @@ test("a failure in the app's own hook fails the build", async (t) => {
 })
 
 test("an emit error rejects before the app's own hook and leaves the chunks as built", async (t) => {
-  const broken = `x("pre \\x01plain\\x01")`
+  const broken = 'tag`pre \\x01plain\\x01`'
   const distDir = compiledDist(t, broken)
   let userRan = false
   const compiler = { runAfterProductionCompile: async () => { userRan = true } }
-  await assert.rejects(runHook(t, withDialect({ distDir, compiler }, dialect('url')), distDir), /url locale build failed[\s\S]*larger literal/)
+  await assert.rejects(runHook(t, withDialect({ distDir, compiler }, dialect('url')), distDir), /url locale build failed[\s\S]*tagged template/)
   assert.equal(userRan, false)
   assert.equal(snapshot(distDir)[CHUNK], broken)
 })
@@ -136,4 +136,110 @@ test('url mode fails the build when the runtime would look for the tables in ano
   const before = snapshot(distDir)
   await assert.rejects(runHook(t, withDialect({}, dialect('url')), distDir), /Run next from the app folder/)
   assert.deepEqual(snapshot(distDir), before)
+})
+
+const PAGE_TRACE = 'server/app/[locale]/page.js.nft.json'
+const ROUTE_TRACE = 'server/app/feed/route.js.nft.json'
+const PROXY_TRACE = 'server/middleware.js.nft.json'
+const TRACED = { version: 1, files: ['../chunks/runtime.js'], fileHashes: ['abc'] }
+
+function tracedDist(t, traces) {
+  const distDir = compiledDist(t)
+  for (const rel of traces) {
+    fs.mkdirSync(path.dirname(path.join(distDir, rel)), { recursive: true })
+    fs.writeFileSync(path.join(distDir, rel), JSON.stringify(TRACED))
+  }
+  return distDir
+}
+
+function tracedFiles(distDir, rel) {
+  const trace = path.join(distDir, rel)
+  const { files, ...rest } = JSON.parse(fs.readFileSync(trace, 'utf8'))
+  assert.deepEqual(rest, { version: 1, fileHashes: ['abc'] })
+  assert.equal(files[0], TRACED.files[0])
+  return files.slice(1).map((file) => path.resolve(path.dirname(trace), file))
+}
+
+const CATALOGS = ['en.json', 'nl.json'].map((name) => path.join(FIXTURES, name))
+
+async function runFromApp(t, output, localeSource, distDir) {
+  const cwd = t.mock.method(process, 'cwd', () => FIXTURES)
+  try {
+    return await runHook(t, withDialect({ output, distDir }, dialect(localeSource)), distDir)
+  } finally {
+    cwd.mock.restore()
+  }
+}
+
+test('every page, route handler and proxy trace lists the catalogs, and no static file outside standalone', async (t) => {
+  const traces = [PAGE_TRACE, ROUTE_TRACE, PROXY_TRACE]
+  const distDir = tracedDist(t, traces)
+  await runFromApp(t, undefined, 'cookie', distDir)
+  for (const rel of traces) assert.deepEqual(tracedFiles(distDir, rel), CATALOGS, rel)
+})
+
+test('url mode traces also list the manifest', async (t) => {
+  const distDir = tracedDist(t, [PAGE_TRACE])
+  await runFromApp(t, undefined, 'url', distDir)
+  assert.deepEqual(tracedFiles(distDir, PAGE_TRACE), [...CATALOGS, path.join(distDir, 'dialect-url-locale.json')])
+})
+
+for (const localeSource of ['cookie', 'url']) {
+  test(`standalone, ${localeSource} mode: one trace lists every static file that ships`, async (t) => {
+    const distDir = tracedDist(t, [PAGE_TRACE, PROXY_TRACE])
+    await runFromApp(t, 'standalone', localeSource, distDir)
+    const shipped = Object.keys(snapshot(path.join(distDir, 'static'))).map((rel) => path.join(distDir, 'static', rel))
+    const listed = (rel) => tracedFiles(distDir, rel).filter((file) => file.startsWith(path.join(distDir, 'static')))
+    assert.deepEqual(listed(PROXY_TRACE).sort(), shipped.sort())
+    assert.deepEqual(listed(PAGE_TRACE), [])
+  })
+}
+
+test('running the hook again on its own output adds nothing twice', async (t) => {
+  const distDir = tracedDist(t, [PAGE_TRACE])
+  await runFromApp(t, 'standalone', 'cookie', distDir)
+  const once = tracedFiles(distDir, PAGE_TRACE)
+  await runFromApp(t, 'standalone', 'cookie', distDir)
+  assert.deepEqual(tracedFiles(distDir, PAGE_TRACE), once)
+})
+
+test('standalone fails the build when next runs from outside the app folder', async (t) => {
+  const distDir = tracedDist(t, [PAGE_TRACE])
+  const before = snapshot(distDir)
+  await assert.rejects(runHook(t, withDialect({ output: 'standalone' }, dialect('cookie')), distDir), /standalone server starts in the app folder/)
+  assert.deepEqual(snapshot(distDir), before)
+})
+
+function warnings(t) {
+  const warn = t.mock.method(console, 'warn', () => {})
+  return () => warn.mock.calls.map((call) => call.arguments.join(' ')).filter((line) => line.includes('`timeZone`'))
+}
+
+function datedMessages(t) {
+  fs.mkdirSync(SCRATCH, { recursive: true })
+  const messages = fs.mkdtempSync(path.join(SCRATCH, 'dated-'))
+  t.after(() => fs.rmSync(messages, { recursive: true, force: true }))
+  const save = (locale, catalog) => fs.writeFileSync(path.join(messages, `${locale}.json`), JSON.stringify(catalog))
+  save('en', { plain: 'Text', opened: '{n, plural, other {<b>{at, time}</b>}}', closed: 'Closed {at}' })
+  save('nl', { plain: 'Tekst', closed: 'Dicht {at, date}' })
+  return messages
+}
+
+for (const output of [undefined, 'export']) {
+  test(`${output || 'server'} build: date messages without a timeZone are reported in one warning`, async (t) => {
+    const lines = warnings(t)
+    const config = withDialect({ output }, { ...dialect('cookie'), messages: datedMessages(t) })
+    assert.deepEqual(lines(), [])
+    await runHook(t, config, compiledDist(t))
+    assert.equal(lines().length, 1)
+    assert.match(lines()[0], /2 message\(s\).*Affected: opened, closed$/)
+  })
+}
+
+test('no time zone warning when one is set, or when no message formats a date', async (t) => {
+  const lines = warnings(t)
+  const messages = datedMessages(t)
+  await runHook(t, withDialect({}, { ...dialect('cookie'), messages, timeZone: 'UTC' }), compiledDist(t))
+  await runHook(t, withDialect({}, dialect('cookie')), compiledDist(t))
+  assert.deepEqual(lines(), [])
 })

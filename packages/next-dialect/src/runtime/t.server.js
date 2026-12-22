@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import catalogs_ from '../compiler/catalog.cjs'
 import icu from '../compiler/icu.cjs'
-import { __fmt, __icu } from './format.js'
+import { __fmt, __icu, reportMissingKey } from './format.js'
 import { __icuRich } from './rich.js'
 
 const store = cache(() => ({ locale: null }))
@@ -36,8 +36,8 @@ export function __compiled(locale) {
   const raw = catalogs_.loadResolved(messagesDir(), locale, defaultLocale())
   const messages = {}
   for (const [key, msg] of Object.entries(raw)) {
-    const { kind, ast } = icu.analyze(msg)
-    messages[key] = kind === 'icu' ? ast : msg
+    const { kind, ast, text } = icu.analyze(msg, locale)
+    messages[key] = kind === 'icu' ? ast : text
   }
   catalogs.set(locale, { version, messages })
   return messages
@@ -99,14 +99,20 @@ function currentLocale() {
 export function t(key, params) {
   const locale = currentLocale()
   const entry = __compiled(locale)[key]
-  if (entry == null) return key
+  if (entry == null) {
+    reportMissingKey(key, locale)
+    return key
+  }
   return Array.isArray(entry) ? __icu(entry, params, locale) : __fmt(entry, params)
 }
 
 t.rich = (key, params) => {
   const locale = currentLocale()
   const entry = __compiled(locale)[key]
-  if (entry == null) return key
+  if (entry == null) {
+    reportMissingKey(key, locale)
+    return key
+  }
   return __icuRich(entry, params, locale)
 }
 

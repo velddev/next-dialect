@@ -18,6 +18,7 @@ export interface DialectOptions {
     acceptLanguage?: boolean
   }
   types?: DialectTypesOptions | false
+  timeZone?: string
 }
 
 export interface ResolvedDialectOptions {
@@ -31,6 +32,7 @@ export interface ResolvedDialectOptions {
   localeSource: 'cookie' | 'url'
   detection: { cookie: string; acceptLanguage: boolean }
   types: DialectTypesOptions | false | undefined
+  timeZone: string | undefined
 }
 
 export declare const DIALECT_CONFIG: unique symbol

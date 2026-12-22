@@ -6,7 +6,7 @@
 // browser the locale is invariant per document, so t needs no hooks and works
 // in event handlers and plain functions.
 import { createContext, useContext } from 'react'
-import { __fmt, __icu } from './format.js'
+import { __fmt, __icu, reportMissingKey } from './format.js'
 import { __icuRich } from './rich.js'
 
 export const __Ctx = createContext({ locale: '', messages: null })
@@ -31,23 +31,33 @@ function env() {
   return { locale: lang, messages: null }
 }
 
-export function t(key, params) {
+const reportsMissingKeys = typeof window === 'undefined' || process.env.NODE_ENV === 'development'
+
+function lookup(key, prefix = '') {
   const { locale, messages } = env()
-  const entry = messages ? messages[key] : undefined
+  const entry = messages && String(key).startsWith(prefix) ? messages[key] : undefined
+  if (reportsMissingKeys && messages && entry == null) reportMissingKey(key, locale)
+  return { locale, entry }
+}
+
+function format({ locale, entry }, key, params) {
   if (entry == null) return key
   return Array.isArray(entry) ? __icu(entry, params, locale) : __fmt(entry, params)
 }
 
+export function t(key, params) {
+  return format(lookup(key), key, params)
+}
+
 // Same message, evaluated into React children so tag callbacks can wrap them.
 t.rich = (key, params) => {
-  const { locale, messages } = env()
-  const entry = messages ? messages[key] : undefined
+  const { locale, entry } = lookup(key)
   if (entry == null) return key
   return __icuRich(entry, params, locale)
 }
 
 // Escape hatch for unbounded keys. At runtime it is just t(); the difference
 // is at build time, where the compiler inlines the bounded catalog.
-t.dynamic = (key, params) => t(key, params)
+t.dynamic = (key, params, prefix) => format(lookup(key, prefix), key, params)
 
 Object.defineProperty(t, 'locale', { get: () => env().locale })

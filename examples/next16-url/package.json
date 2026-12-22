@@ -4,11 +4,13 @@
   "type": "module",
   "scripts": {
     "build": "next build",
+    "build:standalone": "cross-env STANDALONE=1 next build",
     "start": "next start",
-    "test": "node ../shared/steps.mjs build test:http test:rebuild \"test:rebuild -- --babel\" test:e2e --",
-    "test:webpack": "node ../shared/steps.mjs \"build -- --webpack\" test:http \"test:rebuild -- --webpack\" \"test:rebuild -- --webpack --babel\" test:e2e --",
+    "test": "node ../shared/steps.mjs build build:standalone test:http test:rebuild \"test:rebuild -- --babel\" test:standalone test:e2e --",
+    "test:webpack": "node ../shared/steps.mjs \"build -- --webpack\" \"build:standalone -- --webpack\" test:http \"test:rebuild -- --webpack\" \"test:rebuild -- --webpack --babel\" test:standalone test:e2e --",
     "test:http": "node tests/http.mjs",
     "test:rebuild": "node tests/rebuild.mjs",
+    "test:standalone": "node tests/standalone.mjs",
     "test:e2e": "playwright test"
   },
   "dependencies": {
@@ -19,6 +21,7 @@
     "react-dom": "19.2.3"
   },
   "devDependencies": {
-    "@playwright/test": "^1.62.1"
+    "@playwright/test": "^1.62.1",
+    "cross-env": "^10.1.0"
   }
 }

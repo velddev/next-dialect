@@ -2,15 +2,15 @@ import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
-import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { createBundleProxy } from '../src/proxy.mjs'
+import { scratchParent } from './scratch.mjs'
 
 const SERVER = new URL('../src/server.mjs', import.meta.url).href
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures')
-const SCRATCH = path.join(os.homedir(), '.cache', 'next-dialect-tests')
+const SCRATCH = scratchParent()
 const SECRET = 'outside-the-static-root'
 const TOKEN = '\u0001plain\u0001'
 

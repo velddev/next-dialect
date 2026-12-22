@@ -8,11 +8,11 @@ import {
   buildLocaleTables,
   neutralChunkSource,
   readSegmentChunks,
-  scanTokenizedChunks,
   segmentGroups,
   tableFile,
   tableScript,
 } from './url-locale.mjs'
+import { scanTokenizedChunks } from './url-locale-build.mjs'
 
 const require_ = createRequire(import.meta.url)
 const catalogs = require_('./compiler/catalog.cjs')
@@ -33,14 +33,16 @@ async function minify(source) {
   }
 }
 
-const RUNTIME = await minify(
-  fs.readFileSync(fileURLToPath(new URL('./runtime/url-tables.js', import.meta.url)), 'utf8')
-)
-export const RUNTIME_BYTES = { raw: len(RUNTIME), gzip: gz(RUNTIME) }
+export async function measureRuntimeBytes() {
+  const source = fs.readFileSync(fileURLToPath(new URL('./runtime/url-tables.js', import.meta.url)), 'utf8')
+  const runtime = await minify(source)
+  return { raw: len(runtime), gzip: gz(runtime) }
+}
 
 const isPage = (entry) => /(^|\/)page(\.[a-z0-9]+)?$/.test(entry)
 
-export function measureTranslationBytes({ distDir, messages, locales, defaultLocale = locales[0], assetPrefix = '' }) {
+export async function measureTranslationBytes({ distDir, messages, locales, defaultLocale = locales[0], assetPrefix = '' }) {
+  const runtime = await measureRuntimeBytes()
   const chunks = scanTokenizedChunks(distDir)
   const chunkKeys = Object.fromEntries(chunks.map((c) => [c.rel, [...c.neutral.keys].sort()]))
   const segments = readSegmentChunks(distDir)
@@ -98,7 +100,7 @@ export function measureTranslationBytes({ distDir, messages, locales, defaultLoc
     pages[entry] = {}
     for (const locale of locales) {
       const m = measure(locale, rels, tableGroups)
-      pages[entry][locale] = { ...m, url: add(m.url, RUNTIME_BYTES) }
+      pages[entry][locale] = { ...m, url: add(m.url, runtime) }
     }
   }
 
@@ -110,7 +112,7 @@ export function measureTranslationBytes({ distDir, messages, locales, defaultLoc
       ...new Map(Object.values(groups).map((g) => [tableFile(g), g])).values(),
       ...lazy.map((rel) => [rel]),
     ])
-    total[locale] = { ...m, url: add(m.url, RUNTIME_BYTES) }
+    total[locale] = { ...m, url: add(m.url, runtime) }
   }
   const lazyChunks = Object.fromEntries(
     lazy.map((rel) => [rel, Object.fromEntries(locales.map((locale) => [locale, measure(locale, [rel], [[rel]])]))])
@@ -124,7 +126,7 @@ export function measureTranslationBytes({ distDir, messages, locales, defaultLoc
       }]
     })
   )
-  return { estimate: ESTIMATE, pages, total, runtime: RUNTIME_BYTES, lazy, lazyChunks, routes, files }
+  return { estimate: ESTIMATE, pages, total, runtime, lazy, lazyChunks, routes, files }
 }
 
 export const ESTIMATE = 'url mode modelled from a cookie-mode (tokenized) build, gzip level 9'

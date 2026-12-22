@@ -173,6 +173,55 @@ for (const [locale, texts] of [
   })
 }
 
+test('nl: a passed t, an alias and a missing dynamic key show what the server rendered', async ({ page, request }) => {
+  const errors = trackConsole(page)
+  const html = await (await request.get(base + '/nl')).text()
+  const texts = {
+    'passed-t': 'Het verzoek duurde te lang.',
+    'passed-t-key': '1 artikel in je winkelwagen',
+    'alias-t': 'Gesloten',
+    'missing-key': 'errors.unlisted',
+    'missing-dynamic': 'errors.unlisted',
+  }
+  for (const [id, text] of Object.entries(texts)) expect(html).toContain(`data-testid="${id}">${text}<`)
+  await page.goto(base + '/nl')
+  await (await hydrated(page.getByTestId('reason-next'))).click()
+  await expect(page.getByTestId('missing-key')).toHaveText('Je hebt daar geen toegang toe.')
+  await expect(page.getByTestId('missing-dynamic')).toHaveText('Je hebt daar geen toegang toe.')
+  await expect(page.getByTestId('passed-t-key')).toHaveText('2 artikelen in je winkelwagen')
+  await page.getByTestId('reason-next').click()
+  await expect(page.getByTestId('missing-key')).toHaveText('errors.unlisted')
+  for (const id of ['passed-t', 'alias-t', 'missing-dynamic']) await expect(page.getByTestId(id)).toHaveText(texts[id])
+  expect(errors).toEqual([])
+})
+
+for (const [locale, { title, inStock, soldOut }] of Object.entries({
+  en: { title: 'Shop', inStock: 'In stock', soldOut: 'Sold out' },
+  nl: { title: 'Winkel', inStock: 'Op voorraad', soldOut: 'Uitverkocht' },
+})) {
+  test(`${locale}: messages work in every literal position and next to other text`, async ({ page }) => {
+    const errors = trackConsole(page)
+    await page.goto(`${base}/${locale}/literals`)
+    const button = await hydrated(page.getByTestId('literal-title'))
+    await expect(button).toHaveAttribute('title', `${title} (1)`)
+    await button.click()
+    await expect(button).toHaveAttribute('title', `${title} (2)`)
+    await expect(page.getByTestId('literal-link')).toHaveAttribute('href', `/${locale}/shop`)
+    expect(JSON.parse(await page.getByTestId('literal-positions').textContent())).toEqual({
+      returned: title,
+      cases: 'first,second,string',
+      of: [...title].join('-'),
+      in: 'true',
+      key: `${inStock},${soldOut} (x)`,
+      single: `it's "${title}"`,
+      double: '`${' + title + '}` \\ \n\t</script>é\u2028\u00001',
+      several: `${inStock} / ${soldOut} [${locale}]`,
+      leading: `${title}: 2 ${inStock}.`,
+    })
+    expect(errors).toEqual([])
+  })
+}
+
 test('force-dynamic page hydrates in the URL locale and switches by link', async ({ page }) => {
   const errors = trackConsole(page)
   await page.goto(base + '/nl/dynamic')
@@ -183,6 +232,28 @@ test('force-dynamic page hydrates in the URL locale and switches by link', async
   await expect(page.getByTestId('greeting')).toHaveText('Hello, Ada!')
   expect(errors).toEqual([])
 })
+
+for (const [locale, quoted, rich, opens] of [
+  ['en', "It's Ada's {turn}", "It's Ada's turn", /^Opens January 1, 2026 at 1:00\sAM$/],
+  ['nl', "Nu is 't Ada's {beurt}", "Nu is 't Ada's beurt", /^Opent op 1 januari 2026 om 01:00$/],
+]) {
+  test(`${locale}: a browser and a server in different time zones hydrate the same dates and quoting`, async ({ browser }) => {
+    const context = await browser.newContext({ timezoneId: 'America/Los_Angeles' })
+    const page = await context.newPage()
+    const errors = trackConsole(page)
+    for (const path of ['', '/dynamic']) {
+      await page.goto(`${base}/${locale}${path}`)
+      expect(await page.evaluate(() => new Date(1767225600000).getDate())).toBe(31)
+      await (await hydrated(page.getByTestId('cart-add'))).click()
+      await expect(page.getByTestId('cart')).toHaveText(/^1 /)
+      await expect(page.getByTestId('quoted')).toHaveText(quoted)
+      await expect(page.getByTestId('quoted-rich')).toHaveText(rich)
+      await expect(page.getByTestId('opens')).toHaveText(opens)
+    }
+    expect(errors).toEqual([])
+    await context.close()
+  })
+}
 
 test('no sentinel tokens or raw keys in the rendered DOM', async ({ page }) => {
   await page.goto(base + '/nl')

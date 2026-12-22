@@ -2,10 +2,15 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { withDialect } from 'next-dialect/config'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
+const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+const standalone = process.env.STANDALONE === '1'
 
 export default withDialect(
-  { turbopack: { root: path.join(here, '..', '..') } },
+  {
+    turbopack: { root: repoRoot },
+    outputFileTracingRoot: repoRoot,
+    ...(standalone && { output: 'standalone', distDir: '.next-standalone' }),
+  },
   {
     locales: ['en', 'nl'],
     defaultLocale: 'en',
@@ -13,5 +18,6 @@ export default withDialect(
     messagesPattern: '{locale}/messages.json',
     localePrefix: 'always',
     localeSource: 'url',
+    timeZone: 'Europe/Amsterdam',
   }
 )

@@ -57,6 +57,11 @@
     "inbox": "{count, plural, =0 {{name} has no messages} one {{name} has # message from {sender}} other {{name} has # messages from {sender}}}",
     "escapes": "He said: \"don't `break` \\ <this> & that\" — 100% $done"
   },
+  "format": {
+    "quoted": "It''s { name }''s '{turn}'",
+    "rich": "It''s <b>{ name }</b>''s turn",
+    "opens": "Opens {at, date, long} at {at, time, short}"
+  },
   "shop": {
     "title": "Shop",
     "heading": "Shop counter",
