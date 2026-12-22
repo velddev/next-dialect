@@ -47,8 +47,10 @@ function substituteSimple(pattern, params) {
   if (!params) return [pattern]
   return pattern.split(/(\{\w+\})/).map((piece, i) => {
     if (i % 2 === 0) return piece
-    const v = params[piece.slice(1, -1)]
-    return v == null ? piece : typeof v === 'object' ? v : String(v)
+    const name = piece.slice(1, -1)
+    if (!(name in params)) return piece
+    const v = params[name] ?? ''
+    return typeof v === 'object' ? v : String(v)
   })
 }
 

@@ -69,7 +69,7 @@ const server = await startServer({
   name: 'next16-url next start',
   args: (port) => [NEXT_BIN, 'start', '-p', String(port)],
   cwd: root,
-  env: { NODE_ENV: 'production' },
+  env: { NODE_ENV: 'production', TZ: 'Pacific/Kiritimati' },
   readyPath: '/en',
 })
 
@@ -230,6 +230,19 @@ try {
       assert.equal(r.headers['set-cookie'], undefined)
       assert.ok(r.body.toString().includes(segmentTableUrls(manifest, 'nl', '[locale]/dynamic/page')[0]))
       assert.ok(r.body.toString().includes('Per verzoek gerenderd'))
+    }
+  })
+
+  await test('messages follow ICU quoting, and dates use the configured time zone, not the one of the server', async () => {
+    for (const [locale, quoted, opens] of [
+      ['en', 'It&#x27;s Ada&#x27;s {turn}', /Opens January 1, 2026 at 1:00\sAM/g],
+      ['nl', 'Nu is &#x27;t Ada&#x27;s {beurt}', /Opent op 1 januari 2026 om 01:00/g],
+    ]) {
+      const prerendered = (await get(`/${locale}`)).body.toString()
+      const perRequest = (await get(`/${locale}/dynamic`)).body.toString()
+      assert.ok(prerendered.includes(quoted) && perRequest.includes(quoted), quoted)
+      assert.ok(prerendered.match(opens), `${locale} prerendered`)
+      assert.ok(perRequest.match(opens)?.length >= 2, `${locale} per request`)
     }
   })
 

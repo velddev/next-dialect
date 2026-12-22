@@ -14,7 +14,7 @@ export default async function startE2eServers() {
       name: 'e2e ssr',
       args: () => [CLI, 'start'],
       cwd: root,
-      env: { DIALECT_SSR: '1' },
+      env: { DIALECT_SSR: '1', TZ: 'Pacific/Kiritimati' },
       readyPath: '/en/',
     }),
     startServer({

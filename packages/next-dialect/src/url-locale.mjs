@@ -114,9 +114,9 @@ function icuInAnyLocale(keys, catalogs) {
   )
 }
 
-function tableValue(key, value, catalog, icuKeys) {
+function tableValue(key, value, catalog, icuKeys, locale) {
   if (value === undefined || !icuKeys.has(key)) return value
-  return icu.analyze(catalog[key]).ast || value
+  return icu.analyze(catalog[key], locale).ast || value
 }
 
 export function buildLocaleTables({
@@ -150,7 +150,7 @@ export function buildLocaleTables({
       const values = tableKeys(chunkKeys[rel]).map((key) => {
         const { value, error } = tokens.resolveToken(key, { catalog, locale })
         if (error) errors.push(`${locale} ${rel}: ${error}`)
-        return tableValue(key, value, catalog, icuKeys)
+        return tableValue(key, value, catalog, icuKeys, locale)
       })
       own[rel] = tableEntry(rel, values)
       hash.update(rel).update('\0').update(own[rel]).update('\0')

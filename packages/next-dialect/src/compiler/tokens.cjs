@@ -42,9 +42,9 @@ function resolveToken(key, { catalog, locale, allowIcu = true }) {
   if (key === LOCALE_KEY) return { value: locale }
   const msg = catalog[key]
   if (msg === undefined) return { error: `unknown message key "${key}"` }
-  const { kind, ast } = analyze(msg)
+  const { kind, ast, text } = analyze(msg, locale)
   if (kind === 'icu' && !allowIcu) return { error: `ICU token "${key}" in a text-only context` }
-  return { value: kind === 'icu' ? JSON.stringify(ast) : msg }
+  return { value: kind === 'icu' ? JSON.stringify(ast) : text }
 }
 
 function replaceTokens(content, { catalog, locale, escape = jsEscape, allowIcu = true }) {

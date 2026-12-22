@@ -184,6 +184,28 @@ test('force-dynamic page hydrates in the URL locale and switches by link', async
   expect(errors).toEqual([])
 })
 
+for (const [locale, quoted, rich, opens] of [
+  ['en', "It's Ada's {turn}", "It's Ada's turn", /^Opens January 1, 2026 at 1:00\sAM$/],
+  ['nl', "Nu is 't Ada's {beurt}", "Nu is 't Ada's beurt", /^Opent op 1 januari 2026 om 01:00$/],
+]) {
+  test(`${locale}: a browser and a server in different time zones hydrate the same dates and quoting`, async ({ browser }) => {
+    const context = await browser.newContext({ timezoneId: 'America/Los_Angeles' })
+    const page = await context.newPage()
+    const errors = trackConsole(page)
+    for (const path of ['', '/dynamic']) {
+      await page.goto(`${base}/${locale}${path}`)
+      expect(await page.evaluate(() => new Date(1767225600000).getDate())).toBe(31)
+      await (await hydrated(page.getByTestId('cart-add'))).click()
+      await expect(page.getByTestId('cart')).toHaveText(/^1 /)
+      await expect(page.getByTestId('quoted')).toHaveText(quoted)
+      await expect(page.getByTestId('quoted-rich')).toHaveText(rich)
+      await expect(page.getByTestId('opens')).toHaveText(opens)
+    }
+    expect(errors).toEqual([])
+    await context.close()
+  })
+}
+
 test('no sentinel tokens or raw keys in the rendered DOM', async ({ page }) => {
   await page.goto(base + '/nl')
   const body = await page.evaluate(() => document.body.innerText)

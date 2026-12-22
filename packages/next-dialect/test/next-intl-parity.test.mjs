@@ -1,0 +1,213 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { createTranslator } from 'next-intl'
+import { buildLocaleTables } from '../src/url-locale.mjs'
+import { __fmt, __icu } from '../src/runtime/format.js'
+import { __icuRich } from '../src/runtime/rich.js'
+import { __setClientState, t as runtimeT } from '../src/runtime/t.client.js'
+import { __compiled } from '../src/runtime/t.server.js'
+
+const require_ = createRequire(import.meta.url)
+const babel = require_('next/dist/compiled/babel/core')
+const createDialectTransform = require_('../src/compiler/transform.cjs')
+const { neutralizeTokens, replaceTokens } = require_('../src/compiler/tokens.cjs')
+
+const SCRATCH = path.join(os.homedir(), '.cache', 'next-dialect-tests')
+const LOCALES = ['en', 'nl', 'de', 'ar', 'ja']
+const NEW_YEAR_UTC = 1767225600000
+const VALUES = {
+  name: 'Ada',
+  n: 1,
+  count: 3,
+  big: 1234567.891,
+  ratio: 0.256,
+  tier: 'pro',
+  day: NEW_YEAR_UTC,
+  empty: null,
+  user_name: 'ada',
+  prénom: 'Zoë',
+  0: 'zero',
+}
+const TAGS = { b: (chunks) => createElement('b', null, chunks), i: (chunks) => createElement('i', null, chunks) }
+
+const DATE_STYLES = ['', ', short', ', medium', ', long', ', full', ', ::yyyyMMMdd', ', ::EEEEdMMMM', ', ::jmm', ', ::Hmm']
+
+const WITH_VALUES = [
+  "It''s {name} time",
+  "It's {name} time",
+  "''{name}''",
+  "'''{name}'''",
+  "'''' {name}",
+  "'{name}' is {name}",
+  "'{'{name}'}'",
+  "'{literal}' {name}",
+  "Quoted '{braces and ''apostrophes''}' then {name}",
+  "Unclosed '{quote {name}",
+  "'<'b> {name}",
+  'a < {n}',
+  'Hello { name }',
+  'Hello {\n  name\t}',
+  '{name}{name}{ n }',
+  '{user_name} {prénom} {0}',
+  '[{empty}]',
+  "$& $1 {name} \\ \" ` '</script>'",
+  "C''est tout",
+  "{n, plural, one {It''s # '{'thing'}' for { name }} other {They''re # things}}",
+  "{count, plural, one {It''s one} other {They''re { count } '#' # '{things}' for { name }}}",
+  '{count, plural, offset:1 =0 {none} =3 {exactly {name}} other {#}}',
+  '{ n , selectordinal , one {#st} two {#nd} few {#rd} other {#th} }',
+  "{tier, select, pro {It''s { name }''s '{'plan'}'} other {none}}",
+  '{tier, select, pro {{count, plural, one {#} other {# items on {day, date, medium}}}} other {}}',
+  '{big, number} {big, number, integer} {ratio, number, percent}',
+  '{ratio, number, ::percent scale/100} {big, number, ::currency/EUR} {big, number, ::compact-short} {ratio, number, ::.00}',
+  ...DATE_STYLES.map((style) => `On {day, date${style}} for {name}`),
+  ...DATE_STYLES.map((style) => `At { day , time${style} }`),
+]
+
+const WITHOUT_VALUES = [
+  'Plain text',
+  "It's plain",
+  "It''s plain",
+  "'''' ''twice''",
+  "Use '{name}' here",
+  "Use '{two words}' here",
+  "'<'b>",
+  'a < b',
+  '',
+]
+
+const RICH = [
+  "It''s <b>{ name }</b>",
+  "<b>It''s '{'{name}'}'</b> and <i>{count, plural, one {#} other {# ''more''}}</i>",
+  '{tier, select, pro {<b>{day, date, long}</b>} other {none}}',
+  "<b>nested <i>{name}</i></b> '<b>'",
+  "It''s {name}, '{name}'",
+  "''{name}''",
+]
+
+const CATALOG = { values: WITH_VALUES, bare: WITHOUT_VALUES, rich: RICH }
+const keyed = (list) => Object.fromEntries(list.map((message, i) => ['k' + i, message]))
+const messages = Object.fromEntries(Object.entries(CATALOG).map(([group, list]) => [group, keyed(list)]))
+
+const CALLS = Object.entries(CATALOG).flatMap(([group, list]) =>
+  list.flatMap((message, i) => {
+    const key = `${group}.k${i}`
+    const args = group === 'bare' ? '' : ', values'
+    const literal = `t${group === 'rich' ? '.rich' : ''}('${key}'${args})`
+    const template = `t${group === 'rich' ? '.rich' : ''}(\`${group}.k\${${i}}\`${args})`
+    const dynamic = group === 'rich' ? [] : [`t.dynamic('${key}'${args || ', undefined'}, '${group}.')`]
+    return [literal, template, ...dynamic].map((call) => ({ call, key, group, message }))
+  })
+)
+
+const html = (value) => renderToStaticMarkup(createElement('p', null, value))
+const evaluate = (calls, scope) =>
+  new Function(...Object.keys(scope), `return [${calls.join(',\n')}].map((run) => run())`)(...Object.values(scope))
+const asThunks = CALLS.map(({ call }) => `() => ${call}`)
+
+function compileClient(directory) {
+  const filename = path.join(directory, 'Widget.jsx')
+  const { code } = babel.transformSync(`import { t } from 'next-dialect'\nexport const all = [${asThunks.join(',\n')}]`, {
+    filename,
+    configFile: false,
+    babelrc: false,
+    parserOpts: { sourceType: 'module' },
+    plugins: [(api) => createDialectTransform(api, { isServer: false, isProduction: true, filename })],
+  })
+  return code.replace(/^import .*$/gm, '').replace('export const all =', 'return')
+}
+
+function runCompiled(code, values, locale) {
+  const scope = { values, __dialect_fmt: __fmt, __dialect_icu: __icu, __dialect_rich: __icuRich }
+  assert.doesNotMatch(code, /\bt\(|\bt\./, locale)
+  return new Function(...Object.keys(scope), code)(...Object.values(scope)).map((run) => run())
+}
+
+function runFromTables(code, values, locale, directory) {
+  const keys = Object.entries(messages).flatMap(([group, list]) => Object.keys(list).map((k) => `${group}.${k}`)).sort()
+  const rel = 'chunks/widget.js'
+  const built = buildLocaleTables({ chunkKeys: { [rel]: keys }, messages: directory, locales: LOCALES, defaultLocale: 'en' })
+  assert.deepEqual(built.errors, [])
+  const [, table] = JSON.parse(built.entries[locale][rel])
+  const { out, errors } = neutralizeTokens(code, (key) =>
+    key === '@locale' ? JSON.stringify(locale) : `(${JSON.stringify(table[keys.indexOf(key)])})`
+  )
+  assert.deepEqual(errors, [])
+  return runCompiled(out, values, locale)
+}
+
+function nextIntlResults(locale, timeZone, values) {
+  let rendering
+  const translate = createTranslator({
+    locale,
+    messages,
+    timeZone,
+    onError(error) {
+      throw new Error(`next-intl rejects ${rendering}`, { cause: error })
+    },
+  })
+  return CALLS.map(({ key, group, message }) => {
+    rendering = message
+    if (group === 'bare') return translate(key)
+    return group === 'rich' ? translate.rich(key, values) : translate(key, values)
+  })
+}
+
+for (const timeZone of ['America/Los_Angeles', 'Pacific/Kiritimati']) {
+  test(`every message renders what next-intl renders, in the browser and on the server (${timeZone})`, async (t) => {
+    fs.mkdirSync(SCRATCH, { recursive: true })
+    const directory = fs.mkdtempSync(path.join(SCRATCH, 'parity-'))
+    t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+    t.mock.method(console, 'warn', () => {})
+    for (const locale of LOCALES) fs.writeFileSync(path.join(directory, `${locale}.json`), JSON.stringify(messages))
+    Object.assign(process.env, {
+      DIALECT_MESSAGES: directory,
+      DIALECT_DEFAULT: 'en',
+      DIALECT_LOCALES: LOCALES.join(),
+      DIALECT_TIME_ZONE: timeZone,
+      NODE_ENV: 'development',
+    })
+    globalThis.window = {}
+    t.after(() => delete globalThis.window)
+
+    const code = compileClient(directory)
+    const values = { ...VALUES, ...TAGS }
+    for (const locale of LOCALES) {
+      const catalog = Object.fromEntries(
+        Object.entries(messages).flatMap(([group, list]) => Object.entries(list).map(([k, message]) => [`${group}.${k}`, message]))
+      )
+      const substituted = replaceTokens(code, { catalog, locale })
+      assert.deepEqual(substituted.errors, [])
+      __setClientState(locale, __compiled(locale))
+      const rendered = {
+        inlined: runCompiled(substituted.out, values, locale),
+        tables: runFromTables(code, values, locale, directory),
+        server: evaluate(asThunks, { t: runtimeT, values }),
+      }
+      const expected = nextIntlResults(locale, timeZone, values)
+      for (const [side, results] of Object.entries(rendered)) {
+        CALLS.forEach(({ call, message }, i) => {
+          assert.equal(html(results[i]), html(expected[i]), `${locale} ${side} ${call}: ${message}`)
+        })
+      }
+    }
+  })
+}
+
+test('a message with parameters in one locale only keeps its quoting in the others', () => {
+  const { analyze } = require_('../src/compiler/icu.cjs')
+  const shown = (message) => {
+    const { kind, ast, text } = analyze(message, 'en')
+    return __icu(kind === 'icu' ? JSON.stringify(ast) : text, { name: 'Ada' }, 'en')
+  }
+  for (const message of ["Use '{name}'", "C''est tout", "'{two words}'"]) {
+    const expected = createTranslator({ locale: 'en', messages: { message } })('message', { name: 'Ada' })
+    assert.equal(shown(message), expected, message)
+  }
+})

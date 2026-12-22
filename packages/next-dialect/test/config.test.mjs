@@ -344,3 +344,13 @@ test('loader: no catalog stamp in production or outside server segment entries',
   )
   assert.doesNotMatch(component.code, STAMP)
 })
+
+test('timeZone: a zone Intl does not know fails the config, a known one reaches the compiler', () => {
+  for (const timeZone of ['Mars/Olympus', '', null, 60]) {
+    assert.throws(() => withDialect({}, { ...dialect, timeZone }), /timeZone must be an IANA time zone/, String(timeZone))
+  }
+  assert.equal(withDialect({}, { ...dialect, timeZone: 'Asia/Tokyo' })[DIALECT_CONFIG].timeZone, 'Asia/Tokyo')
+  assert.equal(process.env.DIALECT_TIME_ZONE, 'Asia/Tokyo')
+  withDialect({}, dialect)
+  assert.equal(process.env.DIALECT_TIME_ZONE, '')
+})

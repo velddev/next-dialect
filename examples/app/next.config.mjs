@@ -35,6 +35,7 @@ export default withDialect(
     messages: ssr ? FLAT_MESSAGES : './messages',
     messagesPattern: ssr ? '{locale}.json' : '{locale}/messages.json',
     localePrefix: 'always',
+    timeZone: 'Europe/Amsterdam',
     compiler: 'loader', // keeps Next on SWC; 'babel' also available
   }
 )

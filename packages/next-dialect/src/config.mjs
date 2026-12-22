@@ -44,6 +44,16 @@ function withTurbopackRules(userTurbopack = {}, options) {
   }
 }
 
+function assertTimeZone(timeZone) {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone })
+  } catch {
+    throw new Error(
+      `[next-dialect] withDialect: timeZone must be an IANA time zone such as 'Europe/Amsterdam' or 'UTC', got ${JSON.stringify(timeZone)}.`
+    )
+  }
+}
+
 export function withDialect(nextConfig = {}, dialect = {}) {
   const d = {
     locales: dialect.locales || [],
@@ -56,6 +66,7 @@ export function withDialect(nextConfig = {}, dialect = {}) {
     // already run Babel and want the plugin in their own pipeline.
     compiler: dialect.compiler || 'loader',
     types: dialect.types,
+    timeZone: dialect.timeZone,
     localeSource: dialect.localeSource || 'cookie',
     detection: { cookie: 'DIALECT_LOCALE', acceptLanguage: true, ...(dialect.detection || {}) },
   }
@@ -63,6 +74,8 @@ export function withDialect(nextConfig = {}, dialect = {}) {
   if (!['cookie', 'url'].includes(d.localeSource)) {
     throw new Error(`[next-dialect] withDialect: localeSource must be 'cookie' or 'url', got "${d.localeSource}".`)
   }
+
+  if (d.timeZone !== undefined) assertTimeZone(d.timeZone)
 
   process.env.DIALECT_MESSAGES = path.resolve(d.messages)
   process.env.DIALECT_MESSAGES_PATTERN = d.messagesPattern
@@ -72,6 +85,7 @@ export function withDialect(nextConfig = {}, dialect = {}) {
   process.env.DIALECT_PREFIX = d.localePrefix
   process.env.DIALECT_COOKIE = d.detection.cookie
   process.env.DIALECT_LOCALE_SOURCE = d.localeSource
+  process.env.DIALECT_TIME_ZONE = d.timeZone || ''
   process.env.DIALECT_DIST_DIR = path.resolve(nextConfig.distDir || '.next')
   process.env.DIALECT_ASSET_PREFIX = nextConfig.assetPrefix || nextConfig.basePath || ''
   typegen.setupTypes(d)
@@ -97,6 +111,7 @@ export function withDialect(nextConfig = {}, dialect = {}) {
         messages: process.env.DIALECT_MESSAGES,
         locales: d.locales,
         defaultLocale: d.defaultLocale,
+        timeZone: d.timeZone,
         assetPrefix: process.env.DIALECT_ASSET_PREFIX,
         runtimeDistDir: process.env.DIALECT_DIST_DIR,
         staticExport: nextConfig.output === 'export',

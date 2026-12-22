@@ -11,7 +11,7 @@ export default async function startE2eServer() {
     name: 'e2e next16-url next start',
     args: (port) => [NEXT_BIN, 'start', '-p', String(port)],
     cwd: root,
-    env: { NODE_ENV: 'production' },
+    env: { NODE_ENV: 'production', TZ: 'Pacific/Kiritimati' },
     readyPath: '/en',
   })
   process.env.E2E_PORT = String(server.port)

@@ -137,3 +137,37 @@ test('url mode fails the build when the runtime would look for the tables in ano
   await assert.rejects(runHook(t, withDialect({}, dialect('url')), distDir), /Run next from the app folder/)
   assert.deepEqual(snapshot(distDir), before)
 })
+
+function warnings(t) {
+  const warn = t.mock.method(console, 'warn', () => {})
+  return () => warn.mock.calls.map((call) => call.arguments.join(' ')).filter((line) => line.includes('`timeZone`'))
+}
+
+function datedMessages(t) {
+  fs.mkdirSync(SCRATCH, { recursive: true })
+  const messages = fs.mkdtempSync(path.join(SCRATCH, 'dated-'))
+  t.after(() => fs.rmSync(messages, { recursive: true, force: true }))
+  const save = (locale, catalog) => fs.writeFileSync(path.join(messages, `${locale}.json`), JSON.stringify(catalog))
+  save('en', { plain: 'Text', opened: '{n, plural, other {<b>{at, time}</b>}}', closed: 'Closed {at}' })
+  save('nl', { plain: 'Tekst', closed: 'Dicht {at, date}' })
+  return messages
+}
+
+for (const output of [undefined, 'export']) {
+  test(`${output || 'server'} build: date messages without a timeZone are reported in one warning`, async (t) => {
+    const lines = warnings(t)
+    const config = withDialect({ output }, { ...dialect('cookie'), messages: datedMessages(t) })
+    assert.deepEqual(lines(), [])
+    await runHook(t, config, compiledDist(t))
+    assert.equal(lines().length, 1)
+    assert.match(lines()[0], /2 message\(s\).*Affected: opened, closed$/)
+  })
+}
+
+test('no time zone warning when one is set, or when no message formats a date', async (t) => {
+  const lines = warnings(t)
+  const messages = datedMessages(t)
+  await runHook(t, withDialect({}, { ...dialect('cookie'), messages, timeZone: 'UTC' }), compiledDist(t))
+  await runHook(t, withDialect({}, dialect('cookie')), compiledDist(t))
+  assert.deepEqual(lines(), [])
+})

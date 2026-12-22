@@ -9,6 +9,7 @@ export default function DynamicPage() {
     <main>
       <h1>{t('dynamic.title')}</h1>
       <p>{t('dynamic.renderedAt', { time: new Date().toISOString() })}</p>
+      <p data-testid="opens-server">{t('format.opens', { at: 1767225600000 })}</p>
       <Demo />
       <p>
         <a href={`/${other}/dynamic`}>{t('nav.switch')}</a>
