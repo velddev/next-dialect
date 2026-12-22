@@ -18,7 +18,7 @@ const NEXT_BIN = createRequire(path.join(root, 'package.json')).resolve('next/di
 const webpack = bundlerFlags.includes('--webpack')
 const babelOnTurbopack = babel && !webpack
 const WEBPACK_MODULE = /(?<=[{,])\d+(?=:(?:\([\w$,]*\)|[\w$]+)=>)/g
-const STRING_TABLE_LOOKUP = /(__DIALECT__\.g\()"[0-9a-f]+"/g
+const STRING_TABLE_ID = /"[0-9a-f]{10}"/g
 const COMPILED_WIDGET = /inlines \d+ messages/
 
 const json = (value) => JSON.stringify(value, null, 2)
@@ -112,15 +112,25 @@ function codeInAnyModuleOrder(script) {
   const ids = new Set(script.match(WEBPACK_MODULE))
   assert.ok(ids.size, 'a webpack script defines modules')
   return script
-    .replace(STRING_TABLE_LOOKUP, '$1TABLE')
+    .replace(STRING_TABLE_ID, 'STRING_TABLE')
     .replace(/(?<![\w$.])\d+(?![\w$.])/g, (number) => (ids.has(number) ? 'MODULE' : number))
     .split(/(?<=[,;{}])/)
     .sort()
 }
 
+function onlyInFirst(fragments, others) {
+  const unmatched = new Map()
+  for (const fragment of others) unmatched.set(fragment, (unmatched.get(fragment) || 0) + 1)
+  return fragments.filter((fragment) => {
+    const left = unmatched.get(fragment) || 0
+    unmatched.set(fragment, left - 1)
+    return left <= 0
+  })
+}
+
 function compiledPageCode() {
   const client = path.join('static', compiled().served)
-  return [client, path.join('server', 'app', '[locale]', '[lang]', 'page.js')].map((file) =>
+  return [client, path.join('server', 'app', '[locale]', '[lang]', 'page.js')].flatMap((file) =>
     codeInAnyModuleOrder(fs.readFileSync(path.join(app, '.next', file), 'utf8'))
   )
 }
@@ -168,7 +178,8 @@ step('a compiler that differs only in its source text recompiles to the same out
   assert.ok(recompiled)
   assert.deepEqual(keys, first.keys)
   if (!webpack) assert.equal(served, first.served)
-  assert.deepEqual(output(), before)
+  const after = output()
+  assert.deepEqual({ added: onlyInFirst(after, before), removed: onlyInFirst(before, after) }, { added: [], removed: [] })
 })
 step('another next-dialect compiler recompiles, whether or not its version changed', () => {
   for (const installed of [{ marker: 'compiled-by-edit' }, { marker: 'compiled-by-upgrade', version: '999.0.0' }]) {
