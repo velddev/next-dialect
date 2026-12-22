@@ -1,13 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createTranslator } from 'next-intl'
+import { scratchParent } from './scratch.mjs'
 import { buildLocaleTables } from '../src/url-locale.mjs'
+import { neutralizeChunk } from '../src/url-locale-build.mjs'
 import { __fmt, __icu } from '../src/runtime/format.js'
 import { __icuRich } from '../src/runtime/rich.js'
 import { __setClientState, t as runtimeT } from '../src/runtime/t.client.js'
@@ -16,9 +17,9 @@ import { __compiled } from '../src/runtime/t.server.js'
 const require_ = createRequire(import.meta.url)
 const babel = require_('next/dist/compiled/babel/core')
 const createDialectTransform = require_('../src/compiler/transform.cjs')
-const { neutralizeTokens, replaceTokens } = require_('../src/compiler/tokens.cjs')
+const { replaceTokens } = require_('../src/compiler/tokens.cjs')
 
-const SCRATCH = path.join(os.homedir(), '.cache', 'next-dialect-tests')
+const SCRATCH = scratchParent()
 const LOCALES = ['en', 'nl', 'de', 'ar', 'ja']
 const NEW_YEAR_UTC = 1767225600000
 const VALUES = {
@@ -123,23 +124,20 @@ function compileClient(directory) {
   return code.replace(/^import .*$/gm, '').replace('export const all =', 'return')
 }
 
-function runCompiled(code, values, locale) {
-  const scope = { values, __dialect_fmt: __fmt, __dialect_icu: __icu, __dialect_rich: __icuRich }
+function runCompiled(code, values, locale, self) {
+  const scope = { self, values, __dialect_fmt: __fmt, __dialect_icu: __icu, __dialect_rich: __icuRich }
   assert.doesNotMatch(code, /\bt\(|\bt\./, locale)
   return new Function(...Object.keys(scope), code)(...Object.values(scope)).map((run) => run())
 }
 
 function runFromTables(code, values, locale, directory) {
-  const keys = Object.entries(messages).flatMap(([group, list]) => Object.keys(list).map((k) => `${group}.${k}`)).sort()
   const rel = 'chunks/widget.js'
-  const built = buildLocaleTables({ chunkKeys: { [rel]: keys }, messages: directory, locales: LOCALES, defaultLocale: 'en' })
+  const { out, keys, errors } = neutralizeChunk(rel, code)
+  assert.deepEqual(errors, [])
+  const built = buildLocaleTables({ chunkKeys: { [rel]: [...keys] }, messages: directory, locales: LOCALES, defaultLocale: 'en' })
   assert.deepEqual(built.errors, [])
   const [, table] = JSON.parse(built.entries[locale][rel])
-  const { out, errors } = neutralizeTokens(code, (key) =>
-    key === '@locale' ? JSON.stringify(locale) : `(${JSON.stringify(table[keys.indexOf(key)])})`
-  )
-  assert.deepEqual(errors, [])
-  return runCompiled(out, values, locale)
+  return runCompiled(out, values, locale, { __DIALECT__: { g: (id, i) => table[i], L: () => locale } })
 }
 
 function nextIntlResults(locale, timeZone, values) {
