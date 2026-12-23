@@ -25,8 +25,8 @@ test('catalog: fallbacks resolve at load time', () => {
   assert.equal(nl.plain, 'Hallo wereld')
   // Missing from nl.json -> the default locale's text is baked in.
   assert.equal(nl.onlyInEn, 'English only')
-  assert.deepEqual(catalogs.missingKeys(FIXTURES, 'nl', 'en'), ['onlyInEn'])
-  assert.deepEqual(catalogs.missingKeys(FIXTURES, 'en', 'en'), [])
+  assert.deepEqual(catalogs.missingKeys(catalogs.loadLocale(FIXTURES, 'nl'), catalogs.loadLocale(FIXTURES, 'en')), ['onlyInEn'])
+  assert.deepEqual(catalogs.missingKeys(catalogs.loadLocale(FIXTURES, 'en'), catalogs.loadLocale(FIXTURES, 'en')), [])
 })
 
 const LOCALE_FOLDERS = path.join(FIXTURES, 'locale-folders')
@@ -56,7 +56,7 @@ test('locale-folder layout: default-locale fallback is merged per key', () => {
     assert.equal(folderNl['home.title'], 'Welkom')
     assert.equal(folderNl['home.onlyEn'], 'English only')
     assert.equal(folderNl['home.status.closed'], 'Closed')
-    assert.deepEqual(catalogs.missingKeys(LOCALE_FOLDERS, 'nl', 'en'), ['home.onlyEn', 'home.status.closed'])
+    assert.deepEqual(catalogs.missingKeys(catalogs.loadLocale(LOCALE_FOLDERS, 'nl'), catalogs.loadLocale(LOCALE_FOLDERS, 'en')), ['home.onlyEn', 'home.status.closed'])
   })
 })
 

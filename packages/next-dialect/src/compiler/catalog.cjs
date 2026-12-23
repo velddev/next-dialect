@@ -95,10 +95,7 @@ function loadResolved(messagesDir, locale, defaultLocale, pattern) {
 
 // Keys that fell back to the default locale — surfaced as a build report so
 // build-time fallback resolution does not mean silent invisibility.
-function missingKeys(messagesDir, locale, defaultLocale) {
-  if (locale === defaultLocale) return []
-  const base = loadLocale(messagesDir, defaultLocale)
-  const own = loadLocale(messagesDir, locale)
+function missingKeys(own, base) {
   return Object.keys(base).filter((k) => own[k] === undefined)
 }
 

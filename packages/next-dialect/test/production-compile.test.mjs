@@ -370,3 +370,15 @@ test('every build rejects a message holding the sentinel, in the default locale 
     }
   }
 })
+
+test('the checks after compiling load each catalog once and share it', async (t) => {
+  const messages = path.join(compiledDist(t), 'messages')
+  fs.mkdirSync(messages)
+  const locales = ['en', 'nl', 'de', 'fr']
+  for (const locale of locales) fs.writeFileSync(path.join(messages, locale + '.json'), '{"hi":"Hi"}')
+  const load = t.mock.method(catalogs, 'loadLocale')
+  const loadResolved = t.mock.method(catalogs, 'loadResolved')
+  await runHook(t, withDialect({}, { ...dialect('cookie'), locales, messages, timeZone: 'UTC' }), compiledDist(t))
+  assert.deepEqual(load.mock.calls.map((call) => call.arguments[1]), locales)
+  assert.equal(loadResolved.mock.callCount(), 0)
+})

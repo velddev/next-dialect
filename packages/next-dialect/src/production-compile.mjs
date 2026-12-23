@@ -11,10 +11,12 @@ function listKeys(keys) {
   return keys.slice(0, REPORTED_KEYS).join(', ') + (keys.length > REPORTED_KEYS ? ', …' : '')
 }
 
-function assertNoSentinels({ messages, locales, defaultLocale }) {
+function loadCheckedCatalogs({ messages, locales, defaultLocale }) {
+  const checked = new Map()
   for (const locale of new Set([defaultLocale, ...locales])) {
-    catalogs.assertNoSentinel(catalogs.loadLocale(messages, locale), locale)
+    checked.set(locale, catalogs.assertNoSentinel(catalogs.loadLocale(messages, locale), locale))
   }
+  return checked
 }
 
 function warnAboutMachineTimeZone({ messages, locales, defaultLocale, timeZone }) {
@@ -32,9 +34,9 @@ function warnAboutMachineTimeZone({ messages, locales, defaultLocale, timeZone }
   )
 }
 
-function reportMissingKeys({ messages, locales, defaultLocale }) {
+function reportMissingKeys(checked, { locales, defaultLocale }) {
   for (const locale of locales) {
-    const missing = catalogs.missingKeys(messages, locale, defaultLocale)
+    const missing = catalogs.missingKeys(checked.get(locale), checked.get(defaultLocale))
     if (!missing.length) continue
     console.log(`next-dialect: ${locale} is missing ${missing.length} key(s), using ${defaultLocale}: ${listKeys(missing)}`)
   }
@@ -68,10 +70,10 @@ function assertRunFromApp(projectDir) {
 export function productionCompileHook({ localeSource, standalone, runtimeDistDir, userHook, ...settings }) {
   return async function dialectAfterProductionCompile(metadata) {
     brokenMessages.assertNoBrokenMessages({ ...settings, locales: [settings.defaultLocale, ...settings.locales] })
-    assertNoSentinels(settings)
+    const checked = loadCheckedCatalogs(settings)
     warnAboutMachineTimeZone(settings)
     if (standalone) assertRunFromApp(metadata.projectDir)
-    reportMissingKeys(settings)
+    reportMissingKeys(checked, settings)
     if (localeSource === 'url') {
       assertRuntimeReadsDistDir(runtimeDistDir, metadata.distDir)
       await emitUrlLocale({ ...settings, distDir: metadata.distDir })
