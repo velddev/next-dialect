@@ -355,3 +355,30 @@ test('no time zone warning when one is set, or when no message formats a date', 
   await runHook(t, withDialect({}, dialect('cookie')), compiledDist(t))
   assert.deepEqual(lines(), [])
 })
+
+test('every build rejects a message holding the sentinel, in the default locale or another', async (t) => {
+  const clean = { hi: 'Hi' }
+  const poisoned = { hi: 'Hi \u0001' }
+  for (const localeSource of ['cookie', 'url']) {
+    for (const [locale, catalogsByLocale] of [['en', { en: poisoned, nl: clean }], ['nl', { en: clean, nl: poisoned }]]) {
+      const distDir = compiledDist(t)
+      const messages = path.join(distDir, 'messages')
+      fs.mkdirSync(messages)
+      for (const [name, content] of Object.entries(catalogsByLocale)) fs.writeFileSync(path.join(messages, name + '.json'), JSON.stringify(content))
+      const config = withDialect({ distDir }, { ...dialect(localeSource), messages, timeZone: 'UTC' })
+      await assert.rejects(runHook(t, config, distDir), new RegExp(`${locale}: message "hi" contains the compiler sentinel`))
+    }
+  }
+})
+
+test('the checks after compiling load each catalog once and share it', async (t) => {
+  const messages = path.join(compiledDist(t), 'messages')
+  fs.mkdirSync(messages)
+  const locales = ['en', 'nl', 'de', 'fr']
+  for (const locale of locales) fs.writeFileSync(path.join(messages, locale + '.json'), '{"hi":"Hi"}')
+  const load = t.mock.method(catalogs, 'loadLocale')
+  const loadResolved = t.mock.method(catalogs, 'loadResolved')
+  await runHook(t, withDialect({}, { ...dialect('cookie'), locales, messages, timeZone: 'UTC' }), compiledDist(t))
+  assert.deepEqual(load.mock.calls.map((call) => call.arguments[1]), locales)
+  assert.equal(loadResolved.mock.callCount(), 0)
+})

@@ -30,8 +30,39 @@ function localeFile(messagesDir, locale, pattern) {
   return path.join(messagesDir, ...messagesPattern(pattern).split(LOCALE_PLACEHOLDER).join(locale).split('/'))
 }
 
+function readMessageTree(messagesDir, locale, pattern) {
+  return JSON.parse(fs.readFileSync(localeFile(messagesDir, locale, pattern), 'utf8'))
+}
+
 function loadLocale(messagesDir, locale, pattern) {
-  return flatten(JSON.parse(fs.readFileSync(localeFile(messagesDir, locale, pattern), 'utf8')), '')
+  return flatten(readMessageTree(messagesDir, locale, pattern), '')
+}
+
+const isListed = (node, name) => Object.hasOwn(node, name) && Object.prototype.propertyIsEnumerable.call(node, name)
+
+function lastListed(node, found) {
+  const names = Object.keys(node)
+  return found.reduce((last, next) => (names.indexOf(next.name) > names.indexOf(last.name) ? next : last))
+}
+
+function findInBranch(node, key, isUnprefixed) {
+  const found = []
+  const add = (name, message) => message !== undefined && found.push({ name, message })
+  const descend = (name, rest, staysUnprefixed) => {
+    if (!isListed(node, name)) return
+    const child = node[name]
+    if (child && typeof child === 'object') add(name, findInBranch(child, rest, staysUnprefixed))
+  }
+  if (isListed(node, key) && !(node[key] && typeof node[key] === 'object')) add(key, String(node[key]))
+  for (let dot = key.indexOf('.', isUnprefixed ? 1 : 0); dot !== -1; dot = key.indexOf('.', dot + 1)) {
+    descend(key.slice(0, dot), key.slice(dot + 1), false)
+  }
+  if (isUnprefixed) descend('', key, true)
+  return found.length > 1 ? lastListed(node, found).message : found[0]?.message
+}
+
+function findMessage(tree, key) {
+  return key === '__proto__' ? undefined : findInBranch(tree, key, true)
 }
 
 // The compiler marks messages with U+0001. If message text itself contains
@@ -64,10 +95,7 @@ function loadResolved(messagesDir, locale, defaultLocale, pattern) {
 
 // Keys that fell back to the default locale — surfaced as a build report so
 // build-time fallback resolution does not mean silent invisibility.
-function missingKeys(messagesDir, locale, defaultLocale) {
-  if (locale === defaultLocale) return []
-  const base = loadLocale(messagesDir, defaultLocale)
-  const own = loadLocale(messagesDir, locale)
+function missingKeys(own, base) {
   return Object.keys(base).filter((k) => own[k] === undefined)
 }
 
@@ -75,6 +103,8 @@ module.exports = {
   flatten,
   messagesPattern,
   localeFile,
+  readMessageTree,
+  findMessage,
   loadLocale,
   loadResolved,
   assertNoSentinel,
