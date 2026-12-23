@@ -167,8 +167,12 @@ function nextIntlResults(locale, timeZone, values) {
   })
 }
 
-for (const timeZone of ['America/Los_Angeles', 'Pacific/Kiritimati']) {
-  test(`every message renders what next-intl renders, in the browser and on the server (${timeZone})`, async (t) => {
+for (const [timeZone, mode] of [
+  ['America/Los_Angeles', 'development'],
+  ['Pacific/Kiritimati', 'development'],
+  ['Pacific/Kiritimati', 'production'],
+]) {
+  test(`every message renders what next-intl renders, in the browser and on the server (${timeZone}, ${mode})`, async (t) => {
     fs.mkdirSync(SCRATCH, { recursive: true })
     const directory = fs.mkdtempSync(path.join(SCRATCH, 'parity-'))
     t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
@@ -179,7 +183,7 @@ for (const timeZone of ['America/Los_Angeles', 'Pacific/Kiritimati']) {
       DIALECT_DEFAULT: 'en',
       DIALECT_LOCALES: LOCALES.join(),
       DIALECT_TIME_ZONE: timeZone,
-      NODE_ENV: 'development',
+      NODE_ENV: mode,
     })
     globalThis.window = {}
     t.after(() => delete globalThis.window)

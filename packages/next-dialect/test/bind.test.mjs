@@ -13,6 +13,8 @@ register(
 
 const { bind, bindMetadata, bindPage, bindPageMetadata, notFoundDigest, withBoundLocale } = await import('../src/runtime/internal.server.js')
 
+const { __compiled } = await import('../src/runtime/t.server.js')
+const { default: icu } = await import('../src/compiler/icu.cjs')
 const { default: DialectProvider } = await import('../src/runtime/provider.js')
 
 beforeEach(() => {
@@ -115,4 +117,31 @@ test('development explains each unknown segment once', (t) => {
   bind('dev.png')
   assert.equal(warn.mock.callCount(), 1)
   assert.match(warn.mock.calls[0].arguments[0], /"dev\.png" from the \[lang\] segment.*localeParam/)
+})
+
+test('binding a locale compiles no message, and each message compiles once, on its first use in either server render', (t) => {
+  const compile = t.mock.method(icu, 'compileMessage')
+  const keptForever = t.mock.method(icu, 'analyze')
+  bind('en')
+  assert.equal(compile.mock.callCount(), 0)
+  const forClientComponents = globalThis.__DIALECT_MSGS__.en
+  assert.ok(Array.isArray(__compiled('en').plural))
+  assert.equal(forClientComponents.plural, __compiled('en').plural)
+  assert.equal(forClientComponents.plain, 'Hello world')
+  assert.equal(__compiled('en').plain, 'Hello world')
+  assert.equal(__compiled('en').absent, undefined)
+  assert.equal(__compiled('en').toString, undefined)
+  assert.equal(compile.mock.callCount(), 2)
+  assert.equal(keptForever.mock.callCount(), 0)
+})
+
+test('messages compiled on first use equal the whole catalog development compiles', () => {
+  for (const locale of ['en', 'nl']) {
+    const onFirstUse = { ...__compiled(locale) }
+    process.env.NODE_ENV = 'development'
+    const upFront = __compiled(locale)
+    process.env.NODE_ENV = 'production'
+    assert.ok(Object.keys(upFront).length)
+    assert.deepEqual(onFirstUse, upFront)
+  }
 })
