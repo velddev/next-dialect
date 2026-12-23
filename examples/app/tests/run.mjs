@@ -62,9 +62,13 @@ function onlyScript(files, needle) {
 }
 
 const TABLES = path.join('out', '_next', 'static', 'dialect')
-const tablesOf = (locale) => scriptsIn(TABLES).filter((file) => path.relative(path.join(root, TABLES), file).startsWith(locale + '.'))
-const tableWith = (locale, needle) => onlyScript(tablesOf(locale), needle)
-const sameChunk = (locale, table) => tablesOf(locale).find((file) => path.basename(file) === path.basename(table))
+const HASHED_TABLE = /^([a-z]+)\.[0-9a-f]{12}\.js$/
+const FALLBACK_COPY = /^([a-z]+)\.[0-9a-f]{12}\/([0-9a-f]{10})\.js$/
+const tableFiles = (locale, shape) => scriptsIn(TABLES).filter((file) =>
+  path.relative(path.join(root, TABLES), file).split(path.sep).join('/').match(shape)?.[1] === locale)
+const chunksIn = (table) => [...read(table).matchAll(/\["([0-9a-f]{10})",\[/g)].map(([, id]) => id).sort()
+const tableWith = (locale, needle) => onlyScript(tableFiles(locale, HASHED_TABLE), needle)
+const sameChunks = (locale, table) => tableFiles(locale, HASHED_TABLE).find((file) => chunksIn(file).join() === chunksIn(table).join())
 
 const rootMainFiles = JSON.parse(
   fs.readFileSync(path.join(root, '.next', 'build-manifest.json'), 'utf8')
@@ -106,8 +110,22 @@ console.log('\nartifacts (static out/)')
 await test('each locale has its own table for the strings of a page chunk', () => {
   const en = tableWith('en', 'Cycle status')
   const nl = tableWith('nl', 'Wissel status')
-  assert.equal(path.basename(en), path.basename(nl), 'the locales localize different chunks')
+  assert.ok(chunksIn(en).length > 0, 'the page table holds no chunk')
+  assert.deepEqual(chunksIn(en), chunksIn(nl), 'the locales localize different chunks')
   assert.ok(!read(en).includes('Wissel status') && !read(nl).includes('Cycle status'), 'locales bled across tables')
+})
+
+await test('every chunk of a hashed table has a fallback copy with the same strings', () => {
+  for (const locale of ['en', 'nl']) {
+    const tables = tableFiles(locale, HASHED_TABLE)
+    const copies = tableFiles(locale, FALLBACK_COPY)
+    assert.ok(tables.length > 0, `no hashed table for ${locale}`)
+    assert.deepEqual(copies.map((file) => path.basename(file, '.js')).sort(), [...new Set(tables.flatMap(chunksIn))].sort())
+    for (const copy of copies) {
+      const strings = read(copy).match(/\["[0-9a-f]{10}",\[.*\]\]/s)[0].slice(0, -1)
+      assert.ok(tables.some((table) => read(table).includes(strings)), `${copy} differs from the hashed tables`)
+    }
+  }
 })
 
 await test('the build generated message declarations from the default-locale catalog', () => {
@@ -127,14 +145,14 @@ await test('compile-time fallback: the nl table carries the default-locale strin
 await test('lazy chunk isolation: lazy strings only in the table of the lazy chunk', () => {
   const lazy = tableWith('en', 'Lazily loaded')
   assert.notEqual(lazy, tableWith('en', 'Cycle status'), 'lazy strings landed in the page table')
-  assert.ok(read(sameChunk('nl', lazy)).includes('Lazy geladen'), 'nl lazy table not localized')
+  assert.ok(read(sameChunks('nl', lazy)).includes('Lazy geladen'), 'nl lazy table not localized')
 })
 
 await test('complex ICU messages are stored as ASTs in the table of the using chunk', () => {
   const en = tableWith('en', 'Nobody is coming')
   assert.ok(read(en).includes('st place'), 'ordinal branches missing')
   assert.ok(read(en).includes('guests'), 'offset plural branches missing')
-  const nl = read(sameChunk('nl', en))
+  const nl = read(sameChunks('nl', en))
   assert.ok(nl.includes('Er komt niemand'), 'nl offset plural missing')
   assert.ok(nl.includes('don'), 'hostile-chars fallback string missing from the nl table')
 })
@@ -150,7 +168,7 @@ await test('t.dynamic inlines only its bounded namespace, not the catalog', () =
 await test('rich messages are stored as ASTs with their tag nodes', () => {
   const en = tableWith('en', 'privacy notice')
   assert.match(read(en), /\\?"type\\?":8/, 'no tag node in the rich AST')
-  assert.ok(read(sameChunk('nl', en)).includes('privacyverklaring'), 'nl rich message missing')
+  assert.ok(read(sameChunks('nl', en)).includes('privacyverklaring'), 'nl rich message missing')
 })
 
 const COMPILED_TOKEN = /(?:\\u0001|\\x01|\u0001)[@A-Za-z0-9_.$-]+(?:\\u0001|\\x01|\u0001)/

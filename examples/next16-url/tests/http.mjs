@@ -25,11 +25,12 @@ const VARIANTS = {
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const withoutChunkIds = (url) => url.split('#')[0]
 
 function get(urlPath, headers = {}) {
   return new Promise((resolve, reject) => {
     const req = http.get(
-      { host: 'localhost', port: server.port, path: urlPath, headers: { 'accept-encoding': 'identity', ...headers } },
+      { host: 'localhost', port: server.port, path: withoutChunkIds(urlPath), headers: { 'accept-encoding': 'identity', ...headers } },
       (res) => {
         const parts = []
         res.on('data', (d) => parts.push(d))
@@ -84,8 +85,8 @@ try {
   const groupOf = (segment) => Object.keys(manifest.groups).find((entry) => matchesSegment(entry, segment))
   const homeTables = (locale) => segmentTableUrls(manifest, locale, '[locale]/page')
   const lazyRel = chunkWith('lazy.title')
-  const lazyTable = (locale) => manifest.bases[locale] + chunkId(lazyRel) + '.js'
-  const tableBody = (url) => fs.readFileSync(path.join(staticDir, url.replace('/_next/static/', '')), 'utf8')
+  const lazyTable = (locale) => manifest.chunkTables[locale][lazyRel]
+  const tableBody = (url) => fs.readFileSync(path.join(staticDir, withoutChunkIds(url).replace('/_next/static/', '')), 'utf8')
 
   await test('no build artifact under static/ still carries a sentinel token', () => {
     for (const f of jsFiles) {
@@ -112,6 +113,26 @@ try {
     assert.ok(!body.includes('Winkeltoonbank'))
     assert.ok(tableBody(lazyTable('nl')).includes('Lazy geladen'))
     assert.ok(!tableBody(lazyTable('nl')).includes('Hallo'))
+  })
+
+  await test('every chunk with strings has a table of its own hash, and the page tables point at the late ones', () => {
+    const inSegmentTable = new Set(Object.keys(manifest.groups).filter((entry) => /\/(page|layout|template)$/.test(entry)).flatMap((entry) => manifest.groups[entry]))
+    for (const locale of ['en', 'nl']) {
+      const late = Object.keys(manifest.chunkTables[locale])
+      for (const r of withStrings) assert.ok(inSegmentTable.has(r) || late.includes(r), `${r} is only in the fallback folder`)
+      assert.ok(late.includes(lazyRel) && late.includes(chunkWith('notFound.retry')))
+      for (const r of [lazyRel, chunkWith('notFound.retry')]) {
+        const [home] = homeTables(locale)
+        assert.ok(home.split('#')[1].split('-').includes(chunkId(r)), `${home} does not announce ${r}`)
+        assert.ok(tableBody(home).includes(JSON.stringify([chunkId(r), '../' + path.basename(manifest.chunkTables[locale][r], '.js')])), r)
+      }
+    }
+  })
+  await test('a table is named by the hash of its content, and the same strings always give the same name', () => {
+    const urls = ['en', 'nl'].flatMap((locale) => [...Object.values(manifest.tables[locale]), ...Object.values(manifest.chunkTables[locale])])
+    const bodies = new Map(urls.map((url) => [withoutChunkIds(url), tableBody(url)]))
+    assert.equal(new Set(bodies.values()).size, bodies.size)
+    for (const url of bodies.keys()) assert.match(url, /\/dialect\/(en|nl)\.[0-9a-f]{12}\.js$/)
   })
 
   await test('rewritten chunks moved to versioned names; nothing references the tokenized names', () => {

@@ -6,8 +6,10 @@ import {
   chunkLookup,
   manifestPath,
   neutralChunkSource,
+  readChunkImports,
   readSegmentChunks,
   segmentGroups,
+  segmentLateChunks,
   TABLE_DIR,
   tokenizedChunks,
 } from './url-locale.mjs'
@@ -163,11 +165,9 @@ function replaceReferences(distDir, versions) {
   return touched
 }
 
-function originalSegments(distDir, servedAs) {
+function originalNames(servedAs) {
   const original = Object.fromEntries(Object.entries(servedAs).map(([from, to]) => [to, from]))
-  return Object.fromEntries(
-    Object.entries(readSegmentChunks(distDir)).map(([entry, rels]) => [entry, rels.map((rel) => original[rel] || rel)])
-  )
+  return (rel) => original[rel] || rel
 }
 
 export function emitUrlLocaleAssets({ distDir, messages, locales, defaultLocale = locales[0], assetPrefix = '' }) {
@@ -187,8 +187,16 @@ export function emitUrlLocaleAssets({ distDir, messages, locales, defaultLocale 
     if (!versionedName(rel, source)) errors.push(`${rel}: chunk name has no content hash to version`)
     return { rel, source }
   })
-  const groups = segmentGroups(originalSegments(distDir, servedAs), chunkKeys)
-  const built = buildLocaleTables({ chunkKeys, groups, messages, locales, defaultLocale, assetPrefix })
+  const original = originalNames(servedAs)
+  const segments = Object.fromEntries(
+    Object.entries(readSegmentChunks(distDir)).map(([entry, rels]) => [entry, rels.map(original)])
+  )
+  const imports = Object.fromEntries(
+    Object.entries(readChunkImports(distDir)).map(([rel, imported]) => [original(rel), imported.map(original)])
+  )
+  const groups = segmentGroups(segments, chunkKeys)
+  const late = segmentLateChunks(segments, imports, groups, chunkKeys)
+  const built = buildLocaleTables({ chunkKeys, groups, late, messages, locales, defaultLocale, assetPrefix })
   errors.push(...built.errors)
   if (errors.length) {
     throw new Error('[next-dialect] url locale build failed:\n  ' + errors.join('\n  '))
@@ -209,7 +217,8 @@ export function emitUrlLocaleAssets({ distDir, messages, locales, defaultLocale 
     fs.mkdirSync(path.dirname(file), { recursive: true })
     fs.writeFileSync(file, body)
   }
-  const state = { version: REWRITE_VERSION, bases: built.bases, chunks: chunkKeys, groups, servedAs }
+  const { bases, tables, chunkTables } = built
+  const state = { version: REWRITE_VERSION, bases, tables, chunkTables, chunks: chunkKeys, groups, servedAs }
   fs.writeFileSync(manifestFile, JSON.stringify(state, null, 2))
 
   return {

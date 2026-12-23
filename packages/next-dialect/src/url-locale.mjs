@@ -9,6 +9,7 @@ import icu from './compiler/icu.cjs'
 export const DIALECT_GLOBAL = '__DIALECT__'
 export const URL_LOCALE_MANIFEST = 'dialect-url-locale.json'
 export const TABLE_DIR = 'dialect'
+export const TABLE_FORMAT = 'table-2'
 
 const GLOBAL = `self.${DIALECT_GLOBAL}`
 const INIT = `(${GLOBAL}=${GLOBAL}||[])`
@@ -35,19 +36,23 @@ export function tableEntry(rel, values) {
   return `[${JSON.stringify(chunkId(rel))},${JSON.stringify(values).replace(/</g, '\\u003c')}]`
 }
 
-export function tableScript(base, entries) {
-  return `${INIT}.push([${JSON.stringify(base)},${entries.join(',')}]);`
+export function tableScript(locale, entries) {
+  return `${INIT}.push([${JSON.stringify(locale)},${entries.join(',')}]);`
+}
+
+function tableHash(content, format) {
+  return crypto.createHash('sha256').update(format).update('\0').update(content).digest('hex').slice(0, 12)
 }
 
 export function neutralChunkSource(rel, neutral) {
   return tableKeys(neutral.keys).length ? neutral.out + chunkEpilogue(rel) : neutral.out
 }
 
+const SEGMENT_FILE = /\/(page|layout|template)(\.[a-z0-9]+)?$/
+
 export function tableFile(rels) {
   return [...new Set(rels.map(chunkId))].sort().join('-') + '.js'
 }
-
-const SEGMENT_FILE = /\/(page|layout|template)(\.[a-z0-9]+)?$/
 
 export function segmentDir(entry) {
   return entry.replace(SEGMENT_FILE, '')
@@ -62,16 +67,42 @@ export function ancestorEntries(entries, entry) {
   })
 }
 
+const stringChunks = (rels, chunkKeys) => rels.filter((rel) => chunkKeys[rel] && tableKeys(chunkKeys[rel]).length > 0)
+
 export function segmentGroups(segments, chunkKeys) {
   const entries = Object.keys(segments)
-  const hasStrings = (rel) => chunkKeys[rel] && tableKeys(chunkKeys[rel]).length > 0
   const groups = {}
   for (const entry of entries) {
     const inherited = new Set(ancestorEntries(entries, entry).flatMap((a) => segments[a]))
-    const rels = segments[entry].filter((rel) => hasStrings(rel) && !inherited.has(rel)).sort()
+    const rels = stringChunks(segments[entry], chunkKeys).filter((rel) => !inherited.has(rel)).sort()
     if (rels.length) groups[entry] = rels
   }
   return groups
+}
+
+function reachableChunks(rels, imports) {
+  const reached = new Set(rels)
+  for (const rel of reached) for (const imported of imports[rel] || []) reached.add(imported)
+  return reached
+}
+
+export function segmentLateChunks(segments, imports, groups, chunkKeys) {
+  const entries = Object.keys(segments)
+  const boundaries = entries.filter((entry) => !SEGMENT_FILE.test(entry))
+  const reachedFrom = (entry) => {
+    const above = boundaries.filter((boundary) => (segmentDir(entry) + '/').startsWith(path.posix.dirname(boundary) + '/'))
+    return reachableChunks([entry, ...above].flatMap((e) => segments[e]), imports)
+  }
+  const late = {}
+  for (const entry of Object.keys(groups).filter((e) => SEGMENT_FILE.test(e))) {
+    const listed = new Set(segments[entry])
+    for (const ancestor of ancestorEntries(entries, entry)) {
+      for (const rel of groups[ancestor] ? reachedFrom(ancestor) : segments[ancestor]) listed.add(rel)
+    }
+    const rels = stringChunks([...reachedFrom(entry)], chunkKeys).filter((rel) => !listed.has(rel)).sort()
+    if (rels.length) late[entry] = rels
+  }
+  return late
 }
 
 export function manifestPath(distDir) {
@@ -120,19 +151,22 @@ function tableValue(key, value, catalog, icuKeys, locale) {
 export function buildLocaleTables({
   chunkKeys,
   groups = {},
+  late = {},
   messages,
   locales,
   defaultLocale = locales[0],
   assetPrefix = '',
+  tableFormat = TABLE_FORMAT,
 }) {
   const prefix = assetPrefix.replace(/\/$/, '')
-  const rels = Object.keys(chunkKeys)
-    .filter((rel) => tableKeys(chunkKeys[rel]).length)
-    .sort()
+  const rels = stringChunks(Object.keys(chunkKeys), chunkKeys).sort()
+  const lateRels = [...new Set(Object.values(late).flat())].sort()
   const errors = []
   const bases = {}
   const entries = {}
-  const files = []
+  const tables = {}
+  const chunkTables = {}
+  const files = new Map()
   const localeCatalogs = Object.fromEntries(
     locales.map((locale) => [locale, catalogs.loadResolved(messages, locale, defaultLocale)])
   )
@@ -143,7 +177,6 @@ export function buildLocaleTables({
   for (const locale of locales) {
     const catalog = localeCatalogs[locale]
     const own = {}
-    const hash = crypto.createHash('sha256')
     for (const rel of rels) {
       const values = tableKeys(chunkKeys[rel]).map((key) => {
         const { value, error } = tokens.resolveToken(key, { catalog, locale })
@@ -151,20 +184,31 @@ export function buildLocaleTables({
         return tableValue(key, value, catalog, icuKeys, locale)
       })
       own[rel] = tableEntry(rel, values)
-      hash.update(rel).update('\0').update(own[rel]).update('\0')
     }
-    const dir = `${TABLE_DIR}/${locale}.${hash.digest('hex').slice(0, 12)}/`
-    bases[locale] = `${prefix}/_next/static/${dir}`
     entries[locale] = own
-    const written = new Set()
-    for (const group of [...rels.map((rel) => [rel]), ...Object.values(groups)]) {
-      const name = tableFile(group)
-      if (written.has(name)) continue
-      written.add(name)
-      files.push([dir + name, tableScript(bases[locale], group.map((rel) => own[rel]))])
+    const publicDir = `${prefix}/_next/static/${TABLE_DIR}/`
+    const fallbackDir = `${locale}.${tableHash(rels.map((rel) => own[rel]).join('\n'), tableFormat)}/`
+    bases[locale] = publicDir + fallbackDir
+    for (const rel of rels) files.set(`${TABLE_DIR}/${fallbackDir}${tableFile([rel])}`, tableScript(locale, [own[rel]]))
+
+    const addHashedTable = (tableEntries) => {
+      const body = tableScript(locale, tableEntries)
+      const name = `${locale}.${tableHash(body, tableFormat)}`
+      files.set(`${TABLE_DIR}/${name}.js`, body)
+      return name
     }
+    const lateNames = Object.fromEntries(lateRels.map((rel) => [rel, addHashedTable([own[rel]])]))
+    chunkTables[locale] = Object.fromEntries(lateRels.map((rel) => [rel, `${publicDir}${lateNames[rel]}.js`]))
+    tables[locale] = Object.fromEntries(
+      Object.entries(groups).map(([entry, group]) => {
+        const lateGroup = late[entry] || []
+        const pointers = lateGroup.map((rel) => JSON.stringify([chunkId(rel), `../${lateNames[rel]}`]))
+        const name = addHashedTable([...group.map((rel) => own[rel]), ...pointers])
+        return [entry, `${publicDir}${name}.js#${[...group, ...lateGroup].map(chunkId).join('-')}`]
+      })
+    )
   }
-  return { bases, entries, files, errors }
+  return { bases, tables, chunkTables, entries, files: [...files], errors }
 }
 
 function loadClientReferenceManifests(serverAppDir) {
@@ -210,6 +254,32 @@ export function readSegmentChunks(distDir) {
   return segments
 }
 
+const WEBPACK_CHUNK_IDS = /\.push\(\[\[([^\]]*)\]/
+const WEBPACK_IMPORT = /\.e\((\d[\de]*|"[^"]*")\)/g
+const TURBOPACK_IMPORT = /["']((?:[^"'\s]*\/)?static\/chunks\/[^"'\s]+\.js)["']/g
+
+export function readChunkImports(distDir) {
+  const staticDir = path.join(distDir, 'static')
+  const tableDir = path.join(staticDir, TABLE_DIR)
+  const sources = {}
+  for (const file of walk(staticDir)) {
+    if (file.startsWith(tableDir + path.sep) || !file.endsWith('.js')) continue
+    sources[toPosix(path.relative(staticDir, file))] = fs.readFileSync(file, 'utf8')
+  }
+  const chunkOfId = new Map()
+  for (const [rel, source] of Object.entries(sources)) {
+    const ids = source.match(WEBPACK_CHUNK_IDS)
+    for (const id of ids ? ids[1].split(',') : []) chunkOfId.set(id.replace(/"/g, ''), rel)
+  }
+  return Object.fromEntries(
+    Object.entries(sources).map(([rel, source]) => {
+      const byPath = [...source.matchAll(TURBOPACK_IMPORT)].map(([, url]) => chunkRel(url))
+      const byId = [...source.matchAll(WEBPACK_IMPORT)].map(([, id]) => chunkOfId.get(id.replace(/"/g, '')))
+      return [rel, [...new Set([...byPath, ...byId])].filter((imported) => imported !== rel && imported in sources)]
+    })
+  )
+}
+
 export function matchesSegment(entry, segment) {
   return entry === '/' + segment || entry === segment || entry.endsWith('/app/' + segment)
 }
@@ -220,16 +290,18 @@ export function urlLocaleState({ distDir, messages, locales, defaultLocale, asse
   const chunks = {}
   for (const { rel, content } of tokenizedChunks(distDir)) chunks[rel] = [...tokens.tokenKeys(content)].sort()
   if (!Object.keys(chunks).length) return null
-  const groups = segmentGroups(readSegmentChunks(distDir), chunks)
-  const { bases } = buildLocaleTables({ chunkKeys: chunks, groups, messages, locales, defaultLocale, assetPrefix })
-  return { bases, chunks, groups }
+  const segments = readSegmentChunks(distDir)
+  const groups = segmentGroups(segments, chunks)
+  const late = segmentLateChunks(segments, readChunkImports(distDir), groups, chunks)
+  const built = buildLocaleTables({ chunkKeys: chunks, groups, late, messages, locales, defaultLocale, assetPrefix })
+  return { bases: built.bases, tables: built.tables, chunkTables: built.chunkTables, chunks, groups }
 }
 
 export function segmentTableUrls(state, locale, segment) {
-  if (!state || !state.bases[locale]) return []
-  return Object.entries(state.groups)
+  if (!state || !state.tables[locale]) return []
+  return Object.entries(state.tables[locale])
     .filter(([entry]) => matchesSegment(entry, segment))
-    .map(([, rels]) => state.bases[locale] + tableFile(rels))
+    .map(([, url]) => url)
 }
 
 function settingsFromEnv() {
