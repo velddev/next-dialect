@@ -40,16 +40,31 @@ function reportBrokenInDev(locale) {
   reportedAsBroken.set(locale, description)
 }
 
+const runtimeEntry = ({ kind, ast, text }) => (kind === 'icu' ? ast : text)
+
+function compileAll(raw, locale) {
+  return Object.fromEntries(Object.entries(raw).map(([key, msg]) => [key, runtimeEntry(icu.analyze(msg, locale))]))
+}
+
+function compileOnFirstUse(raw, locale) {
+  const compiled = new Map()
+  return new Proxy(raw, {
+    get(target, key) {
+      if (compiled.has(key)) return compiled.get(key)
+      if (!Object.hasOwn(target, key)) return undefined
+      const entry = runtimeEntry(icu.compileMessage(target[key], locale))
+      compiled.set(key, entry)
+      return entry
+    },
+  })
+}
+
 export function __compiled(locale) {
   const version = catalogVersion(locale)
   const cached = catalogs.get(locale)
   if (cached && cached.version === version) return cached.messages
   const raw = catalogs_.loadResolved(messagesDir(), locale, defaultLocale())
-  const messages = {}
-  for (const [key, msg] of Object.entries(raw)) {
-    const { kind, ast, text } = icu.analyze(msg, locale)
-    messages[key] = kind === 'icu' ? ast : text
-  }
+  const messages = process.env.NODE_ENV === 'development' ? compileAll(raw, locale) : compileOnFirstUse(raw, locale)
   catalogs.set(locale, { version, messages })
   reportBrokenInDev(locale)
   return messages

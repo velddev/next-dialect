@@ -84,7 +84,7 @@ function runtimePattern(ast) {
   return substituted.join() === names.join() ? { kind: names.length ? 'params' : 'static', text } : null
 }
 
-function compileMessage(msg, locale, timeZone) {
+function compileMessage(msg, locale, timeZone = process.env.DIALECT_TIME_ZONE) {
   let ast
   try {
     ast = parseMessage(msg, locale)
@@ -122,4 +122,4 @@ function analyze(msg, locale) {
   return cache.get(id)
 }
 
-module.exports = { parseMessage, analyze }
+module.exports = { parseMessage, compileMessage, analyze }
