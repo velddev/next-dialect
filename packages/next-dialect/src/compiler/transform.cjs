@@ -531,13 +531,15 @@ function createDialectTransform(api, options = {}) {
             )
           }
           const bytes = entries.reduce((n, k) => n + k.length + String(catalog[k]).length + 6, 0)
-          console.warn(
-            `[next-dialect] t.dynamic(${prefix ? `…, "${prefix}"` : '…'}) inlines ${entries.length} messages (~${(
-              bytes / 1024
-            ).toFixed(1)}KB before compression) into ${
-              (state.filename || '').split(/[\\/]/).pop() || 'this chunk'
-            }.`
-          )
+          if (options.reportsInlinedCatalog !== false) {
+            console.warn(
+              `[next-dialect] t.dynamic(${prefix ? `…, "${prefix}"` : '…'}) inlines ${entries.length} messages (~${(
+                bytes / 1024
+              ).toFixed(1)}KB before compression) into ${
+                (state.filename || '').split(/[\\/]/).pop() || 'this chunk'
+              }.`
+            )
+          }
           // Keys stay full so callers pass the same key they would to t().
           const lookup = lookupOrKey(callPath, state, tokenObject(entries, 0, 0), keyArg)
           const icu = ensureImport(callPath, state, '__icu', '__dialect_icu', PKG + '/format')

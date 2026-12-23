@@ -1,0 +1,12 @@
+{
+  "shop": { "name": "Winkel" },
+  "basket": {
+    "title": "Mandje",
+    "greeting": "Hallo {name}",
+    "count": "{count, plural, one {# appel} other {# appels}}",
+    "terms": "Lees de <link>voorwaarden</link>",
+    "picked": "Geplukt om {when, time, short}",
+    "added": "Toegevoegd",
+    "kind": { "sweet": "Zoet", "sour": "Zuur" }
+  }
+}

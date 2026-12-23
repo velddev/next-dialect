@@ -11,6 +11,7 @@ import { __icu } from 'next-dialect/format'
 // @ts-expect-error
 import { bind } from 'next-dialect/internal'
 import { createUrlLocaleProxy, type UrlLocaleProxy } from 'next-dialect/url-proxy'
+import { dialectJest, dialectVitest } from 'next-dialect/testing'
 import { chunkId, matchesSegment, segmentTableUrls, currentUrlLocaleState } from 'next-dialect/url-locale'
 
 const config = withDialect(
@@ -69,3 +70,11 @@ const matches: boolean = matchesSegment('/[locale]/page', '[locale]/page')
 export { output, asNext, transpiled, rules, id, urls, matches }
 
 export { __icu, bind }
+
+const jestConfig: () => Promise<{ testEnvironment: string }> = dialectJest(async () => ({ testEnvironment: 'jsdom' }), { dir: 'apps/web' })
+dialectJest({ testEnvironment: 'jsdom' })
+const vitestPlugin: { name: string } = dialectVitest()
+// @ts-expect-error
+dialectVitest({ locale: 'nl' })
+
+export { jestConfig, vitestPlugin }
