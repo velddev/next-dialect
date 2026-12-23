@@ -1,8 +1,10 @@
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { register } from 'node:module'
+import { scratchParent } from './scratch.mjs'
 
 register(
   'data:text/javascript,' +
@@ -131,17 +133,94 @@ test('binding a locale compiles no message, and each message compiles once, on i
   assert.equal(__compiled('en').plain, 'Hello world')
   assert.equal(__compiled('en').absent, undefined)
   assert.equal(__compiled('en').toString, undefined)
-  assert.equal(compile.mock.callCount(), 2)
+  assert.equal(compile.mock.callCount(), 1)
   assert.equal(keptForever.mock.callCount(), 0)
 })
 
 test('messages compiled on first use equal the whole catalog development compiles', () => {
   for (const locale of ['en', 'nl']) {
-    const onFirstUse = { ...__compiled(locale) }
+    const production = __compiled(locale)
     process.env.NODE_ENV = 'development'
     const upFront = __compiled(locale)
     process.env.NODE_ENV = 'production'
     assert.ok(Object.keys(upFront).length)
-    assert.deepEqual(onFirstUse, upFront)
+    for (const [key, entry] of Object.entries(upFront)) assert.deepEqual(production[key], entry, key)
+  }
+})
+
+function useMessages(t, files) {
+  fs.mkdirSync(scratchParent(), { recursive: true })
+  const dir = fs.mkdtempSync(path.join(scratchParent(), 'messages-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  for (const [file, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
+    fs.writeFileSync(path.join(dir, file), typeof content === 'string' ? content : JSON.stringify(content))
+  }
+  Object.assign(process.env, { DIALECT_MESSAGES: dir, DIALECT_DEFAULT: 'xa', DIALECT_LOCALES: '' })
+  const read = t.mock.method(fs, 'readFileSync')
+  return () => read.mock.calls.map((call) => path.relative(dir, call.arguments[0])).filter((file) => !file.startsWith('..'))
+}
+
+test('the default catalog is read once per process, and only when a locale lacks a key', (t) => {
+  const reads = useMessages(t, {
+    'xa/messages.json': { nested: { both: 'default', onlyDefault: 'from {name}' } },
+    'xb/messages.json': { nested: { both: 'b' } },
+    'xc/messages.json': { nested: { both: 'c' } },
+  })
+  process.env.DIALECT_MESSAGES_PATTERN = '{locale}/messages.json'
+  bind('xb')
+  bind('xc')
+  assert.equal(__compiled('xb')['nested.both'], 'b')
+  assert.equal(globalThis.__DIALECT_MSGS__.xc['nested.both'], 'c')
+  assert.deepEqual(reads(), ['xb/messages.json', 'xc/messages.json'])
+  assert.equal(__compiled('xb')['nested.onlyDefault'], 'from {name}')
+  assert.equal(globalThis.__DIALECT_MSGS__.xc['nested.onlyDefault'], 'from {name}')
+  assert.equal(__compiled('xb').absent, undefined)
+  bind('xa')
+  assert.equal(__compiled('xa')['nested.both'], 'default')
+  assert.deepEqual(reads(), ['xb/messages.json', 'xc/messages.json', 'xa/messages.json'])
+})
+
+test('inherited names and symbols are not messages, and messages without ICU syntax skip the parser', (t) => {
+  useMessages(t, { 'xa.json': {}, 'xd.json': '{"constructor":"own","__proto__":"hidden","plain":"a > b # c","quoted":"it\'\'s","broken":"Hi {","n":5,"off":null,"list":["x",false]}' })
+  const compile = t.mock.method(icu, 'compileMessage')
+  const messages = __compiled('xd')
+  assert.equal(messages.constructor, 'own')
+  assert.equal(messages.plain, 'a > b # c')
+  assert.deepEqual([messages.n, messages.off, messages['list.0'], messages['list.1']], ['5', 'null', 'x', 'false'])
+  for (const key of ['__proto__', 'toString', 'hasOwnProperty', 'list', 'list.length', Symbol.iterator]) assert.equal(messages[key], undefined)
+  assert.equal(compile.mock.callCount(), 0)
+  assert.equal(messages.quoted, "it's")
+  assert.equal(messages.broken, 'Hi {')
+  assert.equal(compile.mock.callCount(), 2)
+})
+
+function outcome(run) {
+  try {
+    return run()
+  } catch (error) {
+    return { thrown: error.message }
+  }
+}
+
+test('skipping the parser never changes a message', (t) => {
+  const alphabet = ['a', "'", '{', '}', '<', '>', '#', '\ud800']
+  const longer = (texts) => texts.flatMap((text) => alphabet.map((char) => text + char))
+  const texts = ['']
+  for (let last = texts, length = 1; length <= 4; length++) texts.push(...(last = longer(last)))
+  useMessages(t, { 'xa.json': {}, 'xg.json': texts })
+  const messages = __compiled('xg')
+  texts.forEach((text, i) => {
+    const parsed = outcome(() => icu.compileMessage(text, 'xg'))
+    const expected = parsed.kind === 'icu' ? parsed.ast : parsed.text
+    assert.deepEqual(outcome(() => messages[i]), parsed.thrown ? parsed : expected, JSON.stringify(text))
+  })
+})
+
+test("a locale's own missing or invalid file fails when it is bound, and again on the next request", (t) => {
+  useMessages(t, { 'xa.json': {}, 'xe.json': '{ "a": ' })
+  for (let request = 0; request < 2; request++) {
+    assert.throws(() => bind('xe'), SyntaxError)
+    assert.throws(() => bind('xf'), { code: 'ENOENT' })
   }
 })

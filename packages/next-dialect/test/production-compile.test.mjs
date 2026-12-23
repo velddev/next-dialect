@@ -355,3 +355,18 @@ test('no time zone warning when one is set, or when no message formats a date', 
   await runHook(t, withDialect({}, dialect('cookie')), compiledDist(t))
   assert.deepEqual(lines(), [])
 })
+
+test('every build rejects a message holding the sentinel, in the default locale or another', async (t) => {
+  const clean = { hi: 'Hi' }
+  const poisoned = { hi: 'Hi \u0001' }
+  for (const localeSource of ['cookie', 'url']) {
+    for (const [locale, catalogsByLocale] of [['en', { en: poisoned, nl: clean }], ['nl', { en: clean, nl: poisoned }]]) {
+      const distDir = compiledDist(t)
+      const messages = path.join(distDir, 'messages')
+      fs.mkdirSync(messages)
+      for (const [name, content] of Object.entries(catalogsByLocale)) fs.writeFileSync(path.join(messages, name + '.json'), JSON.stringify(content))
+      const config = withDialect({ distDir }, { ...dialect(localeSource), messages, timeZone: 'UTC' })
+      await assert.rejects(runHook(t, config, distDir), new RegExp(`${locale}: message "hi" contains the compiler sentinel`))
+    }
+  }
+})

@@ -166,6 +166,45 @@ test('__icu accepts a raw pattern too (the dev/runtime path)', () => {
 
 // --- the hole this suite exists to catch -----------------------------------
 
+const MESSAGE_TREES = [
+  { a: { b: 'nested' }, 'a.b': 'dotted' },
+  { 'a.b': 'dotted', a: { b: 'nested' } },
+  { 'a.b': { c: 'first' }, a: { 'b.c': 'second', b: { c: 'third' } } },
+  { a: { b: { c: 'first' }, 'b.c': 'second' }, 'a.b.c': { d: 'deeper' } },
+  { b: 'late', 2: 'two', 1: { 0: 'one' }, '1.0': 'dotted one' },
+  { '': { a: 'unprefixed', '': 'empty' }, a: { '': 'trailing', '.x': 'dots' }, '.a': 'leading' },
+  { a: '', '': { a: { b: 'late' } }, 'a.': { b: 'double' }, 'a..b': 1 },
+  { list: ['x', ['y', null], { z: true }], 'list.0': 'dotted', empty: {}, none: [] },
+  JSON.parse('{"__proto__":"dropped","a":{"__proto__":"kept","constructor":"kept"},"constructor":{"name":"n"}}'),
+  JSON.parse('{"__proto__":{"x":"nested"},"":{"__proto__":"dropped"}}'),
+  ['top', { level: 'array' }],
+]
+
+function candidateKeys(tree) {
+  const names = new Set(['', 'length', 'toString', '__proto__', 'absent'])
+  ;(function collect(node) {
+    if (!node || typeof node !== 'object') return
+    for (const [name, child] of Object.entries(node)) {
+      names.add(name)
+      collect(child)
+    }
+  })(tree)
+  const joined = (heads) => heads.flatMap((head) => [...names].map((name) => head + '.' + name))
+  const pairs = joined([...names])
+  return new Set([...names, ...pairs, ...joined(pairs)])
+}
+
+test('looking up one message finds exactly what flattening the whole catalog would', () => {
+  for (const tree of MESSAGE_TREES) {
+    const flat = catalogs.flatten(tree, '')
+    const keys = new Set([...candidateKeys(tree), ...Object.keys(flat)])
+    for (const key of keys) {
+      const expected = Object.hasOwn(flat, key) ? flat[key] : undefined
+      assert.equal(catalogs.findMessage(tree, key), expected, `${JSON.stringify(key)} in ${JSON.stringify(tree)}`)
+    }
+  }
+})
+
 test('catalog content containing the sentinel is rejected, not silently mangled', () => {
   const poisoned = { evil: 'before' + tokens.TOKEN_CHAR + 'plain' + tokens.TOKEN_CHAR + 'after' }
   assert.throws(

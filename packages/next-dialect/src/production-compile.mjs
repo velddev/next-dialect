@@ -11,6 +11,12 @@ function listKeys(keys) {
   return keys.slice(0, REPORTED_KEYS).join(', ') + (keys.length > REPORTED_KEYS ? ', …' : '')
 }
 
+function assertNoSentinels({ messages, locales, defaultLocale }) {
+  for (const locale of new Set([defaultLocale, ...locales])) {
+    catalogs.assertNoSentinel(catalogs.loadLocale(messages, locale), locale)
+  }
+}
+
 function warnAboutMachineTimeZone({ messages, locales, defaultLocale, timeZone }) {
   if (timeZone) return
   const dated = new Set()
@@ -62,6 +68,7 @@ function assertRunFromApp(projectDir) {
 export function productionCompileHook({ localeSource, standalone, runtimeDistDir, userHook, ...settings }) {
   return async function dialectAfterProductionCompile(metadata) {
     brokenMessages.assertNoBrokenMessages({ ...settings, locales: [settings.defaultLocale, ...settings.locales] })
+    assertNoSentinels(settings)
     warnAboutMachineTimeZone(settings)
     if (standalone) assertRunFromApp(metadata.projectDir)
     reportMissingKeys(settings)
