@@ -64,8 +64,16 @@ function describeProblem({ message, location }) {
   return location ? `${problem} at character ${location.start.offset + 1}` : problem
 }
 
+function isTextWithoutTags(msg, locale) {
+  try {
+    return parseMessage(msg, locale, { ignoreTag: true }).every((n) => n.type === LITERAL)
+  } catch {
+    return false
+  }
+}
+
 function isTextWithUnpairedTags(msg, locale, error) {
-  return TAG_ERRORS.has(error.message) && parseMessage(msg, locale, { ignoreTag: true }).every((n) => n.type === LITERAL)
+  return TAG_ERRORS.has(error.message) && isTextWithoutTags(msg, locale)
 }
 
 function intlOptions({ type, style }, timeZone) {

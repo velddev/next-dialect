@@ -40,6 +40,8 @@ const BROKEN = {
   '{n, plural, other {a} other {b}}': /duplicate plural argument selector/,
   '{day, date, ::YYYY}': /patterns are not supported, use `y`/,
   'Read the <link>terms, {name}': /a tag is never closed at character 10/,
+  '<a{': /a tag is malformed at character 1/,
+  'Hi </{}': /closing tag does not match an opening tag at character 4/,
 }
 
 test('valid ICU, quoting included, and text with unpaired tags are not reported', (t) => {
@@ -52,6 +54,26 @@ for (const [message, problem] of Object.entries(BROKEN)) {
     const settings = catalogs(t, { en: { message } })
     assert.match(broken.describeBrokenMessages(settings), problem)
     assert.throws(() => broken.assertNoBrokenMessages(settings), problem)
+  })
+}
+
+test('a malformed tag with a broken argument is listed with its file and key beside the other broken messages', (t) => {
+  const settings = catalogs(t, { en: { tag: 'Hi <a{', bye: 'Bye {', fine: 'Hi' } })
+  assert.deepEqual(reported(settings), ['en tag', 'en bye'])
+  assert.throws(() => broken.assertNoBrokenMessages(settings), /en\.json \(en\) "tag": a tag is malformed at character 4 in "Hi <a\{"/)
+})
+
+for (const environment of ['production', 'development']) {
+  test(`${environment} renders the source of a malformed tag with a broken argument, like any broken message`, (t) => {
+    const { messages } = catalogs(t, { en: { tag: 'Hi <a{', bye: 'Bye {' } })
+    const previous = { ...process.env }
+    t.after(() => (process.env = previous))
+    Object.assign(process.env, { NODE_ENV: environment, DIALECT_MESSAGES: messages, DIALECT_DEFAULT: 'en' })
+    delete process.env.DIALECT_MESSAGES_PATTERN
+    t.mock.method(console, 'error', () => {})
+    const locale = `en-${environment}`
+    fs.copyFileSync(path.join(messages, 'en.json'), path.join(messages, `${locale}.json`))
+    assert.deepEqual({ ...__compiled(locale) }, { tag: 'Hi <a{', bye: 'Bye {' })
   })
 }
 
