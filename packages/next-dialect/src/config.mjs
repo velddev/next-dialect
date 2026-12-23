@@ -124,6 +124,10 @@ export function withDialect(nextConfig = {}, dialect = {}) {
     transpilePackages: [...new Set([...(nextConfig.transpilePackages || []), 'next-dialect'])],
     compiler: {
       ...nextConfig.compiler,
+      define: {
+        ...nextConfig.compiler?.define,
+        'process.env.DIALECT_TURBOPACK_CHUNKS': nextConfig.turbopack?.chunkLoadingGlobal || 'TURBOPACK',
+      },
       defineServer: { ...nextConfig.compiler?.defineServer, ...compiledSettings(settings) },
       runAfterProductionCompile: productionCompileHook({
         localeSource: d.localeSource,
