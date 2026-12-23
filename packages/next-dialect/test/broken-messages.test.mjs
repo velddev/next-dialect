@@ -39,9 +39,9 @@ const BROKEN = {
   '{n, plurals, other {#}}': /invalid argument type at character 5/,
   '{n, plural, other {a} other {b}}': /duplicate plural argument selector/,
   '{day, date, ::YYYY}': /patterns are not supported, use `y`/,
-  'Read the <link>terms, {name}': /a tag is never closed at character 10/,
-  '<a{': /a tag is malformed at character 1/,
-  'Hi </{}': /closing tag does not match an opening tag at character 4/,
+  'Read the <link>terms, {name}': /a tag is never closed at character 10 in/,
+  '<a{': /a tag is malformed at character 1, and a "\{" has no matching "\}" at character 3 in/,
+  'Hi </{}': /closing tag does not match an opening tag at character 4, and "\{\}" names no argument at character 6 in/,
 }
 
 test('valid ICU, quoting included, and text with unpaired tags are not reported', (t) => {
@@ -60,7 +60,7 @@ for (const [message, problem] of Object.entries(BROKEN)) {
 test('a malformed tag with a broken argument is listed with its file and key beside the other broken messages', (t) => {
   const settings = catalogs(t, { en: { tag: 'Hi <a{', bye: 'Bye {', fine: 'Hi' } })
   assert.deepEqual(reported(settings), ['en tag', 'en bye'])
-  assert.throws(() => broken.assertNoBrokenMessages(settings), /en\.json \(en\) "tag": a tag is malformed at character 4 in "Hi <a\{"/)
+  assert.throws(() => broken.assertNoBrokenMessages(settings), /en\.json \(en\) "tag": a tag is malformed at character 4, and a "\{" has no matching "\}" at character 6 in "Hi <a\{"/)
 })
 
 for (const environment of ['production', 'development']) {
@@ -76,6 +76,11 @@ for (const environment of ['production', 'development']) {
     assert.deepEqual({ ...__compiled(locale) }, { tag: 'Hi <a{', bye: 'Bye {' })
   })
 }
+
+test('a quoted brace beside a tag fault is not named as a second fault', (t) => {
+  const settings = catalogs(t, { en: { terms: "Set '<{' {name}</b>" } })
+  assert.match(broken.describeBrokenMessages(settings), /"terms": a closing tag does not match an opening tag at character 16 in/)
+})
 
 test('an unpaired tag is broken where another locale has the message as rich text', (t) => {
   const settings = catalogs(t, {

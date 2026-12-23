@@ -64,16 +64,19 @@ function describeProblem({ message, location }) {
   return location ? `${problem} at character ${location.start.offset + 1}` : problem
 }
 
-function isTextWithoutTags(msg, locale) {
+function parseIgnoringTags(msg, locale) {
   try {
-    return parseMessage(msg, locale, { ignoreTag: true }).every((n) => n.type === LITERAL)
-  } catch {
-    return false
+    return { isPlainText: parseMessage(msg, locale, { ignoreTag: true }).every((n) => n.type === LITERAL), errors: [] }
+  } catch (error) {
+    return { isPlainText: false, errors: [error] }
   }
 }
 
-function isTextWithUnpairedTags(msg, locale, error) {
-  return TAG_ERRORS.has(error.message) && isTextWithoutTags(msg, locale)
+function explainRejection(msg, locale, error) {
+  const { isPlainText, errors } = TAG_ERRORS.has(error.message)
+    ? parseIgnoringTags(msg, locale)
+    : { isPlainText: false, errors: [] }
+  return { problem: [error, ...errors].map(describeProblem).join(', and '), isPlainText }
 }
 
 function intlOptions({ type, style }, timeZone) {
@@ -103,8 +106,7 @@ function compileMessage(msg, locale, timeZone = process.env.DIALECT_TIME_ZONE) {
       text: msg,
       formatsDates: false,
       hasTags: false,
-      problem: describeProblem(error),
-      isPlainText: isTextWithUnpairedTags(msg, locale, error),
+      ...explainRejection(msg, locale, error),
     }
   }
   let formatsDates = false
