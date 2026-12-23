@@ -1,10 +1,10 @@
-import fs from 'node:fs'
 import path from 'node:path'
 import catalogs from './compiler/catalog.cjs'
 import icu from './compiler/icu.cjs'
 import { traceRuntimeFiles } from './output-trace.mjs'
 
 const REPORTED_KEYS = 8
+const MAY_FORMAT_DATE = /,[\s\u0085\u200e\u200f]*(?:date|time)/
 
 function listKeys(keys) {
   return keys.slice(0, REPORTED_KEYS).join(', ') + (keys.length > REPORTED_KEYS ? ', …' : '')
@@ -15,7 +15,7 @@ function warnAboutMachineTimeZone({ messages, locales, defaultLocale, timeZone }
   const dated = new Set()
   for (const locale of locales) {
     for (const [key, message] of Object.entries(catalogs.loadResolved(messages, locale, defaultLocale))) {
-      if (icu.analyze(message, locale).formatsDates) dated.add(key)
+      if (MAY_FORMAT_DATE.test(message) && icu.analyze(message, locale).formatsDates) dated.add(key)
     }
   }
   if (!dated.size) return
@@ -34,14 +34,7 @@ function reportMissingKeys({ messages, locales, defaultLocale }) {
 }
 
 async function emitUrlLocale({ staticExport, ...settings }) {
-  const [{ emitUrlLocaleAssets }, { measureTranslationBytes }] = await Promise.all([
-    import('./url-locale-build.mjs'),
-    import('./url-locale-measure.mjs'),
-  ])
-  const estimate = await measureTranslationBytes(settings)
-  if (Object.keys(estimate.files.chunks).length) {
-    fs.writeFileSync(path.join(settings.distDir, 'dialect-url-estimate.json'), JSON.stringify(estimate, null, 2))
-  }
+  const { emitUrlLocaleAssets } = await import('./url-locale-build.mjs')
   const report = emitUrlLocaleAssets(settings)
   console.log(
     `next-dialect: ${report.neutralized} chunk(s) made locale-neutral, ${report.tables} ` +

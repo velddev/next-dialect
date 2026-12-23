@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'
@@ -33,6 +34,7 @@ const {
   URL_LOCALE_MANIFEST,
 } = await import('../src/url-locale.mjs')
 const { emitUrlLocaleAssets, neutralizeChunk, versionedName } = await import('../src/url-locale-build.mjs')
+const { measureTranslationBytes } = await import('../src/url-locale-measure.mjs')
 const { installUrlTables } = await import('../src/runtime/url-tables.js')
 const { createUrlLocaleProxy } = await import('../src/url-proxy.mjs')
 const { createDialectProxy } = await import('../src/next-proxy.mjs')
@@ -689,6 +691,29 @@ test('emit: a change in one of the chunks sharing a hash renames all of them', (
     return servedAs
   })
   assert.notEqual(served[0][HOME], served[1][HOME])
+})
+
+test('the byte estimate of a tokenized build predicts the chunks, segment tables and lazy tables that emit writes', async () => {
+  const chunks = {
+    'chunks/0aaaaaaaaaaa1.js': `x("\\x01plain\\x01","\\x01@locale\\x01")`,
+    'chunks/0bbbbbbbbbbb1.js': `y("\\x01plural\\x01")`,
+  }
+  const lazy = { 'chunks/0ccccccccccc1.js': `z("\\x01plain\\x01")` }
+  const distDir = fakeBuild({
+    ...Object.fromEntries(Object.entries({ ...chunks, ...lazy }).map(([rel, source]) => ['static/' + rel, source])),
+    'server/app/[locale]/page_client-reference-manifest.js': rscManifest('/[locale]/page', {
+      entryJSFiles: { '[project]/app/[locale]/page': Object.keys(chunks).map((rel) => 'static/' + rel) },
+    }),
+  })
+  const { files } = await measureTranslationBytes(settings(distDir))
+  emitUrlLocaleAssets(settings(distDir))
+  const { servedAs } = urlLocaleState(settings(distDir))
+  const digest = (rel) => crypto.createHash('sha256').update(fs.readFileSync(path.join(distDir, 'static', rel))).digest('hex')
+  assert.deepEqual(Object.keys(files.chunks).sort(), Object.keys({ ...chunks, ...lazy }))
+  for (const [rel, { sha256 }] of Object.entries(files.chunks)) assert.equal(digest(servedAs[rel]), sha256, rel)
+  assert.equal(Object.keys(files.tables).length, 2 * LOCALES.length)
+  for (const [url, { sha256 }] of Object.entries(files.tables)) assert.equal(digest(url.replace('/_next/static/', '')), sha256, url)
+  fs.rmSync(distDir, { recursive: true })
 })
 
 test('emit: a reference to a renamed chunk that does not exist fails the build', () => {

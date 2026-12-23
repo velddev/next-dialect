@@ -21,7 +21,7 @@ function importGraph(entry, seen = new Set()) {
 test('require() loads every module the config imports, statically or on demand, as next.config.ts does', () => {
   const graph = [...importGraph(path.join(SRC, 'config.mjs'))]
   const names = graph.map((file) => path.relative(SRC, file))
-  for (const name of ['production-compile.mjs', 'url-locale-build.mjs', 'url-locale-measure.mjs']) {
+  for (const name of ['production-compile.mjs', 'url-locale-build.mjs']) {
     assert.ok(names.includes(name), `${name} is missing from ${names}`)
   }
   for (const file of graph) assert.doesNotThrow(() => require_(file), path.relative(SRC, file))
