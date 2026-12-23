@@ -5,8 +5,9 @@ import path from 'node:path'
 import { once } from 'node:events'
 import { createRequire } from 'node:module'
 import { Session } from 'node:inspector/promises'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { scratchParent } from './scratch.mjs'
+import { buildLocaleTables, segmentTableUrls } from '../src/url-locale.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const FIXTURE = path.join(HERE, 'fixtures', 'types')
@@ -274,4 +275,31 @@ test('a template over a 5,000-key namespace costs a bounded amount of type-check
       assert.ok(spent[work] <= budget, `${keys} keys took ${spent[work]} ${work}, over the budget of ${budget}`)
     }
   }
+})
+
+async function loadTypedModule(name) {
+  const ts = require_('typescript')
+  const source = fs.readFileSync(path.join(HERE, 'types', `${name}.ts`), 'utf8')
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  })
+  const file = path.join(SCRATCH, `${name}.mjs`)
+  fs.writeFileSync(file, outputText)
+  return import(pathToFileURL(file).href)
+}
+
+test('a url locale state built from the declared type works with segmentTableUrls', async () => {
+  const { state } = await loadTypedModule('url-locale-state')
+  assert.deepEqual(segmentTableUrls(state, 'en', '[locale]/page'), [state.tables.en['/[locale]/page']])
+  assert.deepEqual(segmentTableUrls(state, 'nl', '[locale]/page'), [])
+})
+
+test('buildLocaleTables takes the declared options and returns exactly the declared fields', async () => {
+  const { tableOptions, localeTables } = await loadTypedModule('url-locale-state')
+  const build = (options) => buildLocaleTables({ ...tableOptions, ...options, messages: FIXTURE })
+  const built = build({})
+  assert.deepEqual(built.errors, [])
+  assert.deepEqual(Object.keys(built).sort(), Object.keys(localeTables).sort())
+  assert.deepEqual(Object.keys(built.chunkTables.en), tableOptions.late['/[locale]/page'])
+  assert.notEqual(built.tables.en['/[locale]/page'], build({ tableFormat: 'other-format' }).tables.en['/[locale]/page'])
 })

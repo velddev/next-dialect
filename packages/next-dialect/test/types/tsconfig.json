@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "files": ["dialect-messages.d.ts", "dialect.tsx", "entries.ts"]
+  "files": ["dialect-messages.d.ts", "dialect.tsx", "entries.ts", "url-locale-state.ts"]
 }
