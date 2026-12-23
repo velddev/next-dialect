@@ -69,12 +69,14 @@ async function checkVariant(browser, { name, assetPrefix }) {
   assert.equal(built.status, 0, built.stdout + built.stderr)
   const manifest = JSON.parse(fs.readFileSync(path.join(distDir, 'dialect-url-locale.json'), 'utf8'))
   const tablesOf = (url) => segmentTableUrls(manifest, 'nl', PAGES[url])
+  const tableBody = (url) =>
+    fs.readFileSync(path.join(distDir, 'static', 'dialect', path.basename(new URL(url, 'http://localhost').pathname)), 'utf8')
   const stringKeys = (chunk) => manifest.chunks[chunk].filter((key) => key !== '@locale')
   const notFoundChunks = Object.keys(manifest.chunks).filter((chunk) => stringKeys(chunk).includes('notFound.retry'))
-  const notFoundTables = notFoundChunks.map((chunk) => `${manifest.bases.nl}${chunkId(chunk)}.js`)
+  const notFoundTables = notFoundChunks.map((chunk) => manifest.chunkTables.nl[chunk])
   const preloadedKeys = (url) =>
     Object.keys(manifest.chunks)
-      .filter((chunk) => tablesOf(url).some((table) => path.basename(table, '.js').split('-').includes(chunkId(chunk))))
+      .filter((chunk) => tablesOf(url).some((table) => tableBody(table).includes(`["${chunkId(chunk)}",[`)))
       .flatMap(stringKeys)
   const server = await startServer({
     name: `next16-url ${name}`,
@@ -83,7 +85,7 @@ async function checkVariant(browser, { name, assetPrefix }) {
     env,
     readyPath: '/en',
   })
-  const absolute = (url) => new URL(url, server.url).href
+  const absolute = (url) => new URL(url, server.url).href.split('#')[0]
   try {
     for (const url of Object.keys(PAGES)) {
       await step(`${url}: the HTML names its segment table and only existing files, with the deployment id`, async () => {

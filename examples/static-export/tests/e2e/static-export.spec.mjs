@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test'
 import { SITES } from '../sites.mjs'
 
-const TABLE = /\/_next\/static\/dialect\/(en|nl)\.[0-9a-f]+\/[0-9a-f-]+\.js$/
+const TABLE = /\/_next\/static\/dialect\/(en|nl)\.[0-9a-f]+(?:\/[0-9a-f]+)?\.js$/
+const FALLBACK_TABLE = /\/dialect\/(en|nl)\.[0-9a-f]+\//
 const TEXT = {
   en: {
     greeting: 'Hello, Grace!',
@@ -45,7 +46,8 @@ function track(page) {
     return tables.filter((_, i) => bodies[i].includes(text)).map((table) => table.locale)
   }
   const tableLocales = () => [...new Set(tables.map((table) => table.locale))].sort()
-  return { problems, tableLocales, tablesHolding }
+  const fallbacks = () => tables.map((table) => table.pathname).filter((pathname) => FALLBACK_TABLE.test(pathname))
+  return { problems, tableLocales, tablesHolding, fallbacks }
 }
 
 async function greets(page, locale) {
@@ -72,13 +74,14 @@ for (const { name, mount, portVariable } of SITES) {
       })
 
       test(`${locale}: a lazy chunk fetches only its own table`, async ({ page }) => {
-        const { problems, tableLocales, tablesHolding } = track(page)
+        const { problems, tableLocales, tablesHolding, fallbacks } = track(page)
         await page.goto(home(locale))
         const toggle = await hydrated(page.getByRole('button', { name: text.lazyToggle }))
         expect(await tablesHolding(text.lazy)).toEqual([])
         await toggle.click()
         await expect(page.getByTestId('lazy-panel')).toContainText(text.lazy)
         expect(await tablesHolding(text.lazy)).toEqual([locale])
+        expect(fallbacks()).toEqual([])
         expect(tableLocales()).toEqual([locale])
         expect(problems).toEqual([])
       })

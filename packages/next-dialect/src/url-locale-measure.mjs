@@ -6,11 +6,13 @@ import { fileURLToPath } from 'node:url'
 import {
   ancestorEntries,
   buildLocaleTables,
+  TABLE_DIR,
+  chunkId,
   neutralChunkSource,
+  readChunkImports,
   readSegmentChunks,
   segmentGroups,
-  tableFile,
-  tableScript,
+  segmentLateChunks,
 } from './url-locale.mjs'
 import { scanTokenizedChunks } from './url-locale-build.mjs'
 
@@ -47,7 +49,11 @@ export async function measureTranslationBytes({ distDir, messages, locales, defa
   const chunkKeys = Object.fromEntries(chunks.map((c) => [c.rel, [...c.neutral.keys].sort()]))
   const segments = readSegmentChunks(distDir)
   const groups = segmentGroups(segments, chunkKeys)
-  const built = buildLocaleTables({ chunkKeys, groups, messages, locales, defaultLocale, assetPrefix })
+  const late = segmentLateChunks(segments, readChunkImports(distDir), groups, chunkKeys)
+  const built = buildLocaleTables({ chunkKeys, groups, late, messages, locales, defaultLocale, assetPrefix })
+  const tableBodies = new Map(built.files)
+  const segmentTable = (locale, entry) => built.tables[locale][entry]
+  const chunkTable = (locale, rel) => built.chunkTables[locale][rel] || `${built.bases[locale]}${chunkId(rel)}.js`
 
   const localeCatalogs = locales.map((locale) => [locale, catalogs.loadResolved(messages, locale, defaultLocale)])
   const code = {}
@@ -72,21 +78,21 @@ export async function measureTranslationBytes({ distDir, messages, locales, defa
     }
   }
 
-  const tableCost = (locale, rels) => {
-    const url = built.bases[locale] + tableFile(rels)
-    const body = tableScript(built.bases[locale], rels.map((rel) => built.entries[locale][rel]))
-    files.tables[url] = predict(body)
+  const tableCost = (url) => {
+    const [address] = url.split('#')
+    const body = tableBodies.get(address.slice(address.lastIndexOf(`/${TABLE_DIR}/`) + 1))
+    files.tables[address] = predict(body)
     const reference = `<script src="${url}" async=""></script>:HL["${url}","script"]`
     return { raw: len(body) + len(reference), gzip: gz(body) + gz(reference) - EMPTY_GZIP }
   }
 
-  const measure = (locale, rels, tableGroups) => ({
+  const measure = (locale, rels, tableUrls) => ({
     chunks: rels.length,
-    tables: tableGroups.length,
+    tables: tableUrls.length,
     lookups: rels.reduce((n, rel) => n + code[rel].lookups, 0),
     cookie: rels.reduce((acc, rel) => add(acc, code[rel][locale]), zero()),
-    url: tableGroups.reduce(
-      (acc, group) => add(acc, tableCost(locale, group)),
+    url: tableUrls.reduce(
+      (acc, url) => add(acc, tableCost(url)),
       rels.reduce((acc, rel) => add(acc, code[rel].url), zero())
     ),
   })
@@ -96,10 +102,10 @@ export async function measureTranslationBytes({ distDir, messages, locales, defa
   for (const entry of entries.filter(isPage)) {
     const route = [...ancestorEntries(entries, entry), entry]
     const rels = [...new Set(route.flatMap((e) => segments[e]))].filter((rel) => code[rel])
-    const tableGroups = route.filter((e) => groups[e]).map((e) => groups[e])
+    const tabled = route.filter((e) => groups[e])
     pages[entry] = {}
     for (const locale of locales) {
-      const m = measure(locale, rels, tableGroups)
+      const m = measure(locale, rels, tabled.map((e) => segmentTable(locale, e)))
       pages[entry][locale] = { ...m, url: add(m.url, runtime) }
     }
   }
@@ -109,20 +115,20 @@ export async function measureTranslationBytes({ distDir, messages, locales, defa
   const total = {}
   for (const locale of locales) {
     const m = measure(locale, Object.keys(code), [
-      ...new Map(Object.values(groups).map((g) => [tableFile(g), g])).values(),
-      ...lazy.map((rel) => [rel]),
+      ...new Set(Object.keys(groups).map((entry) => segmentTable(locale, entry))),
+      ...lazy.map((rel) => chunkTable(locale, rel)),
     ])
     total[locale] = { ...m, url: add(m.url, runtime) }
   }
   const lazyChunks = Object.fromEntries(
-    lazy.map((rel) => [rel, Object.fromEntries(locales.map((locale) => [locale, measure(locale, [rel], [[rel]])]))])
+    lazy.map((rel) => [rel, Object.fromEntries(locales.map((locale) => [locale, measure(locale, [rel], [chunkTable(locale, rel)])]))])
   )
   const routes = Object.fromEntries(
     entries.filter(isPage).map((entry) => {
       const route = [...ancestorEntries(entries, entry), entry]
       return [entry, {
         chunks: [...new Set(route.flatMap((e) => segments[e]))].filter((rel) => code[rel]),
-        tables: route.filter((e) => groups[e]).map((e) => tableFile(groups[e])),
+        tables: Object.fromEntries(locales.map((locale) => [locale, route.filter((e) => groups[e]).map((e) => segmentTable(locale, e))])),
       }]
     })
   )

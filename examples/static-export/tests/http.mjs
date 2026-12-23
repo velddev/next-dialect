@@ -98,6 +98,16 @@ async function checkSite(site) {
     }
   })
 
+  await test(label('pages name hashed tables, which point at the hashed table of the lazy chunk'), () => {
+    for (const locale of LOCALES) {
+      const home = tableUrls(locale + '.html')
+      for (const url of home) assert.match(url, new RegExp(`/dialect/${locale}\\.[0-9a-f]{12}\\.js$`))
+      const pointed = home.flatMap((url) => [...read(url.slice(mount.length + 1)).matchAll(/"\.\.\/([^"/]+)"/g)].map(([, name]) => `_next/static/dialect/${name}.js`))
+      for (const rel of pointed) assert.ok(tables.includes(rel), rel)
+      assert.ok(pointed.some((rel) => read(rel).includes(TEXT[locale].lazy)))
+    }
+  })
+
   await test(label('chunks are shared by every locale and hold lookups, not text'), () => {
     const chunkUrls = (rel) => assetUrls(rel).filter((url) => !url.includes('/dialect/')).sort()
     for (const page of PAGES) assert.deepEqual(chunkUrls(`en${page}.html`), chunkUrls(`nl${page}.html`))

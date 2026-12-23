@@ -26,10 +26,11 @@ const {
   chunkEpilogue,
   chunkId,
   neutralChunkSource,
+  readChunkImports,
   readSegmentChunks,
   segmentGroups,
+  segmentLateChunks,
   segmentTableUrls,
-  tableFile,
   urlLocaleState,
   URL_LOCALE_MANIFEST,
 } = await import('../src/url-locale.mjs')
@@ -57,6 +58,12 @@ class FakeScript {
   constructor(src) {
     this.src = src
     this.listeners = {}
+  }
+  get src() {
+    return this.resolved
+  }
+  set src(url) {
+    this.resolved = url.replace(/[^/]+\/\.\.\//g, '')
   }
   getAttribute(name) {
     return name === 'src' ? this.src : null
@@ -89,7 +96,7 @@ function clock() {
   }
 }
 
-function browser(lang, { listed = [], finished = [], readyState = 'interactive' } = {}) {
+function browser(lang, { listed = [], downloaded = {}, readyState = 'interactive' } = {}) {
   const appended = []
   const { advance, active, ...timerApi } = clock()
   const captured = {}
@@ -108,9 +115,9 @@ function browser(lang, { listed = [], finished = [], readyState = 'interactive' 
     documentElement: { lang },
     addEventListener: listen(captured),
     head: { appendChild: (script) => appended.push(attach(script)) },
-    querySelectorAll: (selector) => {
-      const prefix = selector.match(/\^="([^"]*)"/)[1]
-      return head.filter((script) => script.src.startsWith(prefix))
+    querySelector: (selector) => {
+      const parts = [...selector.matchAll(/\*="([^"]*)"/g)].map(([, part]) => part)
+      return head.find((script) => parts.every((part) => script.src.includes(part))) || null
     },
     createElement: () => new FakeScript(''),
   }
@@ -118,7 +125,7 @@ function browser(lang, { listed = [], finished = [], readyState = 'interactive' 
   const ctx = {
     console: { error: (message) => reported.push(message) },
     ...timerApi,
-    performance: { getEntriesByName: (src) => (finished.includes(src) ? [{ name: src }] : []) },
+    performance: { getEntriesByName: (src) => (src in downloaded ? [{ name: src, responseStatus: downloaded[src] }] : []) },
     document,
     addEventListener: listen(windowListeners),
   }
@@ -189,7 +196,7 @@ test('neutralized chunk + its table evaluate to exactly what substitution inline
   }
 })
 
-test('tables: content-hashed per locale, asset prefix applied, no raw "<"', () => {
+test('tables: fallback folder hashed per locale, asset prefix applied, no raw "<"', () => {
   const chunkKeys = { 'chunks/a.js': ['script', 'plain'], 'chunks/b.js': ['params'] }
   const a = buildLocaleTables({ chunkKeys, messages: FIXTURES, locales: LOCALES, assetPrefix: '/base/' })
   const b = buildLocaleTables({
@@ -205,7 +212,7 @@ test('tables: content-hashed per locale, asset prefix applied, no raw "<"', () =
   assert.ok(a.files.every(([, body]) => !body.includes('<') && body.startsWith('(self.__DIALECT__=')))
 })
 
-test('tables: a chunk only changes its own locale base when its strings change', () => {
+test('tables: the fallback folder only changes when the strings of a chunk change', () => {
   const build = (keys) =>
     buildLocaleTables({ chunkKeys: { 'chunks/a.js': keys }, messages: FIXTURES, locales: LOCALES }).bases
   assert.deepEqual(build(['plain']), build(['plain', '@locale']))
@@ -242,11 +249,113 @@ test('segment groups: a segment ships its own string chunks, minus what its layo
     '/[locale]/page': ['chunks/home.js'],
     '/[locale]/shop/page': ['chunks/home.js', 'chunks/shop.js'],
   })
-  const state = { bases: { en: '/_next/static/dialect/en.x/' }, groups }
-  assert.deepEqual(segmentTableUrls(state, 'en', '[locale]/shop/page'), [
-    '/_next/static/dialect/en.x/' + tableFile(groups['/[locale]/shop/page']),
-  ])
+  const state = buildLocaleTables({ chunkKeys, groups, messages: FIXTURES, locales: LOCALES })
+  const [url, ...others] = segmentTableUrls(state, 'en', '[locale]/shop/page')
+  assert.deepEqual(others, [])
+  assert.match(url, /^\/_next\/static\/dialect\/en\.[0-9a-f]{12}\.js#/)
+  assert.equal(url.split('#')[1], groups['/[locale]/shop/page'].map(chunkId).join('-'))
   assert.deepEqual(segmentTableUrls(state, 'fr', '[locale]/page'), [])
+})
+
+const LAYOUT = '/[locale]/layout'
+const HOME_PAGE = '/[locale]/page'
+const SHOP_PAGE = '/[locale]/shop/page'
+
+test('late chunks: a segment points at what it can import and at its boundaries, minus what a layout table already points at', () => {
+  const chunkKeys = Object.fromEntries(
+    ['nav', 'home', 'shop', 'dialog', 'nested', 'menu', 'missing'].map((name) => [`${name}.js`, ['plain']])
+  )
+  const segments = {
+    [LAYOUT]: ['nav.js'],
+    [HOME_PAGE]: ['nav.js', 'home.js'],
+    [SHOP_PAGE]: ['nav.js', 'shop.js'],
+    '/[locale]/not-found': ['nav.js', 'missing.js'],
+    '/[locale]/shop/error': ['nav.js', 'home.js'],
+  }
+  const imports = {
+    'nav.js': ['menu.js'],
+    'home.js': ['loader.js', 'menu.js', 'nav.js'],
+    'loader.js': ['dialog.js'],
+    'dialog.js': ['nested.js', 'home.js'],
+  }
+  const late = (keys) => segmentLateChunks(segments, imports, segmentGroups(segments, keys), keys)
+  assert.deepEqual(late(chunkKeys), {
+    [LAYOUT]: ['menu.js', 'missing.js'],
+    [HOME_PAGE]: ['dialog.js', 'nested.js'],
+    [SHOP_PAGE]: ['dialog.js', 'home.js', 'nested.js'],
+  })
+  const { 'nav.js': _, ...withoutLayoutStrings } = chunkKeys
+  assert.deepEqual(late(withoutLayoutStrings)[HOME_PAGE], ['dialog.js', 'menu.js', 'missing.js', 'nested.js'])
+  assert.equal(late(withoutLayoutStrings)[LAYOUT], undefined)
+})
+
+test('chunk imports are read from Turbopack paths and from webpack chunk ids', () => {
+  const distDir = fakeBuild({
+    'static/chunks/0page.js': 'e.v(t=>Promise.all(["static/chunks/0lazy.js","static/chunks/gone.js"].map(t=>e.l(t))))',
+    'static/chunks/0lazy.js': 'x()',
+    'static/chunks/app/page-1.js': '"use strict";(self.webpackChunk_N_E=self.webpackChunk_N_E||[]).push([[7],{1:(e,t,s)=>{Promise.all([s.e(5e3),s.e(12)]).then(s.bind(s,3));s.e(99)}}])',
+    'static/chunks/5000.2.js': '(self.webpackChunk_N_E=self.webpackChunk_N_E||[]).push([[5e3],{}])',
+    'static/chunks/panel.3.js': '(self.webpackChunk_N_E=self.webpackChunk_N_E||[]).push([[12,13],{}])',
+  })
+  const imports = readChunkImports(distDir)
+  assert.deepEqual(imports['chunks/0page.js'], ['chunks/0lazy.js'])
+  assert.deepEqual(imports['chunks/app/page-1.js'], ['chunks/5000.2.js', 'chunks/panel.3.js'])
+  assert.deepEqual(imports['chunks/0lazy.js'], [])
+  fs.rmSync(distDir, { recursive: true })
+})
+
+function translatedApp() {
+  const messages = { nav: 'Nav', home: 'Home', shop: 'Shop', dialog: 'Dialog', orphan: 'Orphan' }
+  const dir = fakeBuild({ 'nl.json': '{}' })
+  const chunkKeys = Object.fromEntries(Object.keys(messages).map((key) => [`${key}.js`, [key]]))
+  const groups = { [LAYOUT]: ['nav.js'], [HOME_PAGE]: ['home.js'], [SHOP_PAGE]: ['shop.js'] }
+  const late = { [HOME_PAGE]: ['dialog.js'] }
+  const build = (changed = {}, options = {}) => {
+    fs.writeFileSync(path.join(dir, 'en.json'), JSON.stringify({ ...messages, ...changed }))
+    const built = buildLocaleTables({ chunkKeys, groups, late, messages: dir, locales: ['en'], ...options })
+    assert.deepEqual(built.errors, [])
+    return { ...built, urls: { ...built.tables.en, ...built.chunkTables.en } }
+  }
+  return { build, remove: () => fs.rmSync(dir, { recursive: true }) }
+}
+
+test('tables: changing one message changes only the URLs of the tables that hold it or point at it', () => {
+  const { build, remove } = translatedApp()
+  const before = build().urls
+  const changedBy = (change) => {
+    const after = build(change).urls
+    return Object.keys(before).filter((name) => before[name] !== after[name]).sort()
+  }
+  assert.deepEqual(Object.keys(before).sort(), [LAYOUT, HOME_PAGE, SHOP_PAGE, 'dialog.js'].sort())
+  assert.deepEqual(changedBy({}), [])
+  assert.deepEqual(changedBy({ shop: 'Store' }), [SHOP_PAGE])
+  assert.deepEqual(changedBy({ nav: 'Menu' }), [LAYOUT])
+  assert.deepEqual(changedBy({ dialog: 'Popup' }), [HOME_PAGE, 'dialog.js'].sort())
+  assert.deepEqual(changedBy({ orphan: 'Alone' }), [])
+  assert.notEqual(build({ orphan: 'Alone' }).bases.en, build().bases.en)
+  remove()
+})
+
+test('tables: another table format changes every URL although the strings are the same', () => {
+  const { build, remove } = translatedApp()
+  const [before, after] = [build(), build({}, { tableFormat: 'another' })]
+  assert.deepEqual(after.entries, before.entries)
+  for (const name of Object.keys(before.urls)) assert.notEqual(after.urls[name], before.urls[name], name)
+  assert.notEqual(after.bases.en, before.bases.en)
+  remove()
+})
+
+test('tables: every URL a table or the manifest names is a written file of bounded name length', () => {
+  const { build, remove } = translatedApp()
+  const { tables, chunkTables, bases, files } = build()
+  const written = new Map(files)
+  const fileOf = (url) => url.split('#')[0].replace('/_next/static/', '')
+  for (const url of [...Object.values(tables.en), ...Object.values(chunkTables.en)]) assert.ok(written.has(fileOf(url)), url)
+  const pointers = JSON.parse(written.get(fileOf(tables.en[HOME_PAGE])).match(/push\((.*)\);$/)[1]).filter(([, target]) => typeof target === 'string' && target.startsWith('../'))
+  assert.deepEqual(pointers.map(([id]) => id), [chunkId('dialog.js')])
+  assert.equal(path.posix.join(bases.en, pointers[0][1] + '.js'), chunkTables.en['dialog.js'])
+  for (const name of written.keys()) assert.ok(path.posix.basename(name).length <= 32, name)
+  remove()
 })
 
 function readError(ctx, code) {
@@ -260,7 +369,9 @@ function readError(ctx, code) {
 
 const EN = '/_next/static/dialect/en.1/'
 const NL = '/_next/static/dialect/nl.1/'
-const table = (base, id, values) => `(self.__DIALECT__=self.__DIALECT__||[]).push([${JSON.stringify(base)},[${JSON.stringify(id)},${JSON.stringify(values)}]])`
+const localeOf = (base) => base.match(/\/dialect\/(\w+)\./)[1]
+const table = (base, id, values) => `(self.__DIALECT__=self.__DIALECT__||[]).push([${JSON.stringify(localeOf(base))},[${JSON.stringify(id)},${JSON.stringify(values)}]])`
+const listedTable = (...ids) => `/_next/static/dialect/nl.5e6.js#${ids.join('-')}`
 const read = (ctx, id = 'abc') => vm.runInContext(`self.__DIALECT__.g(${JSON.stringify(id)},0)`, ctx)
 
 test('runtime: a lookup before its table arrives is a loud error React can suspend on, then resolves', async () => {
@@ -312,8 +423,8 @@ test('runtime: a same-document locale switch never shows the old locale, even wh
 })
 
 test('runtime: a preinit table that already 404ed before hydration falls back to the chunk table', async () => {
-  const listed = NL + 'abc-def.js'
-  const { ctx, appended, install, serve } = browser('nl', { listed: [listed], finished: [listed] })
+  const listed = listedTable('abc', 'def')
+  const { ctx, appended, install, serve } = browser('nl', { listed: [listed], downloaded: { [listed]: 404 } })
   vm.runInContext(`self.__DIALECT__=["abc"]`, ctx)
   install('nl', NL)
   assert.deepEqual(appended.map((s) => s.src), [NL + 'abc.js'])
@@ -343,7 +454,7 @@ const settlement = async (thenable) => {
 }
 
 test('runtime: a preinit table that errors is replaced by the chunk tables, once', () => {
-  const { ctx, appended, head, install, finishPageLoad } = browser('nl', { listed: [NL + 'abc-def.js'] })
+  const { ctx, appended, head, install, finishPageLoad } = browser('nl', { listed: [listedTable('abc', 'def')] })
   announce(ctx, 'abc', 'def')
   install('nl', NL)
   assert.deepEqual(appended, [])
@@ -355,12 +466,46 @@ test('runtime: a preinit table that errors is replaced by the chunk tables, once
   assert.match(failure(ctx), /abc\.js failed to load/)
 })
 
-test('runtime: a table holding one chunk is retried from another address', () => {
-  const { ctx, appended, head, reported, install, serve } = browser('nl', { listed: [NL + 'abc.js'] })
+const pointAt = (id, target) => `(self.__DIALECT__=self.__DIALECT__||[]).push(["nl",["def",["Thuis"]],["${id}","../nl.${target}"]])`
+const LATE = '/_next/static/dialect/nl.77.js'
+
+test('runtime: a late chunk is fetched from the hashed address its segment table names, then once more', () => {
+  const { ctx, appended, install, serve } = browser('nl', { readyState: 'complete' })
+  vm.runInContext(pointAt('abc', '77'), ctx)
+  install('nl', NL)
+  announce(ctx, 'abc')
+  assert.deepEqual(srcs(appended), [LATE])
+  appended[0].fire('error')
+  assert.deepEqual(srcs(appended), [LATE, LATE + '?1'])
+  serve(appended[1], table(NL, 'abc', ['Hallo']))
+  assert.equal(read(ctx), 'Hallo')
+})
+
+test('runtime: a late chunk that runs before its segment table waits for the hashed address instead of using the fallback', () => {
+  const { ctx, appended, head, install, serve } = browser('nl', { listed: [listedTable('def', 'abc')] })
+  announce(ctx, 'abc')
+  install('nl', NL)
+  assert.deepEqual(appended, [])
+  serve(head[0], pointAt('abc', '77'))
+  assert.deepEqual(srcs(appended), [LATE])
+  serve(appended[0], table(NL, 'abc', ['Hallo']))
+  assert.equal(read(ctx), 'Hallo')
+})
+
+test('runtime: a late chunk whose segment table is lost comes from the fallback folder', () => {
+  const { ctx, appended, head, install } = browser('nl', { listed: [listedTable('def', 'abc')] })
   announce(ctx, 'abc')
   install('nl', NL)
   head[0].fire('error')
-  assert.deepEqual(srcs(appended), [NL + 'abc.js?1'])
+  assert.deepEqual(srcs(appended), [NL + 'abc.js'])
+})
+
+test('runtime: a table holding one chunk is fetched again from another address', () => {
+  const { ctx, appended, head, reported, install, serve } = browser('nl', { listed: [listedTable('abc')] })
+  announce(ctx, 'abc')
+  install('nl', NL)
+  head[0].fire('error')
+  assert.deepEqual(srcs(appended), [NL + 'abc.js'])
   serve(appended[0], table(NL, 'abc', ['Hallo']))
   assert.equal(read(ctx), 'Hallo')
   assert.deepEqual(reported, [])
@@ -505,7 +650,7 @@ test('webpack: a chunk that fails to load can be imported again', async () => {
 
 const SLOW_TABLES = {
   preloaded: () => {
-    const page = browser('nl', { listed: [NL + 'abc-def.js'] })
+    const page = browser('nl', { listed: [listedTable('abc', 'def')] })
     announce(page.ctx, 'abc')
     page.install('nl', NL)
     return { page, script: page.head[0], fetchedByRuntime: 0 }
@@ -519,7 +664,7 @@ const SLOW_TABLES = {
   'preinit during navigation': () => {
     const page = browser('nl', { readyState: 'complete' })
     page.install('nl', NL)
-    const script = page.preinit(NL + 'abc-def.js')
+    const script = page.preinit(listedTable('abc', 'def'))
     announce(page.ctx, 'abc')
     return { page, script, fetchedByRuntime: 0 }
   },
@@ -550,7 +695,7 @@ for (const [how, open] of Object.entries(SLOW_TABLES)) {
     const { page, script, fetchedByRuntime } = open()
     const pending = suspended(page.ctx)
     page.advance(TABLE_LIMIT_MS)
-    assert.match(failure(page.ctx), /abc\.js timed out/)
+    assert.match(failure(page.ctx), /chunk abc: timed out/)
     assert.equal(page.reported.length, 1)
     assert.equal(page.appended.length, fetchedByRuntime)
     page.serve(script, table(NL, 'abc', ['Hallo']))
@@ -574,7 +719,7 @@ for (const event of ['load', 'error']) {
   test(`runtime: a preinit table whose ${event} fired after install but before its chunk ran is replaced at once`, () => {
     const { ctx, appended, install, preinit, active, serve } = browser('nl', { readyState: 'complete' })
     install('nl', NL)
-    preinit(NL + 'abc-def.js').fire(event)
+    preinit(listedTable('abc', 'def')).fire(event)
     announce(ctx, 'abc')
     assert.deepEqual(srcs(appended), [NL + 'abc.js'])
     serve(appended[0], table(NL, 'abc', ['Hallo']))
@@ -583,28 +728,45 @@ for (const event of ['load', 'error']) {
   })
 }
 
+test('runtime: a preinit table that is downloaded but has not run yet is waited for', async () => {
+  const listed = listedTable('abc', 'def')
+  const { ctx, appended, head, install, serve, finishPageLoad } = browser('nl', {
+    listed: [listed],
+    downloaded: { [listed]: 200 },
+  })
+  announce(ctx, 'abc')
+  install('nl', NL)
+  const pending = readError(ctx, `self.__DIALECT__.g("abc",0)`)
+  assert.deepEqual(appended, [])
+  serve(head[0], table(NL, 'abc', ['Hallo']))
+  await pending
+  assert.equal(read(ctx), 'Hallo')
+  finishPageLoad()
+  assert.deepEqual(appended, [])
+})
+
 test('runtime: a preinit table lost before install, with no timing entry, is replaced when the page finishes loading', () => {
-  const { ctx, appended, install, finishPageLoad } = browser('nl', { listed: [NL + 'abc-def.js'] })
+  const { ctx, appended, install, finishPageLoad } = browser('nl', { listed: [listedTable('abc', 'def')] })
   announce(ctx, 'abc')
   install('nl', NL)
   assert.deepEqual(appended, [])
   finishPageLoad()
   assert.deepEqual(srcs(appended), [NL + 'abc.js'])
 
-  const complete = browser('nl', { listed: [NL + 'abc-def.js'], readyState: 'complete' })
+  const complete = browser('nl', { listed: [listedTable('abc', 'def')], readyState: 'complete' })
   announce(complete.ctx, 'abc')
   complete.install('nl', NL)
   assert.deepEqual(srcs(complete.appended), [NL + 'abc.js'])
 })
 
 test('runtime: a malformed table is reported instead of being waited for in silence', () => {
-  const { ctx, appended, head, reported, install, serve } = browser('nl', { listed: [NL + 'abc.js'] })
+  const { ctx, appended, head, reported, install, serve } = browser('nl', { listed: [listedTable('abc')] })
   announce(ctx, 'abc')
   install('nl', NL)
   serve(head[0], 'void 0')
-  assert.deepEqual(srcs(appended), [NL + 'abc.js?1'])
+  assert.deepEqual(srcs(appended), [NL + 'abc.js'])
   serve(appended[0], 'void 0')
-  assert.match(failure(ctx), /abc\.js\?1 registered no messages/)
+  assert.match(failure(ctx), /abc\.js registered no messages/)
   assert.equal(reported.length, 1)
   assert.equal(appended.length, 1)
 })
@@ -749,9 +911,11 @@ test('emit: neutralizes, versions chunk names and their references, writes table
   assert.deepEqual(report.bases, before.bases)
   assert.equal(report.neutralized, 3)
   assert.equal(report.tables, 6)
+  assert.deepEqual(Object.keys(before.tables.nl), ['[project]/app/[locale]/page'])
   const after = urlLocaleState(settings(distDir))
   assert.deepEqual(after, JSON.parse(fs.readFileSync(path.join(distDir, URL_LOCALE_MANIFEST), 'utf8')))
   assert.deepEqual(after.bases, before.bases)
+  assert.deepEqual(after.tables, before.tables)
   assert.deepEqual(after.groups, { '[project]/app/[locale]/page': [A, B] })
 
   for (const [rel, src] of Object.entries(sources)) {
@@ -777,13 +941,48 @@ test('emit: neutralizes, versions chunk names and their references, writes table
   assert.deepEqual(Object.keys(readSegmentChunks(distDir)).length, 1)
 
   for (const url of segmentTableUrls(after, 'nl', '[locale]/page')) {
-    assert.ok(fs.existsSync(path.join(distDir, url.replace('/_next/', ''))), url)
+    assert.ok(fs.existsSync(path.join(distDir, url.split('#')[0].replace('/_next/', ''))), url)
   }
   assert.ok(!fs.readdirSync(path.join(distDir, after.bases.nl.replace('/_next/', ''))).includes(chunkId(L) + '.js'))
 
   const again = emitUrlLocaleAssets(settings(distDir))
   assert.deepEqual(again.bases, before.bases)
   assert.deepEqual(urlLocaleState(settings(distDir)), after)
+  fs.rmSync(distDir, { recursive: true })
+})
+
+test('emit: a segment with many string chunks gets one table with a short file name', () => {
+  const chunks = Array.from({ length: 40 }, (_, i) => `chunks/${String(i).padStart(4, '0')}abcdefghi.js`)
+  const distDir = fakeBuild({
+    ...Object.fromEntries(chunks.map((rel) => ['static/' + rel, 'x("\\x01plain\\x01")'])),
+    'server/app/[locale]/page_client-reference-manifest.js': rscManifest('/[locale]/page', {
+      entryJSFiles: { '[project]/app/[locale]/page': chunks.map((rel) => 'static/' + rel) },
+    }),
+  })
+  emitUrlLocaleAssets(settings(distDir))
+  const [url] = segmentTableUrls(urlLocaleState(settings(distDir)), 'nl', '[locale]/page')
+  const file = path.join(distDir, url.split('#')[0].replace('/_next/', ''))
+  assert.ok(path.basename(file).length <= 32, file)
+  const body = fs.readFileSync(file, 'utf8')
+  for (const rel of chunks) assert.ok(body.includes(chunkId(rel)), rel)
+  fs.rmSync(distDir, { recursive: true })
+})
+
+test('emit: a lazy chunk keeps its hashed table when a built folder is processed again', () => {
+  const [PAGE_CHUNK, LAZY_CHUNK] = ['chunks/0aaaaaaaaaaa1.js', 'chunks/0bbbbbbbbbbb1.js']
+  const distDir = fakeBuild({
+    ['static/' + PAGE_CHUNK]: `x("\\x01plain\\x01",()=>["static/${LAZY_CHUNK}"].map(load))`,
+    ['static/' + LAZY_CHUNK]: `y("\\x01params\\x01")`,
+    'server/app/[locale]/page_client-reference-manifest.js': rscManifest('/[locale]/page', {
+      entryJSFiles: { '[project]/app/[locale]/page': ['static/' + PAGE_CHUNK] },
+    }),
+  })
+  emitUrlLocaleAssets(settings(distDir))
+  const first = urlLocaleState(settings(distDir))
+  assert.deepEqual(Object.keys(first.chunkTables.nl), [LAZY_CHUNK])
+  assert.ok(fs.existsSync(path.join(distDir, first.chunkTables.nl[LAZY_CHUNK].replace('/_next/', ''))))
+  emitUrlLocaleAssets(settings(distDir))
+  assert.deepEqual(urlLocaleState(settings(distDir)), first)
   fs.rmSync(distDir, { recursive: true })
 })
 

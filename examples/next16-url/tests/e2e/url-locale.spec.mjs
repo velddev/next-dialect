@@ -10,7 +10,9 @@ async function hydrated(locator) {
 }
 
 const base = `http://localhost:${process.env.E2E_PORT}`
-const TABLE = /^\/_next\/static\/dialect\/(en|nl)\.[0-9a-f]+\/[0-9a-f-]+\.js$/
+const TABLE = /^\/_next\/static\/dialect\/(en|nl)\.[0-9a-f]+(?:\/[0-9a-f]+)?\.js$/
+const FALLBACK_TABLE = /\/dialect\/(en|nl)\.[0-9a-f]+\//
+const withoutChunkIds = (url) => url.split('#')[0]
 
 function trackConsole(page) {
   const errors = []
@@ -74,7 +76,7 @@ test('switching locales by URL alone, against a cookie and Accept-Language that 
 test('a page names only the tables of its own chunks', async ({ page, request }) => {
   const html = await (await request.get(base + '/nl')).text()
   const tables = [...html.matchAll(/<script src="([^"]+)"/g)]
-    .map((m) => m[1])
+    .map((m) => withoutChunkIds(m[1]))
     .filter((src) => TABLE.test(src))
   expect(tables.length).toBe(1)
   const body = await (await request.get(base + tables[0])).text()
@@ -274,11 +276,11 @@ test('no sentinel tokens or raw keys in the rendered DOM', async ({ page }) => {
   expect(body).not.toContain('status.')
 })
 
-const HOME_TABLE = /\/_next\/static\/dialect\/nl\.[0-9a-f]+\/[0-9a-f-]+\.js$/
+const HOME_TABLE = /\/_next\/static\/dialect\/nl\.[0-9a-f]+\.js$/
 
 async function homeTableUrl(request) {
   const html = await (await request.get(base + '/nl')).text()
-  return [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]).find((src) => HOME_TABLE.test(src))
+  return [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => withoutChunkIds(m[1])).find((src) => HOME_TABLE.test(src))
 }
 
 const isTable = (url) => TABLE.test(url.pathname)
@@ -468,12 +470,10 @@ async function holdTableTimeouts(page, { expireUpToMs = 0 } = {}) {
   }, { reason: TABLE_TIMEOUT_REASON, expireUpToMs })
 }
 
-test('nl: a malformed table is reported in the console and the server text stays', async ({ page, request }) => {
-  const table = await homeTableUrl(request)
+test('nl: a malformed table is reported in the console and the server text stays', async ({ page }) => {
   let served = 0
-  const file = table.slice(table.lastIndexOf('/'))
   const errors = trackConsole(page)
-  await page.route((url) => url.pathname.endsWith(file), (route) => {
+  await page.route(isTable, (route) => {
     served++
     return route.fulfill({ status: 200, contentType: 'text/javascript', body: 'void "not a table"' })
   })
@@ -484,6 +484,38 @@ test('nl: a malformed table is reported in the console and the server text stays
   await expect(page.getByTestId('dialect-error')).toHaveCount(0)
   expect(served).toBeGreaterThanOrEqual(1)
 })
+
+test('nl: a malformed page table is replaced by the fallback copies of its chunks', async ({ page, request }) => {
+  const table = await homeTableUrl(request)
+  const errors = trackConsole(page)
+  const seen = trackResponses(page)
+  await page.route('**' + table, (route) =>
+    route.fulfill({ status: 200, contentType: 'text/javascript', body: 'void "not a table"' })
+  )
+  await page.goto(base + '/nl')
+  await (await hydrated(page.getByLabel('name'))).fill('Grace')
+  await expect(page.getByTestId('greeting')).toHaveText('Hallo, Grace!')
+  await (await hydrated(page.getByRole('button', { name: 'Laad lazy paneel' }))).click()
+  await expect(page.getByTestId('lazy-panel')).toContainText('Lazy geladen')
+  await expect.poll(() => seen.some((r) => FALLBACK_TABLE.test(r.pathname) && r.body.includes('Lazy geladen'))).toBe(true)
+  expect(errors).toEqual([])
+})
+
+for (const locale of ['en', 'nl']) {
+  test(`${locale}: pages, lazy chunks and navigation use hashed tables only, each fetched once`, async ({ page }) => {
+    const requested = []
+    page.on('request', (r) => isTable(new URL(r.url())) && requested.push(new URL(r.url()).pathname))
+    await page.goto(`${base}/${locale}`)
+    await (await hydrated(page.getByRole('button', { name: locale === 'nl' ? 'Laad lazy paneel' : 'Load lazy panel' }))).click()
+    await expect(page.getByTestId('lazy-panel')).toBeVisible()
+    await (await hydrated(page.getByTestId('shop-link'))).click()
+    await expect(page.getByTestId('shop-title')).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    expect(requested.length).toBeGreaterThanOrEqual(3)
+    expect(requested.filter((url) => FALLBACK_TABLE.test(url))).toEqual([])
+    expect(new Set(requested).size).toBe(requested.length)
+  })
+}
 
 test('nl: a table that never answers is reported as a timeout and the server text stays', async ({ page, request }) => {
   const table = await homeTableUrl(request)
