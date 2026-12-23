@@ -46,7 +46,7 @@ query = '''(program
   (expression_statement (string (string_fragment) @_directive))
   (import_statement source: (string (string_fragment) @spec)) @match
   (#eq? @_directive "use client")
-  (#match? @spec "(^|/)messages(/.*)?/[^/]+[.]json$|^next-dialect/(babel|loader|postbuild)$|next-dialect/src/compiler/"))'''
+  (#match? @spec "(^|/)messages(/.*)?/[^/]+[.]json$|^next-dialect/(babel|loader)$|next-dialect/src/compiler/"))'''
 scope = { include = ["packages/**", "examples/**", "website/**"] }
 message = "'use client' module imports ${spec}"
 

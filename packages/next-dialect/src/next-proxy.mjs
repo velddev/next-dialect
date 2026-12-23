@@ -10,19 +10,7 @@
 // Then `next build && next start` is the whole deployment, and it works on
 // platforms that do not run custom servers.
 //
-// Two differences from `next-dialect start`, both consequences of Proxy
-// running *before* the render rather than around it:
-//
-//   * There is no HTML rewriting, because there is no response body to
-//     rewrite. Localized chunks therefore keep their built URLs and resolve
-//     the locale from the cookie, which is already how lazily-loaded chunks
-//     work. The cost is `Vary: Cookie` on those chunks instead of a
-//     locale-scoped URL — framework and vendor chunks are untouched either
-//     way, since they carry no messages.
-//   * Nothing strips Accept-Encoding, so Next compresses HTML normally.
-//
-// Requires the Node.js runtime: Proxy in Next 16 uses it by default, and
-// Middleware from 15.5 can opt into it.
+// Requires the Node.js runtime, which Proxy in Next 16 uses by default.
 import fs from 'node:fs'
 import path from 'node:path'
 import { NextResponse } from 'next/server'
@@ -75,7 +63,7 @@ export function createDialectProxy(options = {}) {
   const prefixMode =
     options.localePrefix || process.env.DIALECT_PREFIX_OVERRIDE || process.env.DIALECT_PREFIX || 'always'
   const cookieName = options.cookie || process.env.DIALECT_COOKIE || 'DIALECT_LOCALE'
-  const acceptLanguage = options.acceptLanguage !== false
+  const acceptLanguage = options.acceptLanguage ?? process.env.DIALECT_ACCEPT_LANGUAGE !== '0'
   const messagesDir =
     options.messages || process.env.DIALECT_MESSAGES || path.join(process.cwd(), 'messages')
   const staticDir =

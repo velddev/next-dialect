@@ -1,0 +1,13 @@
+{
+  "shop": { "name": "Shop" },
+  "basket": {
+    "title": "Basket",
+    "greeting": "Hello {name}",
+    "count": "{count, plural, one {# apple} other {# apples}}",
+    "terms": "Read the <link>terms</link>",
+    "picked": "Picked at {when, time, short}",
+    "added": "Added",
+    "englishOnly": "Only in English",
+    "kind": { "sweet": "Sweet", "sour": "Sour" }
+  }
+}

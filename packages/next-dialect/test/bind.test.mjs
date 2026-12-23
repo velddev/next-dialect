@@ -11,7 +11,7 @@ register(
     )
 )
 
-const { bind, bindMetadata, bindPage, notFoundDigest, withBoundLocale } = await import('../src/runtime/internal.server.js')
+const { bind, bindMetadata, bindPage, bindPageMetadata, notFoundDigest, withBoundLocale } = await import('../src/runtime/internal.server.js')
 
 const { default: DialectProvider } = await import('../src/runtime/provider.js')
 
@@ -47,6 +47,16 @@ test('metadata of an unknown segment is still generated, so a not-found page kee
   assert.equal((await generate(known, parent)).props, known)
 })
 
+test('metadata of a page under an unknown segment is a 404, so Next resolves the not-found metadata for hydration too', async () => {
+  const generated = []
+  const generate = bindPageMetadata(async (props) => generated.push(props), 'lang')
+  await assert.rejects(generate({ params: Promise.resolve({ lang: 'none.png' }) }), isNotFound)
+  assert.deepEqual(generated, [])
+  const known = { params: Promise.resolve({ lang: 'en' }) }
+  await generate(known)
+  assert.deepEqual(generated, [known])
+})
+
 test('a layout of an unknown segment receives the bound locale, so its own locale check passes', async () => {
   const params = { lang: 'none.png', slug: 'a' }
   const props = { params: Promise.resolve(params), children: 'page' }
@@ -75,6 +85,18 @@ test('a localeParam naming a segment below the real locale segment is an error i
 test('a cached metadata function reaches Next unwrapped', () => {
   const cached = Object.assign(async () => ({}), { $$typeof: Symbol.for('react.server.reference') })
   assert.equal(bindMetadata(cached, 'lang'), cached)
+})
+
+test('cached metadata of a page stays a cached function for Next, and is a 404 under an unknown segment', async () => {
+  const calls = []
+  const cached = Object.assign(async (...args) => calls.push(args), { $$typeof: Symbol.for('react.server.reference'), $$id: 'id' })
+  const bound = bindPageMetadata(cached, 'lang')
+  assert.deepEqual([bound.$$typeof, bound.$$id], [cached.$$typeof, 'id'])
+  await assert.rejects(bound.bind(null, { params: Promise.resolve({ lang: 'none.png' }) })(), isNotFound)
+  assert.deepEqual(calls, [])
+  const known = { params: Promise.resolve({ lang: 'en' }) }
+  await bound.bind(null, known)()
+  assert.deepEqual(calls, [[known]])
 })
 
 test('a missing param names the segment and the settings to check', () => {

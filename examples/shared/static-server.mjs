@@ -13,8 +13,16 @@ const TYPES = {
 
 const isFile = (file) => fs.statSync(file, { throwIfNoEntry: false })?.isFile()
 
+function decoded(pathname) {
+  try {
+    return decodeURIComponent(pathname)
+  } catch {
+    return ''
+  }
+}
+
 function fileFor(pathname) {
-  if (pathname !== mount && !pathname.startsWith(mount + '/')) return null
+  if (pathname.includes('\0') || (pathname !== mount && !pathname.startsWith(mount + '/'))) return null
   const requested = path.join(folder, pathname.slice(mount.length))
   if (requested !== folder && !requested.startsWith(folder + path.sep)) return null
   const bare = requested.replace(/[\\/]$/, '')
@@ -23,7 +31,7 @@ function fileFor(pathname) {
 
 http
   .createServer((req, res) => {
-    const found = fileFor(decodeURIComponent(new URL(req.url, 'http://static').pathname))
+    const found = fileFor(decoded(req.url.split('?')[0]))
     const file = found || path.join(folder, '404.html')
     res.writeHead(found ? 200 : 404, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' })
     res.end(fs.readFileSync(file))

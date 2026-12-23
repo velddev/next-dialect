@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'
@@ -33,7 +34,9 @@ const {
   URL_LOCALE_MANIFEST,
 } = await import('../src/url-locale.mjs')
 const { emitUrlLocaleAssets, neutralizeChunk, versionedName } = await import('../src/url-locale-build.mjs')
+const { measureTranslationBytes } = await import('../src/url-locale-measure.mjs')
 const { installUrlTables } = await import('../src/runtime/url-tables.js')
+const { holdTurbopackChunks, holdWebpackChunks } = await import('../src/runtime/chunk-tables.js')
 const { createUrlLocaleProxy } = await import('../src/url-proxy.mjs')
 const { createDialectProxy } = await import('../src/next-proxy.mjs')
 
@@ -69,6 +72,7 @@ class FakeScript {
 }
 
 const TABLE_LIMIT_MS = 120_000
+const RETRY_PAUSE_MS = 5_000
 
 function clock() {
   let now = 0
@@ -110,8 +114,9 @@ function browser(lang, { listed = [], finished = [], readyState = 'interactive' 
     },
     createElement: () => new FakeScript(''),
   }
+  const reported = []
   const ctx = {
-    console: { error: () => {} },
+    console: { error: (message) => reported.push(message) },
     ...timerApi,
     performance: { getEntriesByName: (src) => (finished.includes(src) ? [{ name: src }] : []) },
     document,
@@ -119,7 +124,18 @@ function browser(lang, { listed = [], finished = [], readyState = 'interactive' 
   }
   ctx.self = ctx
   vm.createContext(ctx)
-  const install = (locale, base) => vm.runInContext(`(${installUrlTables.toString()})(${JSON.stringify(locale)}, ${JSON.stringify(base)})`, ctx)
+  let renderedTree
+  ctx.currentTree = () => renderedTree
+  const install = (locale, base) => vm.runInContext(`(${installUrlTables.toString()})(${JSON.stringify(locale)}, ${JSON.stringify(base)}, currentTree)`, ctx)
+  const inTree = (locale, base, render) => {
+    renderedTree = { locale, base }
+    try {
+      return render()
+    } finally {
+      renderedTree = undefined
+    }
+  }
+  const switchLocale = (locale, base) => (install(locale, base).committed = { locale, base })
   const serve = (script, body) => {
     if (body) vm.runInContext(body, ctx)
     script.fire('load')
@@ -129,7 +145,7 @@ function browser(lang, { listed = [], finished = [], readyState = 'interactive' 
     ;(windowListeners.load || []).forEach((fn) => fn())
   }
   const preinit = (src) => attach(new FakeScript(src))
-  return { ctx, appended, head, install, serve, advance, active, finishPageLoad, preinit }
+  return { ctx, appended, head, reported, inTree, switchLocale, install, serve, advance, active, finishPageLoad, preinit }
 }
 
 test('neutralized chunk + its table evaluate to exactly what substitution inlines', () => {
@@ -270,13 +286,13 @@ test('runtime: a lookup for a chunk nobody announced fetches its table instead o
 })
 
 test('runtime: a same-document locale switch never shows the old locale, even when its responses arrive late', async () => {
-  const { ctx, appended, install, serve } = browser('en')
+  const { ctx, appended, install, switchLocale, serve } = browser('en')
   install('en', EN)
   vm.runInContext(`self.__DIALECT__.push("abc", "def")`, ctx)
   serve(appended[0], table(EN, 'abc', ['Hello']))
   assert.equal(read(ctx), 'Hello')
 
-  install('nl', NL)
+  switchLocale('nl', NL)
   const switching = readError(ctx, `self.__DIALECT__.g("abc",0)`)
   assert.equal(typeof switching.then, 'function', 'English table must not answer for Dutch')
   const nlScript = appended.find((s) => s.src === NL + 'abc.js')
@@ -290,7 +306,7 @@ test('runtime: a same-document locale switch never shows the old locale, even wh
   vm.runInContext(table(EN, 'abc', ['Hello again']), ctx)
   assert.equal(read(ctx), 'Hallo')
 
-  install('en', EN)
+  switchLocale('en', EN)
   assert.equal(read(ctx), 'Hello again')
   assert.equal(read(ctx, 'def'), 'Late English')
 })
@@ -316,8 +332,14 @@ const suspended = (ctx) => {
 }
 const failure = (ctx) => {
   const error = readError(ctx, `self.__DIALECT__.g("abc",0)`)
-  assert.equal(error.then, undefined)
+  assert.equal(typeof error.then, 'function', 'a failed table keeps rendering suspended, so React keeps what is on screen')
   return error.message
+}
+const settlement = async (thenable) => {
+  let settled = false
+  thenable.then(() => (settled = true))
+  await new Promise(setImmediate)
+  return settled
 }
 
 test('runtime: a preinit table that errors is replaced by the chunk tables, once', () => {
@@ -331,6 +353,154 @@ test('runtime: a preinit table that errors is replaced by the chunk tables, once
   assert.equal(appended.length, 2)
   appended[0].fire('error')
   assert.match(failure(ctx), /abc\.js failed to load/)
+})
+
+test('runtime: a table holding one chunk is retried from another address', () => {
+  const { ctx, appended, head, reported, install, serve } = browser('nl', { listed: [NL + 'abc.js'] })
+  announce(ctx, 'abc')
+  install('nl', NL)
+  head[0].fire('error')
+  assert.deepEqual(srcs(appended), [NL + 'abc.js?1'])
+  serve(appended[0], table(NL, 'abc', ['Hallo']))
+  assert.equal(read(ctx), 'Hallo')
+  assert.deepEqual(reported, [])
+})
+
+test('runtime: a failed table is reported once, fetched again only after a pause, and wakes every waiting render', async () => {
+  const { ctx, appended, reported, install, serve, advance } = browser('nl', { readyState: 'complete' })
+  install('nl', NL)
+  const first = suspended(ctx)
+  appended[0].fire('error')
+  appended[1].fire('error')
+  assert.deepEqual(reported, [`[next-dialect] messages for chunk abc: ${NL}abc.js?1 failed to load`])
+  const failed = suspended(ctx)
+  assert.equal(suspended(ctx), failed)
+  assert.equal(appended.length, 2)
+  assert.equal(await settlement(failed), false)
+  advance(RETRY_PAUSE_MS)
+  const again = suspended(ctx)
+  assert.match(again.message, /still loading/)
+  assert.deepEqual(srcs(appended), [NL + 'abc.js', NL + 'abc.js?1', NL + 'abc.js?2'])
+  serve(appended[2], table(NL, 'abc', ['Hallo']))
+  await Promise.all([first, failed, again])
+  assert.equal(read(ctx), 'Hallo')
+})
+
+test('runtime: while another locale is being rendered, each tree reads its own table', () => {
+  const { ctx, appended, install, inTree, switchLocale } = browser('en', { readyState: 'complete' })
+  install('en', EN)
+  vm.runInContext(table(EN, 'abc', ['Hello']), ctx)
+  install('nl', NL)
+  const locale = () => vm.runInContext('self.__DIALECT__.L()', ctx)
+  assert.equal(read(ctx), 'Hello')
+  assert.equal(inTree('en', EN, () => read(ctx)), 'Hello')
+  inTree('nl', NL, () => suspended(ctx))
+  assert.deepEqual(srcs(appended), [NL + 'abc.js'])
+  vm.runInContext(table(NL, 'abc', ['Hallo']), ctx)
+  assert.equal(inTree('nl', NL, () => read(ctx) + locale()), 'Hallonl')
+  assert.equal(read(ctx) + locale(), 'Helloen')
+  switchLocale('nl', NL)
+  assert.equal(read(ctx) + locale(), 'Hallonl')
+})
+
+const microtasksDrained = () => new Promise(setImmediate)
+const deferred = () => {
+  let resolve
+  const promise = new Promise((done) => (resolve = done))
+  return { promise, resolve }
+}
+const LAZY_IMPORTS = {
+  webpack: ({ ctx }, tables) => {
+    const registered = {}
+    const handlers = {
+      jsonp: (chunk, loads) => {
+        if (registered[chunk] === true) return
+        loads.push((registered[chunk] ||= deferred()).promise)
+      },
+    }
+    holdWebpackChunks(handlers, tables.announcedSettled)
+    return {
+      load: (chunk) => {
+        const loads = []
+        for (const handler of Object.values(handlers)) handler(chunk, loads)
+        return Promise.all(loads)
+      },
+      execute: (chunk, ids) => {
+        registered[chunk].resolve()
+        registered[chunk] = true
+        if (ids.length) announce(ctx, ...ids)
+      },
+    }
+  },
+  Turbopack: ({ ctx }, tables) => {
+    const registered = {}
+    const loaded = (chunk) => (registered[chunk] ||= deferred())
+    const chunks = { push: (chunk) => loaded(chunk).resolve() }
+    holdTurbopackChunks(chunks, tables.announcedSettled)
+    return {
+      load: (chunk) => loaded(chunk).promise,
+      execute: (chunk, ids) => {
+        chunks.push(chunk)
+        if (ids.length) announce(ctx, ...ids)
+      },
+    }
+  },
+}
+
+for (const [bundler, createLoader] of Object.entries(LAZY_IMPORTS)) {
+  const open = () => {
+    const page = browser('nl', { readyState: 'complete' })
+    return { page, loader: createLoader(page, page.install('nl', NL)) }
+  }
+
+  test(`${bundler}: a dynamic import resolves once the table of its chunk arrived, also when requested twice`, async () => {
+    const { page, loader } = open()
+    const first = loader.load('lazy')
+    loader.execute('lazy', ['abc'])
+    await microtasksDrained()
+    const second = loader.load('lazy')
+    assert.equal(await settlement(first), false)
+    assert.equal(await settlement(second), false)
+    page.serve(page.appended[0], table(NL, 'abc', ['Hallo']))
+    await Promise.all([first, second])
+    assert.equal(read(page.ctx), 'Hallo')
+  })
+
+  test(`${bundler}: a dynamic import does not wait for the slow table of another chunk`, async () => {
+    const { loader } = open()
+    const slow = loader.load('slow')
+    const plain = loader.load('plain')
+    loader.execute('slow', ['abc'])
+    await microtasksDrained()
+    loader.execute('plain', [])
+    await plain
+    assert.equal(await settlement(slow), false)
+  })
+
+  test(`${bundler}: a dynamic import resolves when its table failed, and t then says why`, async () => {
+    const { page, loader } = open()
+    const lazy = loader.load('lazy')
+    loader.execute('lazy', ['abc'])
+    await microtasksDrained()
+    page.appended[0].fire('error')
+    page.appended[1].fire('error')
+    await lazy
+    assert.match(failure(page.ctx), /failed to load/)
+  })
+}
+
+test('webpack: a chunk that fails to load can be imported again', async () => {
+  const handlers = {}
+  let load = Promise.reject(new Error('offline'))
+  holdWebpackChunks(handlers, async () => {})
+  const attempt = () => {
+    const loads = [load]
+    handlers.dialect('lazy', loads)
+    return Promise.all(loads)
+  }
+  await assert.rejects(attempt(), /offline/)
+  load = Promise.resolve()
+  await attempt()
 })
 
 const SLOW_TABLES = {
@@ -356,7 +526,7 @@ const SLOW_TABLES = {
   'locale switch': () => {
     const page = browser('en', { readyState: 'complete' })
     page.install('en', EN)
-    page.install('nl', NL)
+    page.switchLocale('nl', NL)
     readError(page.ctx, `self.__DIALECT__.g("abc",0)`)
     return { page, script: page.appended[0], fetchedByRuntime: 1 }
   },
@@ -381,9 +551,10 @@ for (const [how, open] of Object.entries(SLOW_TABLES)) {
     const pending = suspended(page.ctx)
     page.advance(TABLE_LIMIT_MS)
     assert.match(failure(page.ctx), /abc\.js timed out/)
-    await pending
+    assert.equal(page.reported.length, 1)
     assert.equal(page.appended.length, fetchedByRuntime)
     page.serve(script, table(NL, 'abc', ['Hallo']))
+    await pending
     assert.equal(read(page.ctx), 'Hallo')
   })
 }
@@ -393,6 +564,7 @@ test('runtime: a chunk table that errors and then arrives through another table 
   install('nl', NL)
   announce(ctx, 'abc')
   appended[0].fire('error')
+  appended[1].fire('error')
   assert.match(failure(ctx), /failed to load/)
   vm.runInContext(table(NL, 'abc', ['Hallo']), ctx)
   assert.equal(read(ctx), 'Hallo')
@@ -425,31 +597,15 @@ test('runtime: a preinit table lost before install, with no timing entry, is rep
   assert.deepEqual(srcs(complete.appended), [NL + 'abc.js'])
 })
 
-test('runtime: a malformed table settles as an error instead of suspending forever', async () => {
-  const listed = NL + 'abc.js'
-  const { ctx, appended, head, install, serve } = browser('nl', { listed: [listed] })
-  vm.runInContext(`self.__DIALECT__=["abc"]`, ctx)
+test('runtime: a malformed table is reported instead of being waited for in silence', () => {
+  const { ctx, appended, head, reported, install, serve } = browser('nl', { listed: [NL + 'abc.js'] })
+  announce(ctx, 'abc')
   install('nl', NL)
-  const pending = readError(ctx, `self.__DIALECT__.g("abc",0)`)
   serve(head[0], 'void 0')
-  assert.deepEqual(appended.map((s) => s.src), [NL + 'abc.js'])
+  assert.deepEqual(srcs(appended), [NL + 'abc.js?1'])
   serve(appended[0], 'void 0')
-  await pending
-  const failure = readError(ctx, `self.__DIALECT__.g("abc",0)`)
-  assert.equal(failure.then, undefined)
-  assert.match(failure.message, /abc\.js registered no messages/)
-  assert.equal(appended.length, 1)
-})
-
-test('runtime: a chunk table that fails to load is an error, not a retry loop or an empty string', async () => {
-  const { ctx, appended, install } = browser('en')
-  install('en', EN)
-  const pending = readError(ctx, `self.__DIALECT__.g("abc",0)`)
-  appended[0].fire('error')
-  await pending
-  const failure = readError(ctx, `self.__DIALECT__.g("abc",0)`)
-  assert.equal(failure.then, undefined)
-  assert.match(failure.message, /\/en\.1\/abc\.js failed to load/)
+  assert.match(failure(ctx), /abc\.js\?1 registered no messages/)
+  assert.equal(reported.length, 1)
   assert.equal(appended.length, 1)
 })
 
@@ -689,6 +845,29 @@ test('emit: a change in one of the chunks sharing a hash renames all of them', (
     return servedAs
   })
   assert.notEqual(served[0][HOME], served[1][HOME])
+})
+
+test('the byte estimate of a tokenized build predicts the chunks, segment tables and lazy tables that emit writes', async () => {
+  const chunks = {
+    'chunks/0aaaaaaaaaaa1.js': `x("\\x01plain\\x01","\\x01@locale\\x01")`,
+    'chunks/0bbbbbbbbbbb1.js': `y("\\x01plural\\x01")`,
+  }
+  const lazy = { 'chunks/0ccccccccccc1.js': `z("\\x01plain\\x01")` }
+  const distDir = fakeBuild({
+    ...Object.fromEntries(Object.entries({ ...chunks, ...lazy }).map(([rel, source]) => ['static/' + rel, source])),
+    'server/app/[locale]/page_client-reference-manifest.js': rscManifest('/[locale]/page', {
+      entryJSFiles: { '[project]/app/[locale]/page': Object.keys(chunks).map((rel) => 'static/' + rel) },
+    }),
+  })
+  const { files } = await measureTranslationBytes(settings(distDir))
+  emitUrlLocaleAssets(settings(distDir))
+  const { servedAs } = urlLocaleState(settings(distDir))
+  const digest = (rel) => crypto.createHash('sha256').update(fs.readFileSync(path.join(distDir, 'static', rel))).digest('hex')
+  assert.deepEqual(Object.keys(files.chunks).sort(), Object.keys({ ...chunks, ...lazy }))
+  for (const [rel, { sha256 }] of Object.entries(files.chunks)) assert.equal(digest(servedAs[rel]), sha256, rel)
+  assert.equal(Object.keys(files.tables).length, 2 * LOCALES.length)
+  for (const [url, { sha256 }] of Object.entries(files.tables)) assert.equal(digest(url.replace('/_next/static/', '')), sha256, url)
+  fs.rmSync(distDir, { recursive: true })
 })
 
 test('emit: a reference to a renamed chunk that does not exist fails the build', () => {

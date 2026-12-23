@@ -3,7 +3,7 @@
 // beyond the [locale] segment convention.
 //
 // Client production bundles — call sites compile to sentinel tokens that the
-// bundle proxy (or the static fork) resolves per locale:
+// proxy (or the url-mode build step) resolves per locale:
 //   static message           -> "key"                (bare literal)
 //   simple {arg} message     -> __fmt("key", params)
 //   ICU (plural/select/...)  -> __icu("key", params, "@locale")
@@ -98,7 +98,7 @@ function escapeRe(s) {
 const SEGMENT_ENTRIES = 'layout|page|template'
 const METADATA_ENTRIES = SEGMENT_ENTRIES + '|not-found|forbidden|unauthorized'
 const METADATA_EXPORTS = ['generateMetadata', 'generateViewport']
-const LAYOUT_METADATA_EXPORTS = [...METADATA_EXPORTS, 'metadata']
+const REPLACEABLE_METADATA_EXPORTS = [...METADATA_EXPORTS, 'metadata']
 
 // Entries under the [locale] segment must be wrapped even when they never
 // import `t` themselves — they are where the request locale gets bound.
@@ -212,6 +212,7 @@ function createDialectTransform(api, options = {}) {
             if (m[1] === 'template' && isClient) return
             programPath.node.__dialectWrapped = true
             const isLayout = m[1] === 'layout'
+            const isPage = m[1] === 'page'
             const param = settings.localeParam
 
             const ns = programPath.scope.generateUidIdentifier('dialect')
@@ -223,14 +224,14 @@ function createDialectTransform(api, options = {}) {
               )
 
             const mayReexportMetadata = programPath.get('body').some((p) => p.isExportAllDeclaration() && !p.node.exported)
-            const taken = takeMetadataExports(t, programPath, isLayout ? LAYOUT_METADATA_EXPORTS : METADATA_EXPORTS)
+            const taken = takeMetadataExports(t, programPath, isLayout || isPage ? REPLACEABLE_METADATA_EXPORTS : METADATA_EXPORTS)
             const metadataExports = taken.map(({ exported, local }) =>
               exported === 'metadata'
                 ? { exported: 'generateMetadata', local: t.arrowFunctionExpression([], local) }
                 : { exported, local }
             )
             const bindsInMetadata = metadataExports.some(({ exported }) => exported === 'generateMetadata')
-            if (isLayout && !isClient && !bindsInMetadata && !mayReexportMetadata) {
+            if ((isLayout || isPage) && !isClient && !bindsInMetadata && !mayReexportMetadata) {
               const empty = t.arrowFunctionExpression([], t.objectExpression([]))
               metadataExports.push({ exported: 'generateMetadata', local: empty })
             }
@@ -240,7 +241,7 @@ function createDialectTransform(api, options = {}) {
                 t.variableDeclaration('const', [
                   t.variableDeclarator(
                     bound,
-                    t.callExpression(member('bindMetadata'), [t.cloneNode(local), t.stringLiteral(param)])
+                    t.callExpression(member(isPage ? 'bindPageMetadata' : 'bindMetadata'), [t.cloneNode(local), t.stringLiteral(param)])
                   ),
                 ]),
                 t.exportNamedDeclaration(null, [t.exportSpecifier(t.cloneNode(bound), t.identifier(exported))]),
@@ -291,7 +292,7 @@ function createDialectTransform(api, options = {}) {
                         t.variableDeclaration('const', [
                           t.variableDeclarator(
                             loc,
-                            t.callExpression(member(m[1] === 'page' ? 'bindPage' : 'bind'), [
+                            t.callExpression(member(isPage ? 'bindPage' : 'bind'), [
                               t.logicalExpression(
                                 '&&',
                                 t.cloneNode(p),
@@ -402,6 +403,15 @@ function createDialectTransform(api, options = {}) {
     const lookup = ensureImport(callPath, state, '__lookup', '__dialect_lookup', PKG + '/format')
     const missingKeyParts = affixes[1] ? affixes : affixes.slice(0, 1)
     return t.callExpression(lookup, [table, name, ...missingKeyParts.map((part) => t.stringLiteral(part))])
+  }
+
+  function lookupWithinPrefix(callPath, state, table, keyArg, prefixArg) {
+    const key = t.identifier('key')
+    const prefix = t.identifier('prefix')
+    const startsWith = t.memberExpression(t.callExpression(t.identifier('String'), [key]), t.identifier('startsWith'))
+    const bounded = t.conditionalExpression(t.callExpression(startsWith, [prefix]), table, tokenObject([], 0, 0))
+    const parameters = [key, t.assignmentPattern(prefix, t.stringLiteral(''))]
+    return t.callExpression(t.arrowFunctionExpression(parameters, lookupOrKey(callPath, state, bounded, key)), [keyArg, prefixArg])
   }
 
   // Resolves the key argument to { expr, kinds } or throws with guidance.
@@ -531,15 +541,21 @@ function createDialectTransform(api, options = {}) {
             )
           }
           const bytes = entries.reduce((n, k) => n + k.length + String(catalog[k]).length + 6, 0)
-          console.warn(
-            `[next-dialect] t.dynamic(${prefix ? `…, "${prefix}"` : '…'}) inlines ${entries.length} messages (~${(
-              bytes / 1024
-            ).toFixed(1)}KB before compression) into ${
-              (state.filename || '').split(/[\\/]/).pop() || 'this chunk'
-            }.`
-          )
+          if (options.reportsInlinedCatalog !== false) {
+            console.warn(
+              `[next-dialect] t.dynamic(${prefix ? `…, "${prefix}"` : '…'}) inlines ${entries.length} messages (~${(
+                bytes / 1024
+              ).toFixed(1)}KB before compression) into ${
+                (state.filename || '').split(/[\\/]/).pop() || 'this chunk'
+              }.`
+            )
+          }
           // Keys stay full so callers pass the same key they would to t().
-          const lookup = lookupOrKey(callPath, state, tokenObject(entries, 0, 0), keyArg)
+          const table = tokenObject(entries, 0, 0)
+          const prefixAtRuntime = prefixArg && !t.isStringLiteral(prefixArg)
+          const lookup = prefixAtRuntime
+            ? lookupWithinPrefix(callPath, state, table, keyArg, prefixArg)
+            : lookupOrKey(callPath, state, table, keyArg)
           const icu = ensureImport(callPath, state, '__icu', '__dialect_icu', PKG + '/format')
           callPath.replaceWith(
             t.callExpression(icu, [lookup, params, t.stringLiteral(LOCALE_TOK)])

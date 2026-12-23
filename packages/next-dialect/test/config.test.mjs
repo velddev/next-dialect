@@ -4,9 +4,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
-import { spawnSync } from 'node:child_process'
 import { scratchParent } from './scratch.mjs'
-import { withDialect, DIALECT_CONFIG, TURBOPACK_GLOB, turbopackRules } from '../src/config.mjs'
+import { withDialect, TURBOPACK_GLOB, turbopackRules } from '../src/config.mjs'
 
 const require_ = createRequire(import.meta.url)
 const { PLUGIN_MISSING } = require_('../src/compiler/babel-stamp.cjs')
@@ -216,11 +215,12 @@ test('babel compiler front-end: both bundlers track its settings and catalogs, a
   }
 })
 
-test('dialect settings ride on a symbol, invisible to Next config validation', () => {
+test('the wrapped config holds only keys Next validates', () => {
   const cfg = withDialect({ output: 'export' }, dialect)
-  assert.deepEqual(cfg[DIALECT_CONFIG].locales, ['en', 'nl'])
+  assert.deepEqual(Object.getOwnPropertySymbols(cfg), [])
   assert.deepEqual(Object.keys(cfg).sort(), ['compiler', 'output', 'transpilePackages', 'turbopack', 'webpack'])
   assert.equal(process.env.DIALECT_MESSAGES, FIXTURES)
+  assert.equal(process.env.DIALECT_LOCALES, 'en,nl')
 })
 
 test('compiled settings: the server bundle gets every published setting, with no path of the build machine', () => {
@@ -283,20 +283,6 @@ test('compiled settings: every setting the segment runtime reads is replaced, so
     const reads = source.match(/process\.env\b(\.\w+)?/g) || []
     assert.deepEqual(reads.filter((read) => !['process.env.NODE_ENV', 'process.env.NEXT_PHASE'].includes(read)), [], file)
   }
-})
-
-test('dialect settings survive a plugin that spreads the config', () => {
-  const withPlugin = (config) => ({ ...config, env: { PLUGIN: '1' } })
-  assert.deepEqual(withPlugin(withDialect({}, dialect))[DIALECT_CONFIG].locales, ['en', 'nl'])
-})
-
-test('CLI finds the dialect settings through a spreading plugin wrapper', () => {
-  const cwd = path.join(FIXTURES, 'wrapped-config')
-  const cli = fileURLToPath(new URL('../bin/next-dialect.mjs', import.meta.url))
-  const run = spawnSync(process.execPath, [cli, 'not-a-command'], { cwd, encoding: 'utf8' })
-  assert.doesNotMatch(run.stderr, /must use withDialect/)
-  assert.match(run.stderr, /^usage: next-dialect </)
-  assert.equal(run.status, 1)
 })
 
 function runLoader(context, source) {
@@ -380,7 +366,7 @@ test('loader: every way to export generateMetadata binds the locale first', asyn
     for (const [form, source] of Object.entries(forms)) {
       const code = await segmentEntry(name, source + component)
       const exported = form === 'viewport' ? 'generateViewport' : 'generateMetadata'
-      assert.match(code, /\.bindMetadata\(\w+, "locale"\)/, `${name} ${form}`)
+      assert.match(code, name === 'page' ? /\.bindPageMetadata\(\w+, "locale"\)/ : /\.bindMetadata\(\w+, "locale"\)/, `${name} ${form}`)
       assert.equal(code.match(new RegExp(`export \\{ \\w+ as ${exported} \\}`, 'g')).length, 1, `${name} ${form}`)
       assert.doesNotMatch(code, new RegExp(`export (async )?(function|const) ${exported}`))
       if (code.includes('revalidate')) assert.match(code, /export \{ revalidate \}/)
@@ -397,26 +383,29 @@ test('loader: a template waits for the locale instead of reading params, and a c
   assert.doesNotMatch(await segmentEntry('template', client), /DialectLocaleEntry|next-dialect\/internal/)
 })
 
-test('loader: every server layout binds the locale in its metadata, without hiding metadata it already has', async () => {
+for (const [name, binder] of [['layout', 'bindMetadata'], ['page', 'bindPageMetadata']]) test(`loader: every server ${name} binds the locale in its metadata, without hiding metadata it already has`, async () => {
   const component = 'export default function Entry() { return null }\n'
-  const bindings = (code) => (code.match(/\.bindMetadata\(/g) || []).length
+  const bindings = (code) => code.split(`.${binder}(`).length - 1
   for (const [source, bound] of [
-    ['', /bindMetadata\(\(\) => \(\{\}\), "locale"\)/],
-    ["export const metadata = { title: 'Fixed' }\n", /bindMetadata\(\(\) => metadata, "locale"\)/],
-    ["export { seo as metadata } from './seo'\n", /bindMetadata\(\(\) => _metadata, "locale"\)/],
-    ['export const generateMetadata = () => ({})\n', /bindMetadata\(generateMetadata, "locale"\)/],
+    ['', '() => ({})'],
+    ["export const metadata = { title: 'Fixed' }\n", '() => metadata'],
+    ["export { seo as metadata } from './seo'\n", '() => _metadata'],
+    ['export const generateMetadata = () => ({})\n', 'generateMetadata'],
   ]) {
-    const code = await segmentEntry('layout', source + component)
-    assert.match(code, bound)
+    const code = await segmentEntry(name, source + component)
+    assert.ok(code.includes(`.${binder}(${bound}, "locale")`), code)
     assert.equal(bindings(code), 1)
     assert.match(code, /export \{ \w+ as generateMetadata \}/)
     assert.doesNotMatch(code, /export const metadata|as metadata \}/)
   }
-  assert.equal(bindings(await segmentEntry('layout', "export * from './seo'\n" + component)), 0)
-  assert.equal(bindings(await segmentEntry('layout', "'use client'\n" + component)), 0)
-  const page = await segmentEntry('page', "export const metadata = { title: 'Fixed' }\n" + component)
-  assert.match(page, /export const metadata/)
-  assert.equal(bindings(page), 0)
+  assert.equal(bindings(await segmentEntry(name, "export * from './seo'\n" + component)), 0)
+  assert.equal(bindings(await segmentEntry(name, "'use client'\n" + component)), 0)
+})
+
+test("loader: a 'use cache' page binds the locale in its metadata too", async () => {
+  const page = await segmentEntry('page', "'use cache'\nexport default async function Page() { return null }\n")
+  assert.match(page, /^'use cache';?\n/)
+  assert.match(page, /\.bindPageMetadata\(\(\) => \(\{\}\), "locale"\)/)
 })
 
 test('loader: a not-found component is left alone, since Next gives it no params', async () => {
@@ -542,7 +531,7 @@ export const Widget = () => [label(t), alias('plain'), alias.locale]
     for (const name of ['layout', 'page', 'not-found']) {
       const entry = await compile(server, metadata + 'export default function Entry() { return null }\n', `/repo/app/[locale]/${name}.jsx`)
       assert.match(entry, /titled\(t\)/)
-      assert.match(entry, /\.bindMetadata\(generateMetadata, "locale"\)/)
+      assert.match(entry, /\.bind(Page)?Metadata\(generateMetadata, "locale"\)/)
       assert.doesNotMatch(entry, /is missing from the plugins/)
     }
   })
@@ -645,7 +634,7 @@ test('timeZone: a zone Intl does not know fails the config, a known one reaches 
   for (const timeZone of ['Mars/Olympus', '', null, 60]) {
     assert.throws(() => withDialect({}, { ...dialect, timeZone }), /timeZone must be an IANA time zone/, String(timeZone))
   }
-  assert.equal(withDialect({}, { ...dialect, timeZone: 'Asia/Tokyo' })[DIALECT_CONFIG].timeZone, 'Asia/Tokyo')
+  withDialect({}, { ...dialect, timeZone: 'Asia/Tokyo' })
   assert.equal(process.env.DIALECT_TIME_ZONE, 'Asia/Tokyo')
   withDialect({}, dialect)
   assert.equal(process.env.DIALECT_TIME_ZONE, '')

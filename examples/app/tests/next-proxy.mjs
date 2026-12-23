@@ -53,7 +53,7 @@ const server = await startServer({
   name: 'next start + createDialectProxy',
   args: (port) => [NEXT_BIN, 'start', '-p', String(port)],
   cwd: root,
-  env: { NODE_ENV: 'production', DIALECT_SSR: '1', DIALECT_NEXT_PROXY: '1' },
+  env: { NODE_ENV: 'production', DIALECT_SSR: '1' },
   readyPath: '/en',
 })
 

@@ -11,7 +11,7 @@ Measured against a no-i18n build of the same app, the total i18n cost is
 npm install next-dialect
 ```
 
-Requires Next 15+ on the App Router, and React 19.
+Requires Next 16 or newer on the App Router, and React 19.
 
 ## The entire API
 
@@ -49,7 +49,8 @@ export default withDialect(nextConfig, {
 })
 ```
 
-…and one build command, `next-dialect build`.
+…and nothing else to run: build and serve with plain `next build` and
+`next start`.
 
 ## How it works
 
@@ -63,8 +64,8 @@ export default withDialect(nextConfig, {
 3. **Serve.** On a server, mount `next-dialect/proxy` in a `proxy.ts` and keep
    plain `next build` / `next start`; it rewrites only the chunks that actually
    contain messages, per request, while framework and vendor chunks keep one
-   shared URL for every locale. On a static host, the build forks the export
-   into one complete site per locale instead.
+   shared URL for every locale. With `output: 'export'`, `next build` writes one
+   `out/` folder that holds every locale.
 
 ```ts
 // proxy.ts

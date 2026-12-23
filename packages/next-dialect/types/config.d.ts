@@ -21,22 +21,6 @@ export interface DialectOptions {
   timeZone?: string
 }
 
-export interface ResolvedDialectOptions {
-  locales: string[]
-  defaultLocale: string
-  messages: string
-  messagesPattern: string
-  localePrefix: 'always' | 'as-needed'
-  localeParam: string
-  compiler: 'loader' | 'babel'
-  localeSource: 'cookie' | 'url'
-  detection: { cookie: string; acceptLanguage: boolean }
-  types: DialectTypesOptions | false | undefined
-  timeZone: string | undefined
-}
-
-export declare const DIALECT_CONFIG: unique symbol
-
 export declare const TURBOPACK_GLOB: '*.{js,jsx,mjs,ts,tsx,mts}'
 
 type TurbopackRules = NonNullable<NonNullable<NextConfig['turbopack']>['rules']>
@@ -59,7 +43,6 @@ type CompilerOptions = NonNullable<NextConfig['compiler']>
 export type DialectNextConfig<C extends NextConfig> = C &
   Required<Pick<NextConfig, 'transpilePackages'>> & {
     compiler: Required<Pick<CompilerOptions, 'runAfterProductionCompile'>>
-    readonly [DIALECT_CONFIG]: ResolvedDialectOptions
   }
 
 export declare function withDialect<C extends NextConfig>(

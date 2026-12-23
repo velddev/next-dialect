@@ -1,11 +1,11 @@
 // Permutation test suite for next-static-intl. Requires both builds to
 // exist (npm run build && npm run build:ssr); `npm test` does that.
-// Covers: per-locale constant inlining, per-bundle isolation (incl. lazy
-// chunks), compile-time fallback, no-catalog guarantee, token leaks,
-// SSR per-request rendering, ISR revalidation, and locale redirects
-// (Accept-Language + sticky cookie) on both servers.
+// Covers: per-locale strings, per-bundle isolation (incl. lazy chunks),
+// compile-time fallback, no-catalog guarantee, token leaks, SSR per-request
+// rendering, ISR revalidation, and locale redirects (Accept-Language +
+// sticky cookie) under `next start`.
 import assert from 'node:assert/strict'
-import { spawn, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
@@ -14,7 +14,9 @@ import { createRequire } from 'node:module'
 import { startServer } from '../../shared/servers.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const CLI = path.join(root, '..', '..', 'node_modules', 'next-dialect', 'bin', 'next-dialect.mjs')
+const require_ = createRequire(path.join(root, 'package.json'))
+const NEXT_BIN = require_.resolve('next/dist/bin/next')
+const COMPILER = path.join(root, '..', '..', 'packages', 'next-dialect', 'src', 'compiler')
 const TOKEN_LEAK = /|\\u0001|\\x01/
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -50,13 +52,19 @@ function walk(dir, out = []) {
   return out
 }
 
-function findChunk(dir, needle) {
-  const hits = walk(dir).filter(
-    (f) => f.endsWith('.js') && fs.readFileSync(f, 'utf8').includes(needle)
-  )
-  assert.ok(hits.length > 0, `no chunk in ${dir} contains "${needle}"`)
-  return hits
+const read = (file) => fs.readFileSync(file, 'utf8')
+const scriptsIn = (dir) => walk(path.join(root, dir)).filter((file) => file.endsWith('.js'))
+
+function onlyScript(files, needle) {
+  const hits = files.filter((file) => read(file).includes(needle))
+  assert.equal(hits.length, 1, `${hits.length} scripts contain "${needle}"`)
+  return hits[0]
 }
+
+const TABLES = path.join('out', '_next', 'static', 'dialect')
+const tablesOf = (locale) => scriptsIn(TABLES).filter((file) => path.relative(path.join(root, TABLES), file).startsWith(locale + '.'))
+const tableWith = (locale, needle) => onlyScript(tablesOf(locale), needle)
+const sameChunk = (locale, table) => tablesOf(locale).find((file) => path.basename(file) === path.basename(table))
 
 const rootMainFiles = JSON.parse(
   fs.readFileSync(path.join(root, '.next', 'build-manifest.json'), 'utf8')
@@ -76,188 +84,145 @@ async function test(name, fn) {
 }
 
 // ---- start servers -------------------------------------------------------
-const staticServe = () => ['scripts/serve.mjs', 'dist']
-const ssrStart = () => [CLI, 'start']
+const ssrStart = { args: () => [NEXT_BIN, 'start', '-p', '0'], cwd: root }
 const servers = await Promise.all([
-  startServer({ name: 'static', args: staticServe, cwd: root, readyPath: '/en/' }),
-  startServer({ name: 'ssr', args: ssrStart, cwd: root, env: { DIALECT_SSR: '1', TZ: 'Pacific/Kiritimati' }, readyPath: '/en/' }),
+  startServer({ name: 'static', args: () => ['../shared/static-server.mjs', 'out'], cwd: root, readyPath: '/en' }),
+  startServer({ ...ssrStart, name: 'ssr', env: { NODE_ENV: 'production', DIALECT_SSR: '1', TZ: 'Pacific/Kiritimati' }, readyPath: '/en' }),
   startServer({
-    name: 'static as-needed',
-    args: staticServe,
-    cwd: root,
-    env: { DIALECT_PREFIX: 'as-needed' },
-    readyPath: '/nl/',
-  }),
-  startServer({
+    ...ssrStart,
     name: 'ssr as-needed',
-    args: ssrStart,
-    cwd: root,
-    env: { DIALECT_SSR: '1', DIALECT_PREFIX_OVERRIDE: 'as-needed' },
-    readyPath: '/nl/',
+    env: { NODE_ENV: 'production', DIALECT_SSR: '1', DIALECT_PREFIX_OVERRIDE: 'as-needed' },
+    readyPath: '/nl',
   }),
 ])
-const [STATIC, SSR, STATIC_AN, SSR_AN] = servers.map((s) => s.url)
+const [STATIC, SSR, SSR_AN] = servers.map((s) => s.url)
 const ssrLog = () => servers[1].log
 
-// ---- artifact-level: per-bundle constants --------------------------------
-console.log('\nartifacts (static dist/)')
+const redirectPath = (base, res) => new URL(res.headers.get('location'), base).pathname
 
-await test('page chunk is a per-locale variant with inlined constants', () => {
-  const [en] = findChunk(path.join(root, 'dist/en/_next'), 'Cycle status')
-  const nl = en.replace(path.sep + 'en' + path.sep, path.sep + 'nl' + path.sep)
-  const enSrc = fs.readFileSync(en, 'utf8')
-  const nlSrc = fs.readFileSync(nl, 'utf8')
-  assert.ok(nlSrc.includes('Wissel status'), 'nl variant lacks Dutch strings')
-  assert.ok(!enSrc.includes('Wissel status') && !nlSrc.includes('Cycle status'), 'locales bled across variants')
+// ---- artifact-level: per-chunk tables ------------------------------------
+console.log('\nartifacts (static out/)')
+
+await test('each locale has its own table for the strings of a page chunk', () => {
+  const en = tableWith('en', 'Cycle status')
+  const nl = tableWith('nl', 'Wissel status')
+  assert.equal(path.basename(en), path.basename(nl), 'the locales localize different chunks')
+  assert.ok(!read(en).includes('Wissel status') && !read(nl).includes('Cycle status'), 'locales bled across tables')
 })
 
 await test('the build generated message declarations from the default-locale catalog', () => {
-  const compiler = path.join(path.dirname(CLI), '..', 'src', 'compiler')
-  const typegen = createRequire(import.meta.url)(path.join(compiler, 'types.cjs'))
-  const { loadResolved } = createRequire(import.meta.url)(path.join(compiler, 'catalog.cjs'))
+  const typegen = require_(path.join(COMPILER, 'types.cjs'))
+  const { loadResolved } = require_(path.join(COMPILER, 'catalog.cjs'))
   const { messages, messagesPattern } = dialectSettings(false)
-  const generated = fs.readFileSync(path.join(root, typegen.DEFAULT_OUTPUT), 'utf8')
-  assert.equal(generated, typegen.renderDeclarations(loadResolved(path.join(root, messages), 'en', 'en', messagesPattern)))
+  const generated = read(path.join(root, typegen.DEFAULT_OUTPUT))
+  assert.equal(generated, typegen.renderDeclarations(loadResolved(messages, 'en', 'en', messagesPattern)))
   assert.ok(generated.includes('"cart.items": { params: { "count": number }; tags: never };'))
   assert.ok(generated.includes('"legal.terms": { params: { "name": string | number }; tags: "link" | "em" };'))
 })
 
-await test('compile-time fallback: nl variant carries default-locale string', () => {
-  const [nl] = findChunk(path.join(root, 'dist/nl/_next'), 'Wissel status')
-  assert.ok(fs.readFileSync(nl, 'utf8').includes('Pending'), 'missing baked-in en fallback for status.pending')
+await test('compile-time fallback: the nl table carries the default-locale string', () => {
+  assert.ok(read(tableWith('nl', 'Wissel status')).includes('Pending'), 'missing baked-in en fallback for status.pending')
 })
 
-await test('lazy chunk isolation: lazy strings only in the lazy chunk', () => {
-  const [lazyEn] = findChunk(path.join(root, 'dist/en/_next'), 'Lazily loaded')
-  const [pageEn] = findChunk(path.join(root, 'dist/en/_next'), 'Cycle status')
-  assert.notEqual(lazyEn, pageEn, 'lazy strings landed in the main page chunk')
-  assert.ok(!fs.readFileSync(pageEn, 'utf8').includes('Lazily loaded'))
-  const lazyNl = lazyEn.replace(path.sep + 'en' + path.sep, path.sep + 'nl' + path.sep)
-  assert.ok(fs.readFileSync(lazyNl, 'utf8').includes('Lazy geladen'), 'nl lazy variant not localized')
+await test('lazy chunk isolation: lazy strings only in the table of the lazy chunk', () => {
+  const lazy = tableWith('en', 'Lazily loaded')
+  assert.notEqual(lazy, tableWith('en', 'Cycle status'), 'lazy strings landed in the page table')
+  assert.ok(read(sameChunk('nl', lazy)).includes('Lazy geladen'), 'nl lazy table not localized')
 })
 
-await test('complex ICU messages inline as ASTs in the using chunk', () => {
-  const [en] = findChunk(path.join(root, 'dist/en/_next'), 'Nobody is coming')
-  const src = fs.readFileSync(en, 'utf8')
-  assert.ok(src.includes('st place'), 'ordinal branches missing')
-  assert.ok(src.includes('guests'), 'offset plural branches missing')
-  const nl = en.replace(path.sep + 'en' + path.sep, path.sep + 'nl' + path.sep)
-  const nlSrc = fs.readFileSync(nl, 'utf8')
-  assert.ok(nlSrc.includes('Er komt niemand'), 'nl offset plural missing')
-  assert.ok(nlSrc.includes('don'), 'hostile-chars fallback string missing from nl variant')
+await test('complex ICU messages are stored as ASTs in the table of the using chunk', () => {
+  const en = tableWith('en', 'Nobody is coming')
+  assert.ok(read(en).includes('st place'), 'ordinal branches missing')
+  assert.ok(read(en).includes('guests'), 'offset plural branches missing')
+  const nl = read(sameChunk('nl', en))
+  assert.ok(nl.includes('Er komt niemand'), 'nl offset plural missing')
+  assert.ok(nl.includes('don'), 'hostile-chars fallback string missing from the nl table')
 })
 
 await test('t.dynamic inlines only its bounded namespace, not the catalog', () => {
-  const [en] = findChunk(path.join(root, 'dist/en/_next'), 'The request timed out.')
-  const src = fs.readFileSync(en, 'utf8')
+  const src = read(tableWith('en', 'The request timed out.'))
   // errors.* is present (the declared bound) ...
   assert.ok(src.includes('You do not have access to that.'), 'bounded namespace missing')
   // ... while unrelated namespaces are not dragged in by t.dynamic.
   assert.ok(!src.includes('Revalidated every 5 seconds'), 't.dynamic pulled in unrelated keys')
 })
 
-await test('rich messages inline as ASTs with their tag nodes', () => {
-  const [en] = findChunk(path.join(root, 'dist/en/_next'), 'privacy notice')
-  const src = fs.readFileSync(en, 'utf8')
-  assert.ok(/"type":8/.test(src) || src.includes('link'), 'no tag node in the inlined rich AST')
-  const nl = en.replace(path.sep + 'en' + path.sep, path.sep + 'nl' + path.sep)
-  assert.ok(fs.readFileSync(nl, 'utf8').includes('privacyverklaring'), 'nl rich variant missing')
+await test('rich messages are stored as ASTs with their tag nodes', () => {
+  const en = tableWith('en', 'privacy notice')
+  assert.match(read(en), /\\?"type\\?":8/, 'no tag node in the rich AST')
+  assert.ok(read(sameChunk('nl', en)).includes('privacyverklaring'), 'nl rich message missing')
 })
 
 const COMPILED_TOKEN = /(?:\\u0001|\\x01|\u0001)[@A-Za-z0-9_.$-]+(?:\\u0001|\\x01|\u0001)/
 
 await test('bundler split: browser chunks carry tokens, server chunks carry text', () => {
-  const read = (dir) => walk(path.join(root, dir)).filter((f) => f.endsWith('.js'))
-  const client = read('.next/static/chunks')
-  const tokenized = client.filter((f) => COMPILED_TOKEN.test(fs.readFileSync(f, 'utf8')))
+  const client = scriptsIn('.next/static/chunks')
+  const tokenized = client.filter((f) => COMPILED_TOKEN.test(read(f)))
   assert.ok(tokenized.length > 0, 'no browser chunk carries a compile-time token')
   for (const f of client) {
-    assert.ok(!fs.readFileSync(f, 'utf8').includes('Cycle status'), `message text in browser chunk ${f}`)
+    assert.ok(!read(f).includes('Cycle status'), `message text in browser chunk ${f}`)
   }
-  for (const f of read('.next/server')) {
-    assert.ok(!COMPILED_TOKEN.test(fs.readFileSync(f, 'utf8')), `token in server output ${f}`)
+  for (const f of scriptsIn('.next/server')) {
+    assert.ok(!COMPILED_TOKEN.test(read(f)), `token in server output ${f}`)
   }
 })
 
 await test('no global catalog: server-only strings absent from all client JS', () => {
-  for (const locale of ['en', 'nl']) {
-    for (const f of walk(path.join(root, `dist/${locale}/_next`))) {
-      if (!f.endsWith('.js')) continue
-      const src = fs.readFileSync(f, 'utf8')
-      assert.ok(!src.includes('compiled to constants') && !src.includes('naar constanten'),
-        `server-only string leaked into ${f}`)
-    }
+  for (const f of scriptsIn('out/_next')) {
+    const src = read(f)
+    assert.ok(!src.includes('compiled to constants') && !src.includes('naar constanten'),
+      `server-only string leaked into ${f}`)
   }
 })
 
-await test('no token leaks anywhere in dist', () => {
-  for (const f of walk(path.join(root, 'dist'))) {
+await test('no token leaks anywhere in out', () => {
+  for (const f of walk(path.join(root, 'out'))) {
     if (!/\.(js|html|txt|css)$/.test(f)) continue
-    assert.ok(!TOKEN_LEAK.test(fs.readFileSync(f, 'utf8')), `token survived in ${f}`)
+    assert.ok(!TOKEN_LEAK.test(read(f)), `token survived in ${f}`)
   }
 })
 
 // ---- static server -------------------------------------------------------
-console.log('\nstatic server (dist/ via serve.mjs)')
+console.log('\nstatic server (plain files from out/)')
 
 await test('pages render locale strings', async () => {
-  const en = await get(STATIC + '/en/')
-  const nl = await get(STATIC + '/nl/')
+  const en = await get(STATIC + '/en')
+  const nl = await get(STATIC + '/nl')
   assert.ok(en.body.includes('Ship every locale'))
   assert.ok(nl.body.includes('Lever elke taal'))
   assert.ok(!TOKEN_LEAK.test(en.body) && !TOKEN_LEAK.test(nl.body))
 })
 
-await test('redirect: Accept-Language negotiation', async () => {
-  const nl = await get(STATIC + '/', { headers: { 'accept-language': 'nl-BE,nl;q=0.9' } })
-  assert.equal(nl.headers.get('location'), '/nl/')
-  const def = await get(STATIC + '/')
-  assert.equal(def.headers.get('location'), '/en/')
-})
-
-await test('redirect: sticky locale cookie wins', async () => {
-  const page = await get(STATIC + '/nl/')
-  assert.match(page.headers.get('set-cookie') || '', /DIALECT_LOCALE=nl/)
-  const back = await get(STATIC + '/', {
-    headers: { cookie: 'DIALECT_LOCALE=nl', 'accept-language': 'en' },
-  })
-  assert.equal(back.headers.get('location'), '/nl/')
-})
-
 // ---- localePrefix: 'as-needed' -------------------------------------------
-console.log("\nlocalePrefix 'as-needed' (static + ssr)")
+console.log("\nlocalePrefix 'as-needed' (ssr)")
 
 await test('as-needed: default locale serves at canonical un-prefixed URLs', async () => {
-  const staticRoot = await get(STATIC_AN + '/')
-  assert.equal(staticRoot.status, 200)
-  assert.ok(staticRoot.body.includes('Ship every locale'))
-  const ssrRoot = await get(SSR_AN + '/')
-  assert.equal(ssrRoot.status, 200)
-  assert.ok(ssrRoot.body.includes('Ship every locale'))
+  const home = await get(SSR_AN + '/')
+  assert.equal(home.status, 200)
+  assert.ok(home.body.includes('Ship every locale'))
+  const dynamic = await get(SSR_AN + '/dynamic')
+  assert.equal(dynamic.status, 200)
+  assert.ok(dynamic.body.includes('Rendered per request'))
 })
 
 await test('as-needed: prefixed default-locale URLs canonicalize away', async () => {
-  const s = await get(STATIC_AN + '/en/')
-  assert.equal(s.status, 308)
-  assert.equal(s.headers.get('location'), '/')
-  const d = await get(SSR_AN + '/en/dynamic')
-  assert.equal(d.status, 308)
-  assert.equal(d.headers.get('location'), '/dynamic')
+  for (const [prefixed, canonical] of [['/en', '/'], ['/en/dynamic', '/dynamic']]) {
+    const res = await get(SSR_AN + prefixed)
+    assert.equal(res.status, 308)
+    assert.equal(redirectPath(SSR_AN, res), canonical)
+  }
 })
 
 await test('as-needed: non-default locales stay prefixed; negotiation still redirects', async () => {
-  const nl = await get(STATIC_AN + '/nl/')
+  const nl = await get(SSR_AN + '/nl')
   assert.equal(nl.status, 200)
   assert.ok(nl.body.includes('Lever elke taal'))
   const negotiated = await get(SSR_AN + '/', { headers: { 'accept-language': 'nl' } })
-  assert.equal(negotiated.headers.get('location'), '/nl/')
-  const unprefixedDynamic = await get(SSR_AN + '/dynamic')
-  assert.equal(unprefixedDynamic.status, 200)
-  assert.ok(unprefixedDynamic.body.includes('Rendered per request'))
+  assert.equal(redirectPath(SSR_AN, negotiated), '/nl')
 })
 
 // ---- SSR server ----------------------------------------------------------
-console.log('\nssr server (server.js)')
+console.log('\nssr server (next start)')
 
 await test('force-dynamic page renders per request', async () => {
   const a = await get(SSR + '/nl/dynamic')
@@ -269,70 +234,54 @@ await test('force-dynamic page renders per request', async () => {
   assert.ok(!TOKEN_LEAK.test(a.body))
 })
 
-await test('asset URLs: localized chunks prefixed, shared chunks left shared', async () => {
-  const { body } = await get(SSR + '/nl/dynamic')
-  // The chunk carrying strings is locale-scoped ...
-  assert.match(body, /\/nl\/_next\/static\/chunks\//)
-  // ... while framework chunks keep a single URL (one cache entry for all
-  // locales). That asymmetry is the point of the proxy.
-  const shared = [...body.matchAll(/"(\/_next\/static\/chunks\/[^"\\]+)/g)].map((m) => m[1])
-  assert.ok(shared.some(isFrameworkChunk), 'framework chunks lost their shared URL')
-  assert.ok(!TOKEN_LEAK.test(body), 'token leaked into HTML')
+const CHUNK_URL = /\/_next\/static\/chunks\/[^"\\]+\.js/g
+const chunkUrls = (html) => [...new Set(html.match(CHUNK_URL))].sort()
+const chunkFor = (url, locale) => get(SSR + url, { headers: { cookie: `DIALECT_LOCALE=${locale}` } })
+
+async function localizedChunk() {
+  const { body } = await get(SSR + '/nl')
+  for (const url of chunkUrls(body)) if ((await chunkFor(url, 'nl')).body.includes('Wissel status')) return url
+  assert.fail('no chunk of /nl carries its strings')
+}
+
+await test('every locale names the same chunk URLs, so shared chunks keep one cache entry', async () => {
+  const [en, nl] = await Promise.all(['/en', '/nl'].map(async (page) => chunkUrls((await get(SSR + page)).body)))
+  assert.deepEqual(nl, en)
+  assert.ok(nl.some(isFrameworkChunk), 'framework chunks lost their shared URL')
 })
 
-await test('proxy: only string-bearing chunks get locale-specific URLs', async () => {
-  const { body } = await get(SSR + '/nl')
-  const prefixed = [...body.matchAll(/\/nl\/_next\/static\/chunks\/[^"]+/g)].map((m) => m[0])
-  const shared = [...body.matchAll(/"\/_next\/static\/chunks\/[^"]+/g)].map((m) => m[0])
-  assert.ok(prefixed.length > 0, 'no localized chunk was locale-prefixed')
-  assert.ok(shared.length > 0, 'framework chunks should keep one shared URL')
-  // The big vendor/framework chunks must not be duplicated per locale.
-  assert.ok(shared.some((u) => isFrameworkChunk(u.slice(1))))
-})
-
-await test('proxy: rewrites the same chunk per locale on demand', async () => {
-  const { body } = await get(SSR + '/nl')
-  // Exclude backslashes: the same URLs appear escaped inside the RSC payload.
-  const rel = /\/nl(\/_next\/static\/chunks\/[^"\\]+)/.exec(body)[1]
-  const nl = await get(SSR + '/nl' + rel)
-  const en = await get(SSR + '/en' + rel)
+await test('proxy: a localized chunk resolves via cookie and revalidates per locale', async () => {
+  const url = await localizedChunk()
+  const nl = await chunkFor(url, 'nl')
+  const en = await chunkFor(url, 'en')
   assert.equal(nl.status, 200)
-  assert.ok(nl.body.includes('Wissel status'), 'nl chunk not localized')
   assert.ok(en.body.includes('Cycle status'), 'en chunk not localized')
-  assert.ok(!nl.body.includes('Cycle status'), 'locales bled across proxy responses')
-  assert.match(nl.headers.get('cache-control') || '', /immutable/)
-})
-
-await test('proxy: un-prefixed localized chunk resolves via cookie (lazy chunks)', async () => {
-  const { body } = await get(SSR + '/nl')
-  // Exclude backslashes: the same URLs appear escaped inside the RSC payload.
-  const rel = /\/nl(\/_next\/static\/chunks\/[^"\\]+)/.exec(body)[1]
-  const viaCookie = await get(SSR + rel, { headers: { cookie: 'DIALECT_LOCALE=nl' } })
-  assert.equal(viaCookie.status, 200)
-  assert.ok(viaCookie.body.includes('Wissel status'))
-  assert.match(viaCookie.headers.get('vary') || '', /Cookie/)
-  assert.equal(viaCookie.headers.get('cache-control'), 'private, no-cache')
-  const etag = viaCookie.headers.get('etag')
+  assert.ok(!nl.body.includes('Cycle status') && !en.body.includes('Wissel status'), 'locales bled across proxy responses')
+  assert.match(nl.headers.get('vary') || '', /Cookie/)
+  assert.equal(nl.headers.get('cache-control'), 'private, no-cache')
+  const etag = nl.headers.get('etag')
   assert.match(etag || '', /^"nl-/)
-  const revalidated = await get(SSR + rel, { headers: { cookie: 'DIALECT_LOCALE=nl', 'if-none-match': etag } })
+  const revalidated = await get(SSR + url, { headers: { cookie: 'DIALECT_LOCALE=nl', 'if-none-match': etag } })
   assert.equal(revalidated.status, 304)
-  const switched = await get(SSR + rel, { headers: { cookie: 'DIALECT_LOCALE=en', 'if-none-match': etag } })
+  const switched = await get(SSR + url, { headers: { cookie: 'DIALECT_LOCALE=en', 'if-none-match': etag } })
   assert.equal(switched.status, 200)
   assert.ok(switched.body.includes('Cycle status'))
-  // A shared chunk is passed through to Next, not the proxy.
-  const shared = [...body.matchAll(/"(\/_next\/static\/chunks\/[^"\\]+)/g)]
-    .map((m) => m[1])
-    .find(isFrameworkChunk)
-  const sharedRes = await get(SSR + shared)
-  assert.equal(sharedRes.status, 200)
-  // Shared chunks must not vary by locale (Accept-Encoding is Next's own).
-  assert.ok(!/cookie/i.test(sharedRes.headers.get('vary') || ''))
+})
+
+await test('proxy: a shared chunk is passed through to Next, the same for every locale', async () => {
+  const { body } = await get(SSR + '/nl')
+  const shared = chunkUrls(body).find(isFrameworkChunk)
+  const [en, nl] = await Promise.all(['en', 'nl'].map((locale) => chunkFor(shared, locale)))
+  assert.equal(nl.status, 200)
+  assert.equal(nl.body, en.body)
+  assert.ok(!/cookie/i.test(nl.headers.get('vary') || ''))
+  assert.match(nl.headers.get('cache-control') || '', /immutable/)
 })
 
 function dialectSettings(ssr) {
   const script =
-    "const c = (await import('./next.config.mjs')).default[Symbol.for('next-dialect.config')];" +
-    'console.log(JSON.stringify({ messages: c.messages, messagesPattern: c.messagesPattern }))'
+    "await import('./next.config.mjs'); const { DIALECT_MESSAGES, DIALECT_MESSAGES_PATTERN } = process.env;" +
+    'console.log(JSON.stringify({ messages: DIALECT_MESSAGES, messagesPattern: DIALECT_MESSAGES_PATTERN }))'
   const run = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
     cwd: root,
     env: { ...process.env, DIALECT_SSR: ssr ? '1' : '' },
@@ -342,8 +291,8 @@ function dialectSettings(ssr) {
 }
 
 await test('catalog layouts: static reads <locale>/messages.json, SSR reads flat <locale>.json, both fall back per key', async () => {
-  assert.deepEqual(dialectSettings(false), { messages: './messages', messagesPattern: '{locale}/messages.json' })
-  assert.deepEqual(dialectSettings(true), { messages: './.dialect/flat-messages', messagesPattern: '{locale}.json' })
+  assert.deepEqual(dialectSettings(false), { messages: path.join(root, 'messages'), messagesPattern: '{locale}/messages.json' })
+  assert.deepEqual(dialectSettings(true), { messages: path.join(root, '.dialect', 'flat-messages'), messagesPattern: '{locale}.json' })
   for (const locale of ['en', 'nl']) {
     const folder = path.join(root, 'messages', locale, 'messages.json')
     const flat = path.join(root, '.dialect', 'flat-messages', locale + '.json')
@@ -379,15 +328,15 @@ await test('a passed t and a missing dynamic key render server-side; the missing
 })
 
 await test('browser chunks carry no missing-key report', () => {
-  for (const dir of ['dist/en/_next', '.next/static']) {
-    for (const f of walk(path.join(root, dir)).filter((file) => file.endsWith('.js'))) {
-      assert.ok(!fs.readFileSync(f, 'utf8').includes('MISSING_MESSAGE'), f)
+  for (const dir of ['out/_next', '.next/static']) {
+    for (const f of scriptsIn(dir)) {
+      assert.ok(!read(f).includes('MISSING_MESSAGE'), f)
     }
   }
 })
 
 await test('ICU quoting and the configured time zone hold in the static export and per request', async () => {
-  for (const url of [STATIC + '/en/', SSR + '/en/dynamic']) {
+  for (const url of [STATIC + '/en', SSR + '/en/dynamic']) {
     const { body } = await get(url)
     assert.ok(body.includes('It&#x27;s Ada&#x27;s {turn}'), url)
     assert.match(body, /Opens January 1, 2026 at 1:00\sAM/, url)
@@ -433,30 +382,33 @@ await test('ISR: revalidate=5 caches then regenerates', async () => {
 
 await test('redirect: negotiation + path preserved + sticky cookie', async () => {
   const nl = await get(SSR + '/dynamic', { headers: { 'accept-language': 'nl' } })
-  assert.equal(nl.headers.get('location'), '/nl/dynamic')
+  assert.equal(redirectPath(SSR, nl), '/nl/dynamic')
   const page = await get(SSR + '/nl/dynamic')
   assert.match(page.headers.get('set-cookie') || '', /DIALECT_LOCALE=nl/)
   const back = await get(SSR + '/', {
     headers: { cookie: 'DIALECT_LOCALE=nl', 'accept-language': 'en' },
   })
-  assert.equal(back.headers.get('location'), '/nl/')
+  assert.equal(redirectPath(SSR, back), '/nl')
 })
 
-await test('proxy: locale-prefixed assets never leave .next/static', async () => {
-  const buildId = fs.readFileSync(path.join(root, '.next', 'BUILD_ID'), 'utf8')
-  for (const [target, secret] of [['BUILD_ID', buildId], ['..%2fpackage.json', '"example-app"']]) {
+await test('proxy: asset URLs never leave .next/static', async () => {
+  for (const [target, file] of [['BUILD_ID', '.next/BUILD_ID'], ['..%2fpackage.json', 'package.json']]) {
+    const outside = read(path.join(root, file)).trim()
     for (const up of ['..%2f', '%2e%2e%2f', '..%5c', '..%252f']) {
-      const res = await getRawPath(SSR, '/en/_next/static/' + up + target)
-      assert.ok(!res.body.includes(secret), `${up}${target} was served`)
-      assert.equal(res.status, 404)
+      for (const prefix of ['/_next/static/', '/en/_next/static/']) {
+        const res = await getRawPath(SSR, prefix + up + target)
+        assert.notEqual(res.body.trim(), outside, `${prefix}${up}${target} was served`)
+        assert.ok(res.status >= 400 && res.status < 500, `${prefix}${up}${target} answered ${res.status}`)
+      }
     }
   }
 })
 
-await test('malformed URLs answer 400 and both SSR servers keep running', async () => {
+await test('malformed URLs never fail the server, and both SSR servers keep running', async () => {
   for (const base of [SSR, SSR_AN]) {
     for (const rawPath of ['/%', '/en/_next/static/%zz.js', '//']) {
-      assert.equal((await getRawPath(base, rawPath)).status, 400, rawPath)
+      const { status } = await getRawPath(base, rawPath)
+      assert.ok(status >= 300 && status < 500, `${rawPath} answered ${status}`)
     }
     assert.equal((await get(base + '/nl')).status, 200)
   }

@@ -10,7 +10,7 @@
     "name": "next-dialect",
     "dir": "dialect",
     "port": 4801,
-    "note": "compile-time inlining + bundle proxy",
+    "note": "compile-time inlining + next-dialect/proxy",
     "bundler": "turbopack"
   },
   {

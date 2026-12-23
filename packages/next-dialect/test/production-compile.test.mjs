@@ -4,6 +4,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { withDialect } from '../src/config.mjs'
+import catalogs from '../src/compiler/catalog.cjs'
+import icu from '../src/compiler/icu.cjs'
+import literals from '../src/compiler/token-literals.cjs'
 import { hasTokens } from '../src/compiler/tokens.cjs'
 import { scratchParent } from './scratch.mjs'
 
@@ -62,7 +65,7 @@ test('cookie mode: reports missing keys once and changes no file', async (t) => 
   assert.deepEqual(snapshot(distDir), before)
 })
 
-test('url mode: reports missing keys and leaves neutral chunks, tables, manifest and estimate', async (t) => {
+test('url mode: reports missing keys and leaves neutral chunks, tables and manifest', async (t) => {
   const distDir = compiledDist(t)
   const lines = await runHook(t, withDialect({ distDir }, dialect('url')), distDir)
   assert.equal(missingReports(lines).length, 1)
@@ -76,7 +79,25 @@ test('url mode: reports missing keys and leaves neutral chunks, tables, manifest
   for (const base of Object.values(manifest.bases)) {
     assert.ok(Object.keys(files).some((file) => ('/_next/' + file).startsWith(base)), base)
   }
-  assert.deepEqual(Object.keys(JSON.parse(files['dialect-url-estimate.json']).files.chunks), [served])
+  const written = Object.keys(files).filter((file) => !file.startsWith('static/')).sort()
+  assert.deepEqual(written, ['dialect-url-locale.json', PAGE_MANIFEST])
+})
+
+test('url mode parses each chunk once and loads no more catalogs for more chunks', async (t) => {
+  const neutralize = t.mock.method(literals, 'neutralizeTokens')
+  const load = t.mock.method(catalogs, 'loadResolved')
+  const work = async (extraChunks) => {
+    const distDir = compiledDist(t)
+    const contents = [TOKENIZED, ...Array.from({ length: extraChunks }, (_, i) => `${TOKENIZED};${i}`)]
+    contents.slice(1).forEach((content, i) => fs.writeFileSync(path.join(distDir, `static/chunks/0bbbbbbbbbbb${i}.js`), content))
+    neutralize.mock.resetCalls()
+    load.mock.resetCalls()
+    await runHook(t, withDialect({ distDir }, dialect('url')), distDir)
+    const parsed = neutralize.mock.calls.map((call) => call.arguments[0])
+    assert.deepEqual(parsed.sort(), contents.sort())
+    return load.mock.callCount()
+  }
+  assert.equal(await work(5), await work(0))
 })
 
 test("the app's own hook runs after dialect, on the files that ship, with Next's metadata", async (t) => {
@@ -123,31 +144,6 @@ function compiledApp(t) {
     }
   }
   return { distDir, configure }
-}
-
-async function asForkedExport(run) {
-  process.env.DIALECT_EXPORT_FORK = '1'
-  try {
-    return await run()
-  } finally {
-    delete process.env.DIALECT_EXPORT_FORK
-  }
-}
-
-for (const localeSource of ['cookie', 'url']) {
-  test(`export forked by the CLI, ${localeSource} mode: only the app's own hook runs, the fork owns the rest`, async (t) => {
-    const distDir = compiledDist(t)
-    const before = snapshot(distDir)
-    let userRan = false
-    const compiler = { runAfterProductionCompile: async () => { userRan = true } }
-    const config = await asForkedExport(() => withDialect({ output: 'export', compiler }, dialect(localeSource)))
-    assert.equal(process.env.DIALECT_LOCALE_SOURCE, 'cookie')
-    assert.equal(process.env.DIALECT_STATIC_EXPORT, '')
-    const lines = await runHook(t, config, distDir)
-    assert.deepEqual(lines, [])
-    assert.equal(userRan, true)
-    assert.deepEqual(snapshot(distDir), before)
-  })
 }
 
 for (const localeSource of [undefined, 'cookie', 'url']) {
@@ -289,19 +285,45 @@ test('standalone fails the build when next runs from outside the app folder', as
   assert.deepEqual(snapshot(distDir), before)
 })
 
+for (const output of [undefined, 'export']) {
+  test(`${output || 'server'} build: fails once, naming every broken message with its key, locale, file and problem`, async (t) => {
+    const messages = savedMessages(t, 'broken-', {
+      en: { fine: '{n, plural, other {#}}', gone: 'Bye {', nested: { title: 'Hi {two words}' } },
+      nl: { fine: '{n, plural, one {# appel} other {# appels}' },
+    })
+    const distDir = compiledDist(t)
+    const before = snapshot(distDir)
+    const config = withDialect({ output }, { ...dialect('url'), messages })
+    await assert.rejects(runHook(t, config, distDir), ({ message }) => {
+      const lines = message.split('\n').filter((line) => line.startsWith('  '))
+      assert.equal(lines.length, 3, message)
+      assert.match(lines[0], /en\.json \(en\) "gone": a "\{" has no matching "\}" at character 5 in "Bye \{"$/)
+      assert.match(lines[1], /en\.json \(en\) "nested\.title": "\{" is not followed by an argument name at character 4 /)
+      assert.match(lines[2], /nl\.json \(nl\) "fine": a "\{" has no matching "\}" at character 1 /)
+      return true
+    })
+    assert.deepEqual(snapshot(distDir), before)
+  })
+}
+
+function savedMessages(t, prefix, catalogs) {
+  fs.mkdirSync(SCRATCH, { recursive: true })
+  const messages = fs.mkdtempSync(path.join(SCRATCH, prefix))
+  t.after(() => fs.rmSync(messages, { recursive: true, force: true }))
+  for (const [locale, catalog] of Object.entries(catalogs)) fs.writeFileSync(path.join(messages, `${locale}.json`), JSON.stringify(catalog))
+  return messages
+}
+
 function warnings(t) {
   const warn = t.mock.method(console, 'warn', () => {})
   return () => warn.mock.calls.map((call) => call.arguments.join(' ')).filter((line) => line.includes('`timeZone`'))
 }
 
 function datedMessages(t) {
-  fs.mkdirSync(SCRATCH, { recursive: true })
-  const messages = fs.mkdtempSync(path.join(SCRATCH, 'dated-'))
-  t.after(() => fs.rmSync(messages, { recursive: true, force: true }))
-  const save = (locale, catalog) => fs.writeFileSync(path.join(messages, `${locale}.json`), JSON.stringify(catalog))
-  save('en', { plain: 'Text', opened: '{n, plural, other {<b>{at, time}</b>}}', closed: 'Closed {at}' })
-  save('nl', { plain: 'Tekst', closed: 'Dicht {at, date}' })
-  return messages
+  return savedMessages(t, 'dated-', {
+    en: { plain: 'Text', opened: '{n, plural, other {<b>{at, time}</b>}}', closed: 'Closed {at}' },
+    nl: { plain: 'Tekst', closed: 'Dicht {at,\n\u200e date}' },
+  })
 }
 
 for (const output of [undefined, 'export']) {
@@ -315,6 +337,16 @@ for (const output of [undefined, 'export']) {
     assert.match(lines()[0], /2 message\(s\).*Affected: opened, closed$/)
   })
 }
+
+test('the time zone check parses only messages that can hold a date or time', async (t) => {
+  const lines = warnings(t)
+  const analyze = t.mock.method(icu, 'analyze')
+  await runHook(t, withDialect({}, { ...dialect('cookie'), messages: datedMessages(t) }), compiledDist(t))
+  assert.equal(lines().length, 1)
+  const parsed = analyze.mock.calls.map((call) => call.arguments[0])
+  assert.equal(parsed.length, 3)
+  assert.ok(!parsed.includes('Text') && !parsed.includes('Closed {at}'))
+})
 
 test('no time zone warning when one is set, or when no message formats a date', async (t) => {
   const lines = warnings(t)

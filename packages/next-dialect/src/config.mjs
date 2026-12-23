@@ -1,5 +1,5 @@
 // withDialect(nextConfig, dialectConfig): the only configuration surface.
-// Publishes settings via env (read by the compiler, runtimes, proxy and CLI)
+// Publishes settings via env (read by the compiler, runtimes and proxy)
 // and wires the chosen compiler front-end.
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -9,8 +9,6 @@ import { productionCompileHook } from './production-compile.mjs'
 
 const LOADER = fileURLToPath(new URL('./loader.cjs', import.meta.url))
 const LOADER_DIR = path.dirname(LOADER)
-
-export const DIALECT_CONFIG = Symbol.for('next-dialect.config')
 
 export const TURBOPACK_GLOB = '*.{js,jsx,mjs,ts,tsx,mts}'
 
@@ -69,7 +67,6 @@ function assertTimeZone(timeZone) {
 
 export function withDialect(nextConfig = {}, dialect = {}) {
   const staticExport = nextConfig.output === 'export'
-  const exportForked = staticExport && process.env.DIALECT_EXPORT_FORK === '1'
   const d = {
     locales: dialect.locales || [],
     defaultLocale: dialect.defaultLocale || (dialect.locales && dialect.locales[0]) || 'en',
@@ -90,7 +87,7 @@ export function withDialect(nextConfig = {}, dialect = {}) {
     throw new Error(`[next-dialect] withDialect: localeSource must be 'cookie' or 'url', got "${d.localeSource}".`)
   }
 
-  if (staticExport) d.localeSource = exportForked ? 'cookie' : 'url'
+  if (staticExport) d.localeSource = 'url'
   if (d.timeZone !== undefined) assertTimeZone(d.timeZone)
 
   const settings = {
@@ -101,10 +98,11 @@ export function withDialect(nextConfig = {}, dialect = {}) {
     DIALECT_PARAM: d.localeParam,
     DIALECT_PREFIX: d.localePrefix,
     DIALECT_COOKIE: d.detection.cookie,
+    DIALECT_ACCEPT_LANGUAGE: d.detection.acceptLanguage === false ? '0' : '1',
     DIALECT_LOCALE_SOURCE: d.localeSource,
     DIALECT_TIME_ZONE: d.timeZone || '',
     DIALECT_DIST_DIR: path.resolve((!staticExport && nextConfig.distDir) || '.next'),
-    DIALECT_STATIC_EXPORT: staticExport && !exportForked ? '1' : '',
+    DIALECT_STATIC_EXPORT: staticExport ? '1' : '',
     DIALECT_ASSET_PREFIX: nextConfig.assetPrefix || nextConfig.basePath || '',
   }
   Object.assign(process.env, settings)
@@ -126,6 +124,10 @@ export function withDialect(nextConfig = {}, dialect = {}) {
     transpilePackages: [...new Set([...(nextConfig.transpilePackages || []), 'next-dialect'])],
     compiler: {
       ...nextConfig.compiler,
+      define: {
+        ...nextConfig.compiler?.define,
+        'process.env.DIALECT_TURBOPACK_CHUNKS': nextConfig.turbopack?.chunkLoadingGlobal || 'TURBOPACK',
+      },
       defineServer: { ...nextConfig.compiler?.defineServer, ...compiledSettings(settings) },
       runAfterProductionCompile: productionCompileHook({
         localeSource: d.localeSource,
@@ -136,7 +138,6 @@ export function withDialect(nextConfig = {}, dialect = {}) {
         assetPrefix: process.env.DIALECT_ASSET_PREFIX,
         runtimeDistDir: process.env.DIALECT_DIST_DIR,
         staticExport,
-        exportForked,
         standalone: nextConfig.output === 'standalone',
         userHook: nextConfig.compiler?.runAfterProductionCompile,
       }),
@@ -157,6 +158,5 @@ export function withDialect(nextConfig = {}, dialect = {}) {
   }
   cfg.turbopack = withTurbopackRules(nextConfig.turbopack, options)
 
-  cfg[DIALECT_CONFIG] = d
   return cfg
 }

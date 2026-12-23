@@ -4,6 +4,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { codeChanges, codeInAnyModuleOrder } from '../../shared/webpack-code.mjs'
 
 const flags = process.argv.slice(2)
 const babel = flags.includes('--babel')
@@ -17,8 +18,6 @@ const lateMessages = path.join(root, '.dialect', 'rebuild-late-messages')
 const NEXT_BIN = createRequire(path.join(root, 'package.json')).resolve('next/dist/bin/next')
 const webpack = bundlerFlags.includes('--webpack')
 const babelOnTurbopack = babel && !webpack
-const WEBPACK_MODULE = /(?<=[{,])\d+(?=:(?:\([\w$,]*\)|[\w$]+)=>)/g
-const STRING_TABLE_ID = /"[0-9a-f]{10}"/g
 const COMPILED_WIDGET = /inlines \d+ messages/
 
 const json = (value) => JSON.stringify(value, null, 2)
@@ -108,26 +107,6 @@ function outputScripts() {
   return scripts.map((file) => [file, fs.readFileSync(path.join(dist, file), 'utf8')].join('\n').replaceAll(buildId, 'BUILD_ID')).sort()
 }
 
-function codeInAnyModuleOrder(script) {
-  const ids = new Set(script.match(WEBPACK_MODULE))
-  assert.ok(ids.size, 'a webpack script defines modules')
-  return script
-    .replace(STRING_TABLE_ID, 'STRING_TABLE')
-    .replace(/(?<![\w$.])\d+(?![\w$.])/g, (number) => (ids.has(number) ? 'MODULE' : number))
-    .split(/(?<=[,;{}])/)
-    .sort()
-}
-
-function onlyInFirst(fragments, others) {
-  const unmatched = new Map()
-  for (const fragment of others) unmatched.set(fragment, (unmatched.get(fragment) || 0) + 1)
-  return fragments.filter((fragment) => {
-    const left = unmatched.get(fragment) || 0
-    unmatched.set(fragment, left - 1)
-    return left <= 0
-  })
-}
-
 function compiledPageCode() {
   const client = path.join('static', compiled().served)
   return [client, path.join('server', 'app', '[locale]', '[lang]', 'page.js')].flatMap((file) =>
@@ -178,8 +157,7 @@ step('a compiler that differs only in its source text recompiles to the same out
   assert.ok(recompiled)
   assert.deepEqual(keys, first.keys)
   if (!webpack) assert.equal(served, first.served)
-  const after = output()
-  assert.deepEqual({ added: onlyInFirst(after, before), removed: onlyInFirst(before, after) }, { added: [], removed: [] })
+  assert.deepEqual(codeChanges(before, output()), { added: [], removed: [] })
 })
 step('another next-dialect compiler recompiles, whether or not its version changed', () => {
   for (const installed of [{ marker: 'compiled-by-edit' }, { marker: 'compiled-by-upgrade', version: '999.0.0' }]) {
@@ -236,6 +214,21 @@ step('t passed to another module of the browser bundle fails the build, naming t
   assert.match(output, /components\/Widget\.jsx/)
   assert.match(output, /`t` is used as a value on line 8,/)
   assert.match(output, /label\(t\('your\.key'\)\)/)
+})
+step('broken messages fail the build in one error, naming each key, locale and file', () => {
+  const save = (locale, messages) => fs.writeFileSync(path.join(app, 'messages', `${locale}.json`), messages)
+  const withMessages = (marker, extra) => json({ ...JSON.parse(catalog(marker)), ...extra })
+  save('en', withMessages('first', { quoted: "It''s '{'", html: 'One<br>two', bye: 'Bye {two words}' }))
+  save('nl', withMessages('dutch', { apples: '{count, plural, one {# appel} other {# appels}' }))
+  const { status, output } = build()
+  save('en', withMessages('first', { quoted: "It''s '{'", html: 'One<br>two' }))
+  save('nl', catalog('dutch'))
+  assert.notEqual(status, 0)
+  assert.match(output, /2 message\(s\) are not valid ICU/)
+  assert.match(output, /messages\/en\.json \(en\) "bye": "\{" is not followed by an argument name at character 5 /)
+  assert.match(output, /messages\/nl\.json \(nl\) "apples": a "\{" has no matching "\}" at character 1 /)
+  succeeds('corrected messages')
+  save('en', catalog('first'))
 })
 if (babelOnTurbopack) {
   step("the Babel plugin without compiler: 'babel' fails the build instead of shipping keys", () => {

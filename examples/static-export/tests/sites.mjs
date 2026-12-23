@@ -12,7 +12,7 @@ export const SITES = [
 export const serveSite = ({ name, folder, mount }) =>
   startServer({
     name: `static files, ${name}`,
-    args: () => ['tests/static-server.mjs', folder, mount],
+    args: () => ['../shared/static-server.mjs', folder, mount],
     cwd: root,
     readyPath: mount + '/en',
   })

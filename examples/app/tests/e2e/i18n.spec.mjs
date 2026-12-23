@@ -1,7 +1,7 @@
 // Hydrated-UX tests for next-static-intl, run against BOTH serving flows.
 // Every test also fails on any browser console error — which catches
 // hydration mismatches between server-rendered strings and the inlined
-// constants in the per-locale variant chunks.
+// messages the browser loads for the locale.
 import { test, expect } from '@playwright/test'
 
 const TARGETS = [
@@ -65,14 +65,14 @@ for (const { name, base } of TARGETS) {
       expect(errors).toEqual([])
     })
 
-    test('nl: lazy panel loads its own localized chunk from the locale prefix', async ({
+    test('nl: lazy panel loads its own strings in the locale', async ({
       page,
     }) => {
       const errors = trackConsole(page)
-      // Capture the bodies of chunks fetched after the click. The static flow
-      // serves them from a locale-prefixed path; the SSR flow serves the same
-      // chunk un-prefixed and resolves the locale from the cookie. Either
-      // way the delivered JavaScript must contain Dutch constants.
+      // Capture the bodies of scripts fetched after the click. The static flow
+      // loads the chunk's Dutch table; the SSR flow resolves the chunk's locale
+      // from the cookie. Either way the delivered JavaScript must contain
+      // Dutch constants.
       const lazyBodies = []
       let capture = false
       page.on('response', async (r) => {

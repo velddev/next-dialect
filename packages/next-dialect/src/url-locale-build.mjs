@@ -112,7 +112,7 @@ function danglingReferenceFinder(distDir, versions) {
   const shipped = new Set(staticFiles(distDir))
   const names = anyOf([...versions.values()])
   const assetPath = new RegExp(`static/[^"'\`\\\\\\s?#<>]*?${names}[^"'\`\\\\\\s?#<>/]*?\\.(?:js|css)(?:\\.map)?`, 'g')
-  const chunkMapEntry = new RegExp(`(?:"([^"]+)"|([\\w$]+)):["'](${names})["']`, 'g')
+  const chunkMapEntry = new RegExp(`(?:"([^"]+)"|(?<![\\w$])([\\w$]+)):["'](${names})["']`, 'g')
   const chunkSuffix = new RegExp(`["'](?:[-.]?)(${names}\\.js)["']`, 'g')
   const isShipped = (url) => {
     const parts = url.split('static/')

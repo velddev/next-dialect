@@ -103,9 +103,12 @@ export function tokenizedChunks(distDir) {
   return chunks
 }
 
-function icuInAnyLocale(keys, catalogs) {
+function icuInAnyLocale(keys, localeCatalogs) {
+  const catalogs = Object.entries(localeCatalogs)
   return new Set(
-    [...keys].filter((key) => catalogs.some((catalog) => catalog[key] !== undefined && icu.analyze(catalog[key]).kind === 'icu'))
+    [...new Set(keys)].filter((key) =>
+      catalogs.some(([locale, catalog]) => catalog[key] !== undefined && icu.analyze(catalog[key], locale).kind === 'icu')
+    )
   )
 }
 
@@ -135,7 +138,7 @@ export function buildLocaleTables({
   )
   const icuKeys = icuInAnyLocale(
     rels.flatMap((rel) => tableKeys(chunkKeys[rel])),
-    Object.values(localeCatalogs)
+    localeCatalogs
   )
   for (const locale of locales) {
     const catalog = localeCatalogs[locale]

@@ -6,7 +6,7 @@
     "gen": "node gen.mjs",
     "build": "node gen.mjs && next build",
     "build:webpack": "node gen.mjs && next build --webpack",
-    "start": "next-dialect start"
+    "start": "next start"
   },
   "dependencies": {
     "next": "16.4.6",

@@ -24,11 +24,11 @@ if (ssr) writeFlatCatalogs()
 export default withDialect(
   {
     // Two flows from one app:
-    //  - default: static export -> per-locale trees in dist/
-    //  - DIALECT_SSR=1: server build + `next-dialect start` (bundle proxy);
+    //  - default: static export -> one out/ folder with every locale
+    //  - DIALECT_SSR=1: server build + `next start` (proxy.ssr.jsx);
     //    the *.ssr.jsx pages (force-dynamic, ISR) exist only in this flow.
     output: standalone ? 'standalone' : ssr ? undefined : 'export',
-    ...(standalone && { distDir: '.next-standalone', env: { DIALECT_SSR: '1', DIALECT_NEXT_PROXY: '1' } }),
+    ...(standalone && { distDir: '.next-standalone', env: { DIALECT_SSR: '1' } }),
     pageExtensions: ssr ? ['ssr.jsx', 'jsx', 'js'] : ['jsx', 'js'],
   },
   {

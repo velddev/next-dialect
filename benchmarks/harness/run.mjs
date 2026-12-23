@@ -53,29 +53,27 @@ async function timed(url, opts) {
   const t0 = performance.now()
   const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(20_000), ...opts })
   await res.arrayBuffer()
-  return { ms: performance.now() - t0, status: res.status }
+  return { ms: performance.now() - t0, status: res.status, vary: res.headers.get('vary') || '' }
 }
 
 /**
  * Server-side cost: what the origin has to do per request. next-dialect is
- * the only target that rewrites and compresses chunks on demand, so the
+ * the only target that rewrites chunks on demand, so the
  * cold-vs-warm gap on an asset is where that shows up.
  */
 async function measureServer(base, port) {
   const page = await fetch(base + '/en', { signal: AbortSignal.timeout(20_000) })
   const html = await page.text()
 
-  // Prefer a locale-scoped chunk (that is the rewritten one for dialect).
-  const m =
-    /(?:\/[a-z]{2})?\/_next\/static\/chunks\/[A-Za-z0-9._%\-/]+\.js/.exec(html) || []
-  const chunkPath = m[0] || null
-
-  let chunkCold = null
-  let chunkWarm = null
-  if (chunkPath) {
-    chunkCold = (await timed(base + chunkPath, { headers: { 'accept-encoding': 'gzip' } })).ms
-    chunkWarm = (await timed(base + chunkPath, { headers: { 'accept-encoding': 'gzip' } })).ms
-  }
+  // Prefer a chunk served by locale cookie (that is the rewritten one for dialect).
+  const chunkPaths = new Set(html.match(/\/_next\/static\/chunks\/[A-Za-z0-9._%\-/]+\.js/g))
+  const gzipped = { headers: { 'accept-encoding': 'gzip' } }
+  const coldFetches = []
+  for (const chunk of chunkPaths) coldFetches.push({ chunk, ...(await timed(base + chunk, gzipped)) })
+  const cold = coldFetches.find(({ vary }) => /cookie/i.test(vary)) || coldFetches[0]
+  const chunkPath = cold?.chunk ?? null
+  const chunkCold = cold?.ms ?? null
+  const chunkWarm = cold ? (await timed(base + chunkPath, gzipped)).ms : null
 
   const pageWarm = (await timed(base + '/en')).ms
   const pageOther = (await timed(base + '/nl')).ms
@@ -287,7 +285,7 @@ for (const r of results) {
 }
 console.log('='.repeat(92))
 console.log('boot = spawn to first response. chunk cold/warm = same asset, first vs second fetch')
-console.log('(next-dialect rewrites + gzips on the cold one). script = JS executed on first load.')
+console.log('(next-dialect rewrites on the cold one). script = JS executed on first load.')
 
 fs.writeFileSync(
   path.join(here, 'results.json'),
