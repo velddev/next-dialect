@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
 import zlib from 'node:zlib'
-import { ancestorEntries, chunkId, TABLE_FORMAT, tableEntry, tableScript } from '../../packages/next-dialect/src/url-locale.mjs'
+import { ancestorEntries, chunkEpilogue, chunkId, TABLE_FORMAT, tableEntry, tableScript } from '../../packages/next-dialect/src/url-locale.mjs'
 import tokens from '../../packages/next-dialect/src/compiler/tokens.cjs'
 
 const LOOKUP = /self\.__DIALECT__\.g\("([0-9a-f]{10})",(\d+)\)/g
@@ -11,7 +11,11 @@ export const REPEAT_CAUSES = ['sameChunkInSeveralTables', 'sameKeyInSeveralChunk
 export const INLINE_REPEAT_CAUSES = ['sameKeyAgainInOneChunk', 'sameKeyInSeveralChunks', 'equalTextUnderDifferentKeys']
 
 const unique = (list) => [...new Set(list)]
-const json = (value) => JSON.stringify(value)
+const serialised = new Map()
+const json = (value) => {
+  if (!serialised.has(value)) serialised.set(value, JSON.stringify(value))
+  return serialised.get(value)
+}
 const tableHash = (body) => crypto.createHash('sha256').update(`${TABLE_FORMAT}\0${body}`).digest('hex').slice(0, 12)
 const sum = (list) => list.reduce((total, n) => total + n, 0)
 
@@ -86,11 +90,17 @@ const keysAsShipped = (build) => Object.values(build.groups).flat().flatMap((rel
 const stringsOf = (keys, values) => keys.map((key) => ({ keys: [key], json: json(values[key]) }))
 
 function rewriteLookups(build, rel, addressOf) {
-  return build.code[rel].replace(LOOKUP, (lookup, id, index) => {
+  const owners = new Set()
+  const code = build.code[rel].replace(LOOKUP, (lookup, id, index) => {
     if (id !== chunkId(rel)) throw new Error(`${rel} looks up strings of chunk ${id}`)
     const [owner, position] = addressOf(build.chunkKeys[rel][index])
+    owners.add(owner)
     return `self.__DIALECT__.g(${json(chunkId(owner))},${position})`
   })
+  const waitsForItsTable = chunkEpilogue(rel)
+  if (!code.endsWith(waitsForItsTable)) throw new Error(`${rel} does not end by waiting for its table`)
+  const waitsForItsTables = waitsForItsTable.replace(json(chunkId(rel)), [...owners].map((owner) => json(chunkId(owner))).join(','))
+  return code.slice(0, -waitsForItsTable.length) + waitsForItsTables
 }
 
 const codeOf = (build, addressIn) =>
@@ -179,7 +189,7 @@ function sharedTablesForSharedChunks(build, valuesByLocale, locale) {
 const pooledStrings = (texts, keys, values) =>
   texts.map((text) => ({ keys: keys.filter((key) => json(values[key]) === text), json: text }))
 
-const poolEntry = (texts) => json(texts.map((text) => JSON.parse(text))).replace(/</g, '\\u003c')
+const poolEntry = (texts) => JSON.stringify(texts.map((text) => JSON.parse(text))).replace(/</g, '\\u003c')
 
 const poolReferences = (texts, values) => {
   const position = new Map(texts.map((text, i) => [text, i]))
@@ -233,7 +243,7 @@ function valuePoolPerLocale(build, valuesByLocale, locale) {
 }
 
 function onePositionForEqualTextInAChunk(build, valuesByLocale, locale) {
-  const textInEveryLocale = (key) => json(Object.values(valuesByLocale).map((values) => values[key]))
+  const textInEveryLocale = (key) => Object.values(valuesByLocale).map((values) => json(values[key])).join(',')
   const positions = {}
   const firstKeys = {}
   for (const [rel, keys] of Object.entries(build.chunkKeys)) {
@@ -447,6 +457,19 @@ export function repeatsInCookieChunks(build, catalog, locale, visit) {
     chargeRepeats(repeats, INLINE_REPEAT_CAUSES, occurrences, bodyWithout)
   }
   return { strings, distinctKeys: seenKeys.size, bytes, repeats }
+}
+
+const LONGEST_INLINE_RECORD = 160
+
+export function compactJson(value, indent = '') {
+  const inline = JSON.stringify(value)
+  if (value === null || typeof value !== 'object' || inline.length <= LONGEST_INLINE_RECORD) return inline
+  const inner = indent + '  '
+  const [open, close] = Array.isArray(value) ? '[]' : '{}'
+  const lines = Array.isArray(value)
+    ? value.map((item) => inner + compactJson(item, inner))
+    : Object.entries(value).map(([key, item]) => `${inner}${JSON.stringify(key)}: ${compactJson(item, inner)}`)
+  return `${open}\n${lines.join(',\n')}\n${indent}${close}`
 }
 
 export function seededRandom(seed) {

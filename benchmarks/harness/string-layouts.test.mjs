@@ -1,7 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chunkId } from '../../packages/next-dialect/src/url-locale.mjs'
+import vm from 'node:vm'
+import { installUrlTables } from '../../packages/next-dialect/src/runtime/url-tables.js'
+import { chunkEpilogue, chunkId } from '../../packages/next-dialect/src/url-locale.mjs'
 import {
+  compactJson,
   compareWithNoChange,
   compressedBytes,
   giveCommonTexts,
@@ -40,7 +43,7 @@ function fixture() {
   return {
     chunkKeys,
     groups,
-    code: Object.fromEntries(Object.entries(chunkKeys).map(([rel, keys]) => [rel, lookups(rel, keys)])),
+    code: Object.fromEntries(Object.entries(chunkKeys).map(([rel, keys]) => [rel, lookups(rel, keys) + chunkEpilogue(rel)])),
     routes: { one: { segments: segmentsOfPage(groups, ONE), html }, two: { segments: segmentsOfPage(groups, TWO), html } },
   }
 }
@@ -168,4 +171,31 @@ test('visits cover every order of different routes, and means round bytes to who
   assert.deepEqual(orderedVisits(['a', 'b'], 2), [['a', 'b'], ['b', 'a']])
   assert.deepEqual(mean([{ raw: 1, requests: 1 }, { raw: 2, requests: 2 }]), { raw: 2, requests: 1.5 })
   assert.equal(compressedBytes('é').raw, 2)
+})
+
+test('every layout without a value pool runs on the runtime as it is, each chunk waiting only for tables its page loads', () => {
+  const build = fixture()
+  for (const [name, arrange] of Object.entries(LAYOUTS).filter(([layout]) => !layout.startsWith('valuePool'))) {
+    const layout = arrange(build, VALUES, 'nl')
+    for (const [route, { segments }] of Object.entries(build.routes)) {
+      const shown = []
+      const page = { document: { scripts: [], readyState: 'loading', addEventListener() {}, querySelector: () => assert.fail(`${name}: a chunk waits for a table the page does not load`) }, f: (text) => shown.push(text) }
+      page.self = page
+      vm.createContext(page)
+      const rels = segments.flatMap((entry) => build.groups[entry])
+      const tables = new Set(segments.flatMap((entry) => layout.segmentTables[entry]))
+      for (const id of tables) vm.runInContext(layout.tables[id].body, page)
+      vm.runInContext(`(${installUrlTables})('nl', '')`, page)
+      for (const rel of rels) vm.runInContext(layout.code[rel], page)
+      assert.deepEqual(shown, rels.flatMap((rel) => build.chunkKeys[rel].map((key) => VALUES.nl[key])), `${name} ${route}`)
+    }
+  }
+})
+
+test('the result file keeps short records on one line and loses nothing', () => {
+  const results = { bytes: { raw: 1, gzip: 2, brotli: 3 }, changes: Array.from({ length: 40 }, (_, i) => ({ key: `k${i}`, n: null })), none: [] }
+  const text = compactJson(results)
+  assert.deepEqual(JSON.parse(text), results)
+  assert.match(text, /^  "bytes": \{"raw":1,"gzip":2,"brotli":3\},$/m)
+  assert.equal(text.split('\n').length, 46)
 })

@@ -3,7 +3,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
 import {
+  compactJson,
   compareWithNoChange,
   compressedBytes,
   editedValue,
@@ -35,6 +37,8 @@ const argv = process.argv.slice(2)
 const flag = (name, fallback) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : fallback)
 const skipBuild = argv.includes('--skip-build')
 const buildOnly = argv.includes('--build-only')
+const workers = Number(flag('--workers', 4))
+assert.ok(workers >= 1, '--workers takes a number of at least 1')
 const out = path.resolve(repo, flag('--out', path.join(here, 'repeated-strings.json')))
 
 const { generate } = await import(path.join(app, 'gen.mjs'))
@@ -53,7 +57,7 @@ const EDIT_EVERY_NTH_KEY = 8
 const MEASURED = 'measured from the build'
 const CALCULATED = 'calculated from built files'
 
-const plan = generate()
+const plan = isMainThread ? generate() : workerData.plan
 const snapshotDir = (bundler, target) => path.join(snapshots, `${bundler}-${target}`)
 
 function buildAndKeep(bundler, target) {
@@ -69,7 +73,7 @@ function buildAndKeep(bundler, target) {
   if (fs.existsSync(manifestPath(path.join(dir, '.next')))) fs.copyFileSync(manifestPath(path.join(dir, '.next')), manifestPath(kept))
 }
 
-for (const bundler of BUNDLERS) {
+if (isMainThread) for (const bundler of BUNDLERS) {
   for (const target of TARGETS) {
     if (!skipBuild) buildAndKeep(bundler, target)
     assert.ok(fs.existsSync(snapshotDir(bundler, target)), `no kept ${bundler} build of ${target}; run without --skip-build`)
@@ -244,19 +248,17 @@ function measureReturningVisit(build, values, locale) {
   )
 }
 
-function rerunTableStepAfterOneChange(bundler, manifest, key) {
+function rerunTableStepAfterOneChange(bundler, manifest, changedMessages, key) {
   const from = snapshotDir(bundler, 'dialect-url')
   const distDir = path.join(snapshots, `${bundler}-changed`)
-  const changedMessages = path.join(snapshots, 'changed-messages')
-  for (const dir of [distDir, changedMessages]) fs.rmSync(dir, { recursive: true, force: true })
+  fs.rmSync(distDir, { recursive: true, force: true })
   fs.cpSync(from, distDir, { recursive: true })
-  fs.cpSync(messagesDir, changedMessages, { recursive: true })
-  const file = path.join(changedMessages, DEFAULT_LOCALE, 'messages.json')
-  const messages = JSON.parse(fs.readFileSync(file, 'utf8'))
+  const defaultMessages = path.join(DEFAULT_LOCALE, 'messages.json')
+  const messages = JSON.parse(fs.readFileSync(path.join(messagesDir, defaultMessages), 'utf8'))
   const parts = key.split('.')
   const owner = parts.slice(0, -1).reduce((node, part) => node[part], messages)
   owner[parts.at(-1)] = editedValue(owner[parts.at(-1)])
-  fs.writeFileSync(file, JSON.stringify(messages))
+  fs.writeFileSync(path.join(changedMessages, defaultMessages), JSON.stringify(messages))
   emitUrlLocaleAssets({ distDir, messages: changedMessages, locales: LOCALES, defaultLocale: DEFAULT_LOCALE })
   const after = JSON.parse(fs.readFileSync(manifestPath(distDir), 'utf8'))
   assert.deepEqual(after.servedAs, manifest.servedAs, 'a changed message renames no code chunk')
@@ -266,12 +268,15 @@ function rerunTableStepAfterOneChange(bundler, manifest, key) {
 }
 
 function checkEditModel(bundler, { build, values, manifest }) {
+  const changedMessages = path.join(snapshots, `${bundler}-changed-messages`)
+  fs.rmSync(changedMessages, { recursive: true, force: true })
+  fs.cpSync(messagesDir, changedMessages, { recursive: true })
   const everyVisit = routeNames
   const plainKeys = plainKeysOf(build, values)
   const rels = [...new Set(Object.values(build.groups).flat())]
   const keys = rels.map((rel) => plainKeys.find((key) => build.chunkKeys[rel].includes(key)))
   return keys.map((key) => {
-    const bodies = rerunTableStepAfterOneChange(bundler, manifest, key)
+    const bodies = rerunTableStepAfterOneChange(bundler, manifest, changedMessages, key)
     const modelled = refetchAfterEdit(build, LAYOUTS.noChange, values, DEFAULT_LOCALE, everyVisit, key)
     const bytes = bodies.map(compressedBytes).reduce((a, b) => ({ raw: a.raw + b.raw, gzip: a.gzip + b.gzip, brotli: a.brotli + b.brotli }))
     assert.equal(bodies.length, modelled.tableRequests, `${key}: another number of tables changed`)
@@ -282,82 +287,138 @@ function checkEditModel(bundler, { build, values, manifest }) {
 
 const localeCatalogs = Object.fromEntries(LOCALES.map((locale) => [locale, catalogs.loadResolved(messagesDir, locale, DEFAULT_LOCALE)]))
 const texts = commonTexts(localeCatalogs)
-const nextVersion = createRequire(path.join(repo, 'package.json'))('next/package.json').version
 
-const results = {
-  conditions: {
-    app: 'benchmarks/large-app, generated text',
-    next: nextVersion,
-    node: process.version,
-    compression: 'each file on its own, gzip level 9 and brotli quality 11',
-    routes: routeNames,
-    visits: 'mean over every order of 2, 3 or 4 different routes, each a page load, one browser cache',
-    changedMessages: `every ${EDIT_EVERY_NTH_KEY}th shipped key in sorted order, edited in the visitor's locale`,
-    gain: 'bytes saved against noChange over tables, code chunks that hold strings and page HTML; negative is a loss',
-    repeatCost: 'compressed size of the files minus their size with the repeated strings left out; the upper limit of what deduplication can save',
-    causeOrder: 'a repeated string counts once, under the first cause that applies in the listed order',
-    notCounted: 'extra runtime code a value pool or a shared table would need, and response headers of extra requests',
-    commonTexts: 'the named share of plain messages is replaced by one of 55 generated texts in every locale',
-  },
-  bundlers: {},
-}
-
-for (const bundler of BUNDLERS) {
-  const url = readUrlBuild(snapshotDir(bundler, 'dialect-url'))
-  const cookie = readCookieBuild(snapshotDir(bundler, 'dialect-cookie'))
-  const { build, values } = url
+function measureShape(build) {
   const rels = Object.values(build.groups).flat()
-  const entry = (results.bundlers[bundler] = {
-    shape: {
-      figures: MEASURED,
-      stringChunks: Object.keys(build.chunkKeys).length,
-      chunksInSeveralTables: new Set(rels.filter((rel, i) => rels.indexOf(rel) !== i)).size,
-      shippedKeys: new Set(Object.values(build.chunkKeys).flat()).size,
-      keysInSeveralChunks: Object.values(build.chunkKeys).flat().length - new Set(Object.values(build.chunkKeys).flat()).size,
-    },
-    locales: {},
-    tableStepRerunAfterOneChange: { figures: 'measured by rerunning the table step of the build', changes: checkEditModel(bundler, url) },
+  const keys = Object.values(build.chunkKeys).flat()
+  const shippedKeys = new Set(keys).size
+  return {
+    figures: MEASURED,
+    stringChunks: Object.keys(build.chunkKeys).length,
+    chunksInSeveralTables: new Set(rels.filter((rel, i) => rels.indexOf(rel) !== i)).size,
+    shippedKeys,
+    keysInSeveralChunks: keys.length - shippedKeys,
+  }
+}
+
+function measureRepeatedStrings(bundler, { build, values }, locale) {
+  const cookie = readCookieBuild(snapshotDir(bundler, 'dialect-cookie'))
+  return {
+    shareOfStringsWhoseTextIsRepeated: shareOfRepeatedText(build, values, locale),
+    urlTables: { figures: CALCULATED, ...perRouteAndVisit((visit) => repeatsInTables(build, values[locale], locale, visit)) },
+    cookieChunks: { figures: CALCULATED, ...perRouteAndVisit((visit) => repeatsInCookieChunks(cookie, localeCatalogs[locale], locale, visit)) },
+  }
+}
+
+const parts = {
+  shape: (bundler, { build }) => measureShape(build),
+  tableStepRerunAfterOneChange: (bundler, url) => ({ figures: 'measured by rerunning the table step of the build', changes: checkEditModel(bundler, url) }),
+  repeatedStrings: measureRepeatedStrings,
+  options: (bundler, { build, values }, locale) => measureOptions(build, values, locale),
+  returningVisitAfterOneChangedMessage: (bundler, { build, values }, locale) => measureReturningVisit(build, values, locale),
+  withCommonTexts: (bundler, { build, values }, locale) => measureCommonTexts(build, values, locale, texts),
+}
+
+if (!isMainThread) {
+  const urlBuilds = {}
+  parentPort.on('message', ({ bundler, part, locale }) => {
+    urlBuilds[bundler] ||= readUrlBuild(snapshotDir(bundler, 'dialect-url'))
+    parentPort.postMessage(parts[part](bundler, urlBuilds[bundler], locale))
   })
-  for (const locale of MEASURED_LOCALES) {
-    entry.locales[locale] = {
-      repeatedStrings: {
-        shareOfStringsWhoseTextIsRepeated: shareOfRepeatedText(build, values, locale),
-        urlTables: { figures: CALCULATED, ...perRouteAndVisit((visit) => repeatsInTables(build, values[locale], locale, visit)) },
-        cookieChunks: { figures: CALCULATED, ...perRouteAndVisit((visit) => repeatsInCookieChunks(cookie, localeCatalogs[locale], locale, visit)) },
-      },
-      options: measureOptions(build, values, locale),
-      returningVisitAfterOneChangedMessage: measureReturningVisit(build, values, locale),
-      withCommonTexts: measureCommonTexts(build, values, locale, texts),
-    }
-    console.log(`${bundler} ${locale}: measured`)
-  }
 }
 
-fs.writeFileSync(out, JSON.stringify(results, null, 2) + '\n')
+function measureInWorkers(jobs) {
+  const waiting = jobs.map((job, i) => ({ job, i }))
+  const measured = []
+  const runWorker = () => new Promise((resolve, reject) => {
+    const worker = new Worker(fileURLToPath(import.meta.url), { argv, workerData: { plan } })
+    let current
+    const next = () => {
+      current = waiting.shift()
+      if (current) worker.postMessage(current.job)
+      else worker.terminate().then(resolve, reject)
+    }
+    worker.on('error', reject)
+    worker.on('message', (figures) => {
+      measured[current.i] = figures
+      next()
+    })
+    next()
+  })
+  return Promise.all(Array.from({ length: Math.min(workers, jobs.length) }, runWorker)).then(() => measured)
+}
 
-const triple = ({ raw, gzip, brotli }) => `${raw}/${gzip}/${brotli}`
-for (const [bundler, { shape, locales }] of Object.entries(results.bundlers)) {
-  console.log(`\n${bundler}: ${JSON.stringify(shape)}`)
-  for (const [locale, r] of Object.entries(locales)) {
-    console.log(`\n${bundler} ${locale}, raw/gzip/brotli bytes, mean over 4-page visits`)
-    for (const [mode, { meanOfVisits }] of Object.entries({ url: r.repeatedStrings.urlTables, cookie: r.repeatedStrings.cookieChunks })) {
-      const visit = meanOfVisits['4Pages']
-      console.log(`  ${mode}: ${visit.strings} strings ${triple(visit.bytes)}`)
-      for (const [cause, x] of Object.entries(visit.repeats)) console.log(`    ${cause.padEnd(30)} ${x.strings} strings ${triple(x.bytes)}`)
-    }
-    for (const [name, option] of Object.entries(r.options)) {
-      const visit = option.meanOfVisits['4Pages']
-      const first = mean(Object.values(option.perRoute))
-      const changed = option.invalidatedByOneChangedMessage.meanOverChangedMessages
-      const at = COMMON_TEXT_SHARES.map((share) => `${share * 100}% ${r.withCommonTexts[share].options[name].meanOf4PageVisits.gain.brotli}`)
-      console.log(
-        `  ${name.padEnd(44)} gain first ${triple(first.gain)} visit ${triple(visit.gain)}; requests ${first.extraRequests}/${visit.extraRequests}; ` +
-          `unused ${first.unusedStrings}/${visit.unusedStrings}; one change ${changed.tableRequests} tables + ${changed.chunkRequests} chunks ${triple(changed.bytes)}; common texts, visit br: ${at.join(', ')}`
-      )
-    }
-    for (const [name, x] of Object.entries(r.returningVisitAfterOneChangedMessage)) {
-      console.log(`  returning, ${name}: ${x.same4PageVisitAgain.tableRequests} requests ${triple(x.same4PageVisitAgain.bytes)}`)
+if (isMainThread) await measureAndReport()
+
+async function measureAndReport() {
+  const nextVersion = createRequire(path.join(repo, 'package.json'))('next/package.json').version
+
+  const results = {
+    conditions: {
+      app: 'benchmarks/large-app, generated text',
+      next: nextVersion,
+      node: process.version,
+      compression: 'each file on its own, gzip level 9 and brotli quality 11',
+      routes: routeNames,
+      visits: 'mean over every order of 2, 3 or 4 different routes, each a page load, one browser cache',
+      changedMessages: `every ${EDIT_EVERY_NTH_KEY}th shipped key in sorted order, edited in the visitor's locale`,
+      gain: 'bytes saved against noChange over tables, code chunks that hold strings and page HTML; negative is a loss',
+      repeatCost: 'compressed size of the files minus their size with the repeated strings left out; the upper limit of what deduplication can save',
+      causeOrder: 'a repeated string counts once, under the first cause that applies in the listed order',
+      notCounted: 'extra runtime code a value pool would need, and response headers of extra requests; shared tables run on the runtime as it is',
+      commonTexts: 'the named share of plain messages is replaced by one of 55 generated texts in every locale',
+    },
+    bundlers: {},
+  }
+
+  const PARTS_OF_A_BUILD = ['shape', 'tableStepRerunAfterOneChange']
+  const PARTS_OF_A_LOCALE = ['options', 'returningVisitAfterOneChangedMessage', 'withCommonTexts', 'repeatedStrings']
+  const jobs = BUNDLERS.flatMap((bundler) => [
+    ...MEASURED_LOCALES.flatMap((locale) => PARTS_OF_A_LOCALE.map((part) => ({ bundler, part, locale }))),
+    ...PARTS_OF_A_BUILD.map((part) => ({ bundler, part })),
+  ])
+  const measured = await measureInWorkers(jobs)
+  const figuresOf = (bundler, part, locale) => measured[jobs.findIndex((job) => job.bundler === bundler && job.part === part && job.locale === locale)]
+  for (const bundler of BUNDLERS) {
+    results.bundlers[bundler] = {
+      shape: figuresOf(bundler, 'shape'),
+      locales: Object.fromEntries(
+        MEASURED_LOCALES.map((locale) => [
+          locale,
+          Object.fromEntries(['repeatedStrings', 'options', 'returningVisitAfterOneChangedMessage', 'withCommonTexts'].map((part) => [part, figuresOf(bundler, part, locale)])),
+        ])
+      ),
+      tableStepRerunAfterOneChange: figuresOf(bundler, 'tableStepRerunAfterOneChange'),
     }
   }
+
+  fs.writeFileSync(out, compactJson(results) + '\n')
+
+  const triple = ({ raw, gzip, brotli }) => `${raw}/${gzip}/${brotli}`
+  for (const [bundler, { shape, locales }] of Object.entries(results.bundlers)) {
+    console.log(`\n${bundler}: ${JSON.stringify(shape)}`)
+    for (const [locale, r] of Object.entries(locales)) {
+      console.log(`\n${bundler} ${locale}, raw/gzip/brotli bytes, mean over 4-page visits`)
+      for (const [mode, { meanOfVisits }] of Object.entries({ url: r.repeatedStrings.urlTables, cookie: r.repeatedStrings.cookieChunks })) {
+        const visit = meanOfVisits['4Pages']
+        console.log(`  ${mode}: ${visit.strings} strings ${triple(visit.bytes)}`)
+        for (const [cause, x] of Object.entries(visit.repeats)) console.log(`    ${cause.padEnd(30)} ${x.strings} strings ${triple(x.bytes)}`)
+      }
+      for (const [name, option] of Object.entries(r.options)) {
+        const visit = option.meanOfVisits['4Pages']
+        const first = mean(Object.values(option.perRoute))
+        const changed = option.invalidatedByOneChangedMessage.meanOverChangedMessages
+        const byLength = VISIT_LENGTHS.map((length) => `${length} pages ${option.meanOfVisits[`${length}Pages`].gain.brotli}`)
+        const at = COMMON_TEXT_SHARES.map((share) => `${share * 100}% ${r.withCommonTexts[share].options[name].meanOf4PageVisits.gain.brotli}`)
+        console.log(
+          `  ${name.padEnd(44)} gain first ${triple(first.gain)} visit ${triple(visit.gain)}; visit br: ${byLength.join(', ')}; requests ${first.extraRequests}/${visit.extraRequests}; ` +
+            `unused ${first.unusedStrings}/${visit.unusedStrings}; one change ${changed.tableRequests} tables + ${changed.chunkRequests} chunks ${triple(changed.bytes)}; common texts, visit br: ${at.join(', ')}`
+        )
+      }
+      for (const [name, x] of Object.entries(r.returningVisitAfterOneChangedMessage)) {
+        console.log(`  returning, ${name}: ${x.same4PageVisitAgain.tableRequests} requests ${triple(x.same4PageVisitAgain.bytes)}`)
+      }
+    }
+  }
+  console.log(`\nwrote ${path.relative(repo, out)}`)
 }
-console.log(`\nwrote ${path.relative(repo, out)}`)
