@@ -127,6 +127,27 @@ test('analyze classifies messages into the cheapest runtime', () => {
   assert.equal(icu.analyze(en.rich).kind, 'icu', 'tags need the AST evaluator')
 })
 
+function* textsUpTo(length, characters, text = '') {
+  yield text
+  if (length) for (const character of characters) yield* textsUpTo(length - 1, characters, text + character)
+}
+
+function parses(message) {
+  try {
+    return Boolean(icu.parseMessage(message, 'en'))
+  } catch {
+    return false
+  }
+}
+
+test('compileMessage throws for no text, and names a problem exactly where the parser rejects it', () => {
+  for (const message of textsUpTo(5, "'{}<>/#a")) {
+    const { text, ast, problem } = icu.compileMessage(message, 'en')
+    if (parses(message)) assert.ok(ast && !problem, message)
+    else assert.ok(text === message && ast === null && problem, message)
+  }
+})
+
 const compile = (msg) => JSON.stringify(icu.analyze(msg).ast)
 
 test('plural: exact matches use the raw value, rules and # use the offset', () => {
