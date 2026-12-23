@@ -73,7 +73,10 @@ for (const environment of ['production', 'development']) {
     t.mock.method(console, 'error', () => {})
     const locale = `en-${environment}`
     fs.copyFileSync(path.join(messages, 'en.json'), path.join(messages, `${locale}.json`))
-    assert.deepEqual({ ...__compiled(locale) }, { tag: 'Hi <a{', bye: 'Bye {' })
+    const compiled = __compiled(locale)
+    assert.equal(compiled.tag, 'Hi <a{')
+    assert.equal(compiled.bye, 'Bye {')
+    assert.equal(compiled.absent, undefined)
   })
 }
 
