@@ -366,7 +366,7 @@ test('loader: every way to export generateMetadata binds the locale first', asyn
     for (const [form, source] of Object.entries(forms)) {
       const code = await segmentEntry(name, source + component)
       const exported = form === 'viewport' ? 'generateViewport' : 'generateMetadata'
-      assert.match(code, /\.bindMetadata\(\w+, "locale"\)/, `${name} ${form}`)
+      assert.match(code, name === 'page' ? /\.bindPageMetadata\(\w+, "locale"\)/ : /\.bindMetadata\(\w+, "locale"\)/, `${name} ${form}`)
       assert.equal(code.match(new RegExp(`export \\{ \\w+ as ${exported} \\}`, 'g')).length, 1, `${name} ${form}`)
       assert.doesNotMatch(code, new RegExp(`export (async )?(function|const) ${exported}`))
       if (code.includes('revalidate')) assert.match(code, /export \{ revalidate \}/)
@@ -383,26 +383,29 @@ test('loader: a template waits for the locale instead of reading params, and a c
   assert.doesNotMatch(await segmentEntry('template', client), /DialectLocaleEntry|next-dialect\/internal/)
 })
 
-test('loader: every server layout binds the locale in its metadata, without hiding metadata it already has', async () => {
+for (const [name, binder] of [['layout', 'bindMetadata'], ['page', 'bindPageMetadata']]) test(`loader: every server ${name} binds the locale in its metadata, without hiding metadata it already has`, async () => {
   const component = 'export default function Entry() { return null }\n'
-  const bindings = (code) => (code.match(/\.bindMetadata\(/g) || []).length
+  const bindings = (code) => code.split(`.${binder}(`).length - 1
   for (const [source, bound] of [
-    ['', /bindMetadata\(\(\) => \(\{\}\), "locale"\)/],
-    ["export const metadata = { title: 'Fixed' }\n", /bindMetadata\(\(\) => metadata, "locale"\)/],
-    ["export { seo as metadata } from './seo'\n", /bindMetadata\(\(\) => _metadata, "locale"\)/],
-    ['export const generateMetadata = () => ({})\n', /bindMetadata\(generateMetadata, "locale"\)/],
+    ['', '() => ({})'],
+    ["export const metadata = { title: 'Fixed' }\n", '() => metadata'],
+    ["export { seo as metadata } from './seo'\n", '() => _metadata'],
+    ['export const generateMetadata = () => ({})\n', 'generateMetadata'],
   ]) {
-    const code = await segmentEntry('layout', source + component)
-    assert.match(code, bound)
+    const code = await segmentEntry(name, source + component)
+    assert.ok(code.includes(`.${binder}(${bound}, "locale")`), code)
     assert.equal(bindings(code), 1)
     assert.match(code, /export \{ \w+ as generateMetadata \}/)
     assert.doesNotMatch(code, /export const metadata|as metadata \}/)
   }
-  assert.equal(bindings(await segmentEntry('layout', "export * from './seo'\n" + component)), 0)
-  assert.equal(bindings(await segmentEntry('layout', "'use client'\n" + component)), 0)
-  const page = await segmentEntry('page', "export const metadata = { title: 'Fixed' }\n" + component)
-  assert.match(page, /export const metadata/)
-  assert.equal(bindings(page), 0)
+  assert.equal(bindings(await segmentEntry(name, "export * from './seo'\n" + component)), 0)
+  assert.equal(bindings(await segmentEntry(name, "'use client'\n" + component)), 0)
+})
+
+test("loader: a 'use cache' page binds the locale in its metadata too", async () => {
+  const page = await segmentEntry('page', "'use cache'\nexport default async function Page() { return null }\n")
+  assert.match(page, /^'use cache';?\n/)
+  assert.match(page, /\.bindPageMetadata\(\(\) => \(\{\}\), "locale"\)/)
 })
 
 test('loader: a not-found component is left alone, since Next gives it no params', async () => {
@@ -528,7 +531,7 @@ export const Widget = () => [label(t), alias('plain'), alias.locale]
     for (const name of ['layout', 'page', 'not-found']) {
       const entry = await compile(server, metadata + 'export default function Entry() { return null }\n', `/repo/app/[locale]/${name}.jsx`)
       assert.match(entry, /titled\(t\)/)
-      assert.match(entry, /\.bindMetadata\(generateMetadata, "locale"\)/)
+      assert.match(entry, /\.bind(Page)?Metadata\(generateMetadata, "locale"\)/)
       assert.doesNotMatch(entry, /is missing from the plugins/)
     }
   })

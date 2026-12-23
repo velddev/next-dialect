@@ -238,6 +238,16 @@ test('t.dynamic outside its prefix renders the key, as the compiled browser code
   assert.equal(translate.dynamic('other.key', undefined, 'home.'), 'other.key')
 })
 
+test('t.dynamic keeps to its prefix in compiled code, also when the prefix is only known at runtime', () => {
+  const dynamic = (key, prefix) =>
+    run(`${IMPORT}const area = 'home'\nconst key = ${JSON.stringify(key)}\nexport const out = t.dynamic(key, undefined, ${prefix})`)
+  for (const prefix of ["'home.status.'", '`${area}.status.`']) {
+    assert.equal(dynamic('home.status.closed', prefix), 'Closed', prefix)
+    assert.equal(dynamic('home.title', prefix), 'home.title', prefix)
+  }
+  assert.equal(dynamic('home.title', 'undefined'), 'Welkom')
+})
+
 test('production browser: nothing is logged', async (t) => {
   const { translate, lines } = await browserRuntime(t, 'production')
   assert.equal(translate('home.gone'), 'home.gone')
@@ -270,9 +280,9 @@ for (const [form, source] of Object.entries(METADATA_FORMS)) {
       const server = compile(entry, { isServer: true, filename })
       assert.match(server, /titled\(t\)/)
       assert.match(server, /description: t\('home\.title'\)/)
-      assert.match(server, /\.bindMetadata\(\w+, "locale"\)/)
+      assert.match(server, /\.bind(Page)?Metadata\(\w+, "locale"\)/)
       const wrappedThenCompiled = compile(server, { filename })
-      assert.match(wrappedThenCompiled, /\.bindMetadata\(\w+, "locale"\)/)
+      assert.match(wrappedThenCompiled, /\.bind(Page)?Metadata\(\w+, "locale"\)/)
       assert.doesNotMatch(wrappedThenCompiled, /titled\(t\)|\bt\('home/)
     }
   })

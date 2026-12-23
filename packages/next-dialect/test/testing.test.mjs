@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createTranslator } from '../src/testing/translator.js'
 import { scratchParent } from './scratch.mjs'
 
 const require_ = createRequire(import.meta.url)
@@ -90,6 +91,36 @@ test('Jest versions without exports or node: support can load the package', asyn
 test('a config without withDialect is named in the error', async () => {
   const { dialectJest } = require_('../src/testing/index.cjs')
   await assert.rejects(dialectJest({}, { dir: SCRATCH })(), /does not use withDialect. Pass the folder that holds next.config as \{ dir \}/)
+})
+
+const translatorFor = (messages, messagesPattern) =>
+  createTranslator(JSON.stringify({ messages, messagesPattern, locales: ['en', 'nl'], defaultLocale: 'nl', timeZone: '' }))
+
+test('t.dynamic keeps to its prefix as it does in server components', (t) => {
+  const reported = t.mock.method(console, 'error', () => {})
+  const translate = translatorFor(path.join(HERE, 'fixtures'), '{locale}.json')
+  const shown = ['plain', 'pla', 'par', undefined].map((prefix) => translate.dynamic('plain', undefined, prefix))
+  assert.deepEqual(shown, ['Hallo wereld', 'Hallo wereld', 'plain', 'Hallo wereld'])
+  assert.equal(reported.mock.callCount(), 1)
+})
+
+test('a message the build rejects fails the test that renders it, listing every broken message as the build does', () => {
+  const messages = path.join(SCRATCH, 'broken')
+  const save = (locale, catalog) => {
+    fs.mkdirSync(path.join(messages, locale), { recursive: true })
+    fs.writeFileSync(path.join(messages, locale, 'messages.json'), JSON.stringify(catalog))
+  }
+  save('en', { cost: '{n, plural, other {#}' })
+  save('nl', { cost: 'Gratis', bye: 'Dag {two words}', html: 'Een<br>twee' })
+  const translate = translatorFor(messages, '{locale}/messages.json')
+  assert.equal(translate('cost'), 'Gratis')
+  assert.equal(translate('html'), 'Een<br>twee')
+  assert.throws(() => translate('bye'), ({ message }) => {
+    assert.match(message, /2 message\(s\) are not valid ICU/)
+    assert.match(message, /nl\/messages\.json \(nl\) "bye"/)
+    assert.match(message, /en\/messages\.json \(en\) "cost"/)
+    return true
+  })
 })
 
 test('nothing an app builds imports the testing entry', () => {

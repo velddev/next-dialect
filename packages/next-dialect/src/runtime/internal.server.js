@@ -23,13 +23,30 @@ export function bindPage(locale, params) {
 
 const isServerReference = (value) => value.$$typeof !== undefined
 
-export function bindMetadata(generate, param) {
+const metadataBoundBy = (bindLocale) => (generate, param) => {
   if (typeof generate !== 'function' || isServerReference(generate)) return generate
   return async (props, parent) => {
     const params = await props.params
-    const bound = __bind(params && params[param], params)
+    const bound = bindLocale(params && params[param], params)
     return generate(withBoundLocale(props, params, param, bound), parent)
   }
+}
+
+export const bindMetadata = metadataBoundBy(bind)
+const bindUncachedPageMetadata = metadataBoundBy(bindPage)
+
+const checkLocaleBeforeCache = (cached, param) =>
+  new Proxy(cached, {
+    async apply(target, self, args) {
+      const params = await args[0].params
+      bindPage(params && params[param], params)
+      return Reflect.apply(target, self, args)
+    },
+  })
+
+export function bindPageMetadata(generate, param) {
+  const isCached = typeof generate === 'function' && isServerReference(generate)
+  return isCached ? checkLocaleBeforeCache(generate, param) : bindUncachedPageMetadata(generate, param)
 }
 
 export function withBoundLocale(props, params, param, bound) {

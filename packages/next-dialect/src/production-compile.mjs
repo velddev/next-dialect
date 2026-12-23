@@ -1,6 +1,7 @@
 import path from 'node:path'
 import catalogs from './compiler/catalog.cjs'
 import icu from './compiler/icu.cjs'
+import brokenMessages from './compiler/broken-messages.cjs'
 import { traceRuntimeFiles } from './output-trace.mjs'
 
 const REPORTED_KEYS = 8
@@ -60,6 +61,7 @@ function assertRunFromApp(projectDir) {
 
 export function productionCompileHook({ localeSource, standalone, runtimeDistDir, userHook, ...settings }) {
   return async function dialectAfterProductionCompile(metadata) {
+    brokenMessages.assertNoBrokenMessages({ ...settings, locales: [settings.defaultLocale, ...settings.locales] })
     warnAboutMachineTimeZone(settings)
     if (standalone) assertRunFromApp(metadata.projectDir)
     reportMissingKeys(settings)

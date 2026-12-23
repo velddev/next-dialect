@@ -217,6 +217,7 @@ for (const [locale, { title, inStock, soldOut }] of Object.entries({
     await button.click()
     await expect(button).toHaveAttribute('title', `${title} (2)`)
     await expect(page.getByTestId('literal-link')).toHaveAttribute('href', `/${locale}/shop`)
+    for (const side of ['server', 'client']) await expect(page.getByTestId(`outside-prefix-${side}`)).toHaveText('template.section')
     expect(JSON.parse(await page.getByTestId('literal-positions').textContent())).toEqual({
       returned: title,
       cases: 'first,second,string',
@@ -408,6 +409,9 @@ test('nl: what the browser really downloads is what the build wrote', async ({ p
 for (const [path, title, body, retry, searched] of [
   ['/none.png', 'Page not found', 'There is nothing at this address.', 'Search again', 'Still nothing'],
   ['/none.png/streamed', 'Page not found', 'There is nothing at this address.', 'Search again', 'Still nothing'],
+  ['/none.png/gone', 'Page not found', 'There is nothing at this address.', 'Search again', 'Still nothing'],
+  ['/none.png/literals', 'Page not found', 'There is nothing at this address.', 'Search again', 'Still nothing'],
+  ['/pictures/none.png', 'Page not found', 'There is nothing at this address.', 'Search again', 'Still nothing'],
   ['/nl/nope', 'Pagina niet gevonden', 'Op dit adres staat niets.', 'Zoek opnieuw', 'Nog steeds niets'],
 ]) {
   test(`${path} renders the app's not-found page with working strings`, async ({ page }) => {
@@ -421,6 +425,10 @@ for (const [path, title, body, retry, searched] of [
     await expect(page.getByTestId('search-again')).toHaveText(retry)
     await page.getByTestId('search-again').click()
     await expect(page.getByTestId('search-again')).toHaveText(searched)
+    if (!path.startsWith('/nl/')) {
+      await page.waitForLoadState('networkidle')
+      expect(await page.title()).toBe(`${title} | next-dialect`)
+    }
     expect(pageErrors).toEqual([])
   })
 }

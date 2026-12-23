@@ -285,19 +285,45 @@ test('standalone fails the build when next runs from outside the app folder', as
   assert.deepEqual(snapshot(distDir), before)
 })
 
+for (const output of [undefined, 'export']) {
+  test(`${output || 'server'} build: fails once, naming every broken message with its key, locale, file and problem`, async (t) => {
+    const messages = savedMessages(t, 'broken-', {
+      en: { fine: '{n, plural, other {#}}', gone: 'Bye {', nested: { title: 'Hi {two words}' } },
+      nl: { fine: '{n, plural, one {# appel} other {# appels}' },
+    })
+    const distDir = compiledDist(t)
+    const before = snapshot(distDir)
+    const config = withDialect({ output }, { ...dialect('url'), messages })
+    await assert.rejects(runHook(t, config, distDir), ({ message }) => {
+      const lines = message.split('\n').filter((line) => line.startsWith('  '))
+      assert.equal(lines.length, 3, message)
+      assert.match(lines[0], /en\.json \(en\) "gone": a "\{" has no matching "\}" at character 5 in "Bye \{"$/)
+      assert.match(lines[1], /en\.json \(en\) "nested\.title": "\{" is not followed by an argument name at character 4 /)
+      assert.match(lines[2], /nl\.json \(nl\) "fine": a "\{" has no matching "\}" at character 1 /)
+      return true
+    })
+    assert.deepEqual(snapshot(distDir), before)
+  })
+}
+
+function savedMessages(t, prefix, catalogs) {
+  fs.mkdirSync(SCRATCH, { recursive: true })
+  const messages = fs.mkdtempSync(path.join(SCRATCH, prefix))
+  t.after(() => fs.rmSync(messages, { recursive: true, force: true }))
+  for (const [locale, catalog] of Object.entries(catalogs)) fs.writeFileSync(path.join(messages, `${locale}.json`), JSON.stringify(catalog))
+  return messages
+}
+
 function warnings(t) {
   const warn = t.mock.method(console, 'warn', () => {})
   return () => warn.mock.calls.map((call) => call.arguments.join(' ')).filter((line) => line.includes('`timeZone`'))
 }
 
 function datedMessages(t) {
-  fs.mkdirSync(SCRATCH, { recursive: true })
-  const messages = fs.mkdtempSync(path.join(SCRATCH, 'dated-'))
-  t.after(() => fs.rmSync(messages, { recursive: true, force: true }))
-  const save = (locale, catalog) => fs.writeFileSync(path.join(messages, `${locale}.json`), JSON.stringify(catalog))
-  save('en', { plain: 'Text', opened: '{n, plural, other {<b>{at, time}</b>}}', closed: 'Closed {at}' })
-  save('nl', { plain: 'Tekst', closed: 'Dicht {at,\n\u200e date}' })
-  return messages
+  return savedMessages(t, 'dated-', {
+    en: { plain: 'Text', opened: '{n, plural, other {<b>{at, time}</b>}}', closed: 'Closed {at}' },
+    nl: { plain: 'Tekst', closed: 'Dicht {at,\n\u200e date}' },
+  })
 }
 
 for (const output of [undefined, 'export']) {

@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import catalogs_ from '../compiler/catalog.cjs'
 import icu from '../compiler/icu.cjs'
+import brokenMessages from '../compiler/broken-messages.cjs'
 import { __fmt, __icu, reportMissingKey } from './format.js'
 import { __icuRich } from './rich.js'
 
@@ -30,6 +31,15 @@ function catalogVersion(locale) {
     .join(':')
 }
 
+const reportedAsBroken = new Map()
+
+function reportBrokenInDev(locale) {
+  if (process.env.NODE_ENV !== 'development') return
+  const description = brokenMessages.describeBrokenMessages({ messages: messagesDir(), locales: [defaultLocale(), locale] })
+  if (description && description !== reportedAsBroken.get(locale)) console.error(description)
+  reportedAsBroken.set(locale, description)
+}
+
 export function __compiled(locale) {
   const version = catalogVersion(locale)
   const cached = catalogs.get(locale)
@@ -41,6 +51,7 @@ export function __compiled(locale) {
     messages[key] = kind === 'icu' ? ast : text
   }
   catalogs.set(locale, { version, messages })
+  reportBrokenInDev(locale)
   return messages
 }
 
@@ -133,6 +144,10 @@ t.rich = (key, params) => {
   return __icuRich(entry, params, locale)
 }
 
-t.dynamic = (key, params) => t(key, params)
+t.dynamic = (key, params, prefix = '') => {
+  if (String(key).startsWith(prefix)) return t(key, params)
+  reportMissingKey(key, currentLocale())
+  return key
+}
 
 Object.defineProperty(t, 'locale', { get: currentLocale })

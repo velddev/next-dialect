@@ -49,6 +49,10 @@ async function entry(name, source) {
 
 const template = await entry('template', `import { t } from 'next-dialect'\nexport default function Template() { return 'template: ' + t('plain') }\n`)
 const page = await entry('page', `export default function Page() { return null }\n`)
+const prefixedSource = ['plain', 'pla', 'par']
+  .map((prefix) => `t.dynamic('plain', undefined, '${prefix}')`)
+  .join(", '|', ")
+const prefixed = await entry('page', `import { t } from 'next-dialect'\nexport default function Page() { return ['template: ', ${prefixedSource}].join('') }\n`)
 const layout = await entry('layout', `export default function Layout({ children }) { return children }\n`)
 
 async function render(...children) {
@@ -67,6 +71,12 @@ const pageElement = (locale) => createElement(page.default, { key: 'page', ...pa
 const navigations = await Promise.all(['en', 'nl'].map((locale) => render(templateElement('a'), templateElement('b'), pageElement(locale))))
 const prefetches = await Promise.all(['en', 'nl'].map((locale) => render(templateElement('a'), createElement(Head, { key: 'head', locale }))))
 
+const reportedKeys = []
+const realConsoleError = console.error
+console.error = (line) => reportedKeys.push(line)
+const dynamicWithPrefix = await render(createElement(prefixed.default, { key: 'page', ...paramsOf('nl') }))
+console.error = realConsoleError
+
 const waits = []
 const realSetTimeout = globalThis.setTimeout
 globalThis.setTimeout = (run, ms, ...args) => {
@@ -75,4 +85,4 @@ globalThis.setTimeout = (run, ms, ...args) => {
 }
 const unbound = await render(templateElement('a'))
 
-console.log(JSON.stringify({ navigations, prefetches, unbound, waits }))
+console.log(JSON.stringify({ navigations, prefetches, dynamicWithPrefix, reportedKeys, unbound, waits }))

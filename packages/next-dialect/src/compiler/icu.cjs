@@ -8,6 +8,7 @@ const ARGUMENT = 1
 const NUMBER = 2
 const DATE = 3
 const TIME = 4
+const TAG = 8
 
 const DAY_OF_YEAR = { day: 'numeric', year: 'numeric' }
 const TO_THE_MINUTE = { hour: 'numeric', minute: 'numeric' }
@@ -24,6 +25,16 @@ const NEXT_INTL_STYLES = {
   },
   [TIME]: { short: TO_THE_MINUTE, medium: TO_THE_SECOND, long: WITH_ZONE_NAME, full: WITH_ZONE_NAME },
 }
+
+const PROBLEMS = {
+  EXPECT_ARGUMENT_CLOSING_BRACE: 'a "{" has no matching "}"',
+  EMPTY_ARGUMENT: '"{}" names no argument',
+  MALFORMED_ARGUMENT: '"{" is not followed by an argument name',
+  INVALID_TAG: 'a tag is malformed',
+  UNMATCHED_CLOSING_TAG: 'a closing tag does not match an opening tag',
+  UNCLOSED_TAG: 'a tag is never closed',
+}
+const TAG_ERRORS = new Set(['INVALID_TAG', 'UNMATCHED_CLOSING_TAG', 'UNCLOSED_TAG'])
 
 const RUNTIME_PLACEHOLDER = /\{(\w+)\}/g
 
@@ -44,8 +55,17 @@ function parserLocale(locale) {
   return parserLocales.get(locale)
 }
 
-function parseMessage(msg, locale) {
-  return parse(msg, { requiresOtherClause: false, shouldParseSkeletons: true, locale: parserLocale(locale) })
+function parseMessage(msg, locale, options) {
+  return parse(msg, { requiresOtherClause: false, shouldParseSkeletons: true, locale: parserLocale(locale), ...options })
+}
+
+function describeProblem({ message, location }) {
+  const problem = PROBLEMS[message] || (location ? message.toLowerCase().replace(/_/g, ' ') : message)
+  return location ? `${problem} at character ${location.start.offset + 1}` : problem
+}
+
+function isTextWithUnpairedTags(msg, locale, error) {
+  return TAG_ERRORS.has(error.message) && parseMessage(msg, locale, { ignoreTag: true }).every((n) => n.type === LITERAL)
 }
 
 function intlOptions({ type, style }, timeZone) {
@@ -68,19 +88,29 @@ function compileMessage(msg, locale, timeZone) {
   let ast
   try {
     ast = parseMessage(msg, locale)
-  } catch {
-    return { kind: 'static', ast: null, text: msg, formatsDates: false }
+  } catch (error) {
+    return {
+      kind: 'static',
+      ast: null,
+      text: msg,
+      formatsDates: false,
+      hasTags: false,
+      problem: describeProblem(error),
+      isPlainText: isTextWithUnpairedTags(msg, locale, error),
+    }
   }
   let formatsDates = false
+  let hasTags = false
   ;(function walk(nodes) {
     for (const n of nodes) {
       if (n.type === NUMBER || n.type === DATE || n.type === TIME) n.style = intlOptions(n, timeZone)
       if (n.type === DATE || n.type === TIME) formatsDates = true
+      if (n.type === TAG) hasTags = true
       if (n.options) for (const o of Object.values(n.options)) walk(o.value)
       if (n.children) walk(n.children)
     }
   })(ast)
-  return { ...(runtimePattern(ast) || { kind: 'icu', text: msg }), ast, formatsDates }
+  return { ...(runtimePattern(ast) || { kind: 'icu', text: msg }), ast, formatsDates, hasTags }
 }
 
 // kind: 'static' (pure text) | 'params' (only simple {arg}) | 'icu'

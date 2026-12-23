@@ -1,4 +1,6 @@
+const { findBrokenMessages, describeBrokenMessages } = require('../compiler/broken-messages.cjs')
 const { loadResolved } = require('../compiler/catalog.cjs')
+const { analyze } = require('../compiler/icu.cjs')
 const { resolveToken } = require('../compiler/tokens.cjs')
 
 const loaded = new Map()
@@ -29,12 +31,23 @@ function currentCatalog(serializedSettings) {
   return catalogs.get(locale)
 }
 
+function assertNotBroken(key, message, serializedSettings) {
+  const entry = catalogsFor(serializedSettings)
+  if (message === undefined || !analyze(message, documentLocale(entry.settings)).problem) return
+  const { defaultLocale, locales } = entry.settings
+  const buildSettings = { ...entry.settings, locales: [defaultLocale, ...locales] }
+  entry.brokenKeys ||= new Set(findBrokenMessages(buildSettings).map((broken) => broken.key))
+  if (entry.brokenKeys.has(key)) throw new Error(describeBrokenMessages(buildSettings))
+}
+
 const hasMessage = (key, serializedSettings) => currentCatalog(serializedSettings)[key] !== undefined
 
 function readMessage(key, serializedSettings) {
   process.env.DIALECT_TIME_ZONE = catalogsFor(serializedSettings).settings.timeZone
+  const catalog = currentCatalog(serializedSettings)
+  assertNotBroken(key, catalog[key], serializedSettings)
   const { value, error } = resolveToken(key, {
-    catalog: currentCatalog(serializedSettings),
+    catalog,
     locale: currentLocale(serializedSettings),
   })
   if (error) throw new Error(`[next-dialect] ${error}`)
