@@ -6,5 +6,5 @@
     "ignoreDeprecations": "5.0",
     "esModuleInterop": true
   },
-  "files": ["dialect-messages.d.ts", "dialect.tsx", "entries.ts"]
+  "files": ["dialect-messages.d.ts", "dialect.tsx", "entries.ts", "url-locale-state.ts"]
 }

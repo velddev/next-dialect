@@ -13,6 +13,8 @@ export interface TokenizedChunk {
 
 export interface LocaleTables {
   bases: Record<string, string>
+  tables: Record<string, Record<string, string>>
+  chunkTables: Record<string, Record<string, string>>
   entries: Record<string, Record<string, string>>
   files: Array<[path: string, script: string]>
   errors: string[]
@@ -20,8 +22,12 @@ export interface LocaleTables {
 
 export interface UrlLocaleState {
   bases: Record<string, string>
+  tables: Record<string, Record<string, string>>
+  chunkTables: Record<string, Record<string, string>>
   chunks: ChunkKeys
   groups: SegmentChunks
+  version?: string
+  servedAs?: Record<string, string>
 }
 
 export interface UrlLocaleSettings {
@@ -48,10 +54,12 @@ export declare function tokenizedChunks(distDir: string): TokenizedChunk[]
 export declare function buildLocaleTables(options: {
   chunkKeys: ChunkKeys
   groups?: SegmentChunks
+  late?: SegmentChunks
   messages: string
   locales: string[]
   defaultLocale?: string
   assetPrefix?: string
+  tableFormat?: string
 }): LocaleTables
 export declare function readSegmentChunks(distDir: string): SegmentChunks
 export declare function matchesSegment(entry: string, segment: string): boolean
