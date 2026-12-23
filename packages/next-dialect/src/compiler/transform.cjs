@@ -133,7 +133,6 @@ function mayNeedTransform(source, filename, settings) {
 }
 
 const isClientModule = (programPath) => programPath.node.directives.some((d) => d.value.value === 'use client')
-const isCachedModule = (programPath) => programPath.node.directives.some((d) => d.value.value.startsWith('use cache'))
 
 function takeMetadataExports(t, programPath, taking) {
   const taken = []
@@ -232,8 +231,7 @@ function createDialectTransform(api, options = {}) {
                 : { exported, local }
             )
             const bindsInMetadata = metadataExports.some(({ exported }) => exported === 'generateMetadata')
-            const canAddMetadata = !isClient && !mayReexportMetadata && !(isPage && isCachedModule(programPath))
-            if ((isLayout || isPage) && !bindsInMetadata && canAddMetadata) {
+            if ((isLayout || isPage) && !isClient && !bindsInMetadata && !mayReexportMetadata) {
               const empty = t.arrowFunctionExpression([], t.objectExpression([]))
               metadataExports.push({ exported: 'generateMetadata', local: empty })
             }

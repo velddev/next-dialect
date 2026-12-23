@@ -416,9 +416,10 @@ for (const [name, binder] of [['layout', 'bindMetadata'], ['page', 'bindPageMeta
   assert.equal(bindings(await segmentEntry(name, "'use client'\n" + component)), 0)
 })
 
-test("loader: a 'use cache' page gets no extra export, since such a file may only export async functions", async () => {
+test("loader: a 'use cache' page binds the locale in its metadata too", async () => {
   const page = await segmentEntry('page', "'use cache'\nexport default async function Page() { return null }\n")
-  assert.doesNotMatch(page, /generateMetadata/)
+  assert.match(page, /^'use cache';?\n/)
+  assert.match(page, /\.bindPageMetadata\(\(\) => \(\{\}\), "locale"\)/)
 })
 
 test('loader: a not-found component is left alone, since Next gives it no params', async () => {

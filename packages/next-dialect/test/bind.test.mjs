@@ -87,6 +87,18 @@ test('a cached metadata function reaches Next unwrapped', () => {
   assert.equal(bindMetadata(cached, 'lang'), cached)
 })
 
+test('cached metadata of a page stays a cached function for Next, and is a 404 under an unknown segment', async () => {
+  const calls = []
+  const cached = Object.assign(async (...args) => calls.push(args), { $$typeof: Symbol.for('react.server.reference'), $$id: 'id' })
+  const bound = bindPageMetadata(cached, 'lang')
+  assert.deepEqual([bound.$$typeof, bound.$$id], [cached.$$typeof, 'id'])
+  await assert.rejects(bound.bind(null, { params: Promise.resolve({ lang: 'none.png' }) })(), isNotFound)
+  assert.deepEqual(calls, [])
+  const known = { params: Promise.resolve({ lang: 'en' }) }
+  await bound.bind(null, known)()
+  assert.deepEqual(calls, [[known]])
+})
+
 test('a missing param names the segment and the settings to check', () => {
   assert.throws(() => bind(undefined), /no \[lang\] segment.*localeParam/)
 })
