@@ -393,6 +393,37 @@ for (const [target, link] of [['a page', 'shop-link'], ['another locale', 'soft-
   })
 }
 
+test('en: a page with a loading state keeps its server text when opened directly and its table never loads', async ({ page }) => {
+  await failTables(page)
+  const errors = trackConsole(page)
+  await page.goto(base + '/en/waiting')
+  await expect.poll(() => errors.some((e) => FAILED_TABLE.test(e))).toBe(true)
+  await page.waitForLoadState('networkidle')
+  await expect(page.getByTestId('waiting-title')).toBeVisible()
+  await expect(page.getByTestId('shop-heading')).toBeVisible()
+  await expect(page.getByTestId('shop-heading')).toHaveText('Shop counter')
+  await expect(page.getByTestId('waiting')).toHaveCount(0)
+  await expect(page.getByTestId('dialect-error')).toHaveCount(0)
+})
+
+test('en: navigating to a page with a loading state whose table never loads shows that state, and going back works', async ({ page }) => {
+  const errors = trackConsole(page)
+  await page.goto(base + '/en/notices')
+  await hydrated(page.getByLabel('name'))
+  await page.evaluate(() => (window.__softNav = true))
+  await failTables(page)
+  await page.getByTestId('waiting-link').click()
+  await expect.poll(() => errors.some((e) => FAILED_TABLE.test(e))).toBe(true)
+  await expect(page).toHaveURL(/\/en\/waiting$/)
+  await expect(page.getByTestId('waiting')).toBeVisible()
+  await expect(page.getByTestId('template')).toHaveText('You are browsing in English')
+  await expect(page.getByTestId('dialect-error')).toHaveCount(0)
+  await page.goBack()
+  await (await hydrated(page.getByLabel('name'))).fill('Grace')
+  await expect(page.getByTestId('greeting')).toHaveText('Hello, Grace!')
+  expect(await page.evaluate(() => window.__softNav)).toBe(true)
+})
+
 test('en: while a locale switch waits for its table the page keeps its locale, then changes completely', async ({ page }) => {
   const errors = trackConsole(page)
   await page.goto(base + '/en/notices')

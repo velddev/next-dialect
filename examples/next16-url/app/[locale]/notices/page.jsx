@@ -17,6 +17,9 @@ export default function NoticesPage() {
       <Link href={`/${t.locale}/browse`} prefetch={false} data-testid="browse-link">
         {t('nav.dynamic')}
       </Link>
+      <Link href={`/${t.locale}/waiting`} prefetch={false} data-testid="waiting-link">
+        {t('nav.shop')}
+      </Link>
     </main>
   )
 }
