@@ -7,12 +7,12 @@ import {
   ancestorEntries,
   buildLocaleTables,
   TABLE_DIR,
-  chunkId,
   neutralChunkSource,
   readChunkImports,
   readSegmentChunks,
   segmentGroups,
   segmentLateChunks,
+  tableFile,
 } from './url-locale.mjs'
 import { scanTokenizedChunks } from './url-locale-build.mjs'
 
@@ -53,7 +53,7 @@ export async function measureTranslationBytes({ distDir, messages, locales, defa
   const built = buildLocaleTables({ chunkKeys, groups, late, messages, locales, defaultLocale, assetPrefix })
   const tableBodies = new Map(built.files)
   const segmentTable = (locale, entry) => built.tables[locale][entry]
-  const chunkTable = (locale, rel) => built.chunkTables[locale][rel] || `${built.bases[locale]}${chunkId(rel)}.js`
+  const chunkTable = (locale, rel) => built.chunkTables[locale][rel] || built.bases[locale] + tableFile([rel])
 
   const localeCatalogs = locales.map((locale) => [locale, catalogs.loadResolved(messages, locale, defaultLocale)])
   const code = {}

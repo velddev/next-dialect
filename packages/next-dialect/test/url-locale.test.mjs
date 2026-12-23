@@ -80,13 +80,14 @@ class FakeScript {
 
 const TABLE_LIMIT_MS = 120_000
 const RETRY_PAUSE_MS = 5_000
+const RUN_WITHIN_MS = 1_000
 
 function clock() {
   let now = 0
   let nextId = 1
   const timers = new Map()
   return {
-    setTimeout: (fn, ms) => (timers.set(nextId, { fn, at: now + ms }), nextId++),
+    setTimeout: (fn, ms = 0, ...args) => (timers.set(nextId, { fn: () => fn(...args), at: now + ms }), nextId++),
     clearTimeout: (id) => timers.delete(id),
     advance: (ms) => {
       now += ms
@@ -114,7 +115,7 @@ function browser(lang, { listed = [], downloaded = {}, readyState = 'interactive
     scripts: head,
     documentElement: { lang },
     addEventListener: listen(captured),
-    head: { appendChild: (script) => appended.push(attach(script)) },
+    head: { append: (script) => appended.push(attach(script)) },
     querySelector: (selector) => {
       const parts = [...selector.matchAll(/\*="([^"]*)"/g)].map(([, part]) => part)
       return head.find((script) => parts.every((part) => script.src.includes(part))) || null
@@ -730,7 +731,7 @@ for (const event of ['load', 'error']) {
 
 test('runtime: a preinit table that is downloaded but has not run yet is waited for', async () => {
   const listed = listedTable('abc', 'def')
-  const { ctx, appended, head, install, serve, finishPageLoad } = browser('nl', {
+  const { ctx, appended, head, install, serve, advance, finishPageLoad } = browser('nl', {
     listed: [listed],
     downloaded: { [listed]: 200 },
   })
@@ -741,9 +742,31 @@ test('runtime: a preinit table that is downloaded but has not run yet is waited 
   serve(head[0], table(NL, 'abc', ['Hallo']))
   await pending
   assert.equal(read(ctx), 'Hallo')
+  advance(RUN_WITHIN_MS)
+  advance(0)
   finishPageLoad()
   assert.deepEqual(appended, [])
 })
+
+for (const [lost, responseStatus] of [['ran without registering', 200], ['was lost to a network error', 0]]) {
+  test(`runtime: a preinit table that ${lost} before install is replaced without waiting for the page to load`, async () => {
+    const listed = listedTable('abc', 'def')
+    const { ctx, appended, install, serve, advance, finishPageLoad } = browser('nl', {
+      listed: [listed],
+      downloaded: { [listed]: responseStatus },
+    })
+    announce(ctx, 'abc')
+    install('nl', NL)
+    assert.deepEqual(appended, [])
+    advance(RUN_WITHIN_MS)
+    advance(0)
+    assert.deepEqual(srcs(appended), [NL + 'abc.js'])
+    finishPageLoad()
+    assert.equal(appended.length, 1)
+    serve(appended[0], table(NL, 'abc', ['Hallo']))
+    assert.equal(read(ctx), 'Hallo')
+  })
+}
 
 test('runtime: a preinit table lost before install, with no timing entry, is replaced when the page finishes loading', () => {
   const { ctx, appended, install, finishPageLoad } = browser('nl', { listed: [listedTable('abc', 'def')] })

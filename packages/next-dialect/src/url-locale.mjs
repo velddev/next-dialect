@@ -50,6 +50,10 @@ export function neutralChunkSource(rel, neutral) {
 
 const SEGMENT_FILE = /\/(page|layout|template)(\.[a-z0-9]+)?$/
 
+export function tableFile(rels) {
+  return [...new Set(rels.map(chunkId))].sort().join('-') + '.js'
+}
+
 export function segmentDir(entry) {
   return entry.replace(SEGMENT_FILE, '')
 }
@@ -185,7 +189,7 @@ export function buildLocaleTables({
     const publicDir = `${prefix}/_next/static/${TABLE_DIR}/`
     const fallbackDir = `${locale}.${tableHash(rels.map((rel) => own[rel]).join('\n'), tableFormat)}/`
     bases[locale] = publicDir + fallbackDir
-    for (const rel of rels) files.set(`${TABLE_DIR}/${fallbackDir}${chunkId(rel)}.js`, tableScript(locale, [own[rel]]))
+    for (const rel of rels) files.set(`${TABLE_DIR}/${fallbackDir}${tableFile([rel])}`, tableScript(locale, [own[rel]]))
 
     const addHashedTable = (tableEntries) => {
       const body = tableScript(locale, tableEntries)
