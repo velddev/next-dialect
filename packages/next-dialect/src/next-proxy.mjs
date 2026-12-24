@@ -18,7 +18,8 @@ import { createUrlLocaleProxy } from './url-proxy.mjs'
 import { decodePath } from './asset-path.mjs'
 import catalogs from './compiler/catalog.cjs'
 import tokens from './compiler/tokens.cjs'
-import { CHUNK_LOCALE_PARAM, COOKIE_VARIANT_CACHE_CONTROL, cookieVariantEtag, declareChunkLocale, matchesEtag } from './cookie-variant.mjs'
+import { chunkForAnyLocale, localeOfChunk } from './chunk-name.mjs'
+import { COOKIE_VARIANT_CACHE_CONTROL, cookieVariantEtag, matchesEtag } from './cookie-variant.mjs'
 
 const { hasTokens, replaceTokens, jsEscape } = tokens
 
@@ -64,6 +65,7 @@ export function createDialectProxy(options = {}) {
     options.localePrefix || process.env.DIALECT_PREFIX_OVERRIDE || process.env.DIALECT_PREFIX || 'always'
   const cookieName = options.cookie || process.env.DIALECT_COOKIE || 'DIALECT_LOCALE'
   const acceptLanguage = options.acceptLanguage ?? process.env.DIALECT_ACCEPT_LANGUAGE !== '0'
+  const assetPrefix = process.env.DIALECT_ASSET_PREFIX || ''
   const messagesDir =
     options.messages || process.env.DIALECT_MESSAGES || path.join(process.cwd(), 'messages')
   const staticDir =
@@ -116,36 +118,15 @@ export function createDialectProxy(options = {}) {
       escape: jsEscape,
     })
     if (errors.length) console.error(`[next-dialect] ${rel} (${locale}): ${errors.join('; ')}`)
-    const body = Buffer.from(rel.endsWith('.js') ? declareChunkLocale(out, locale) : out)
+    const body = Buffer.from(out)
     const entry = { body, etag: cookieVariantEtag(locale, body) }
     rendered.set(key, entry)
     return entry
   }
 
-  const knownLocale = (value) => (locales.includes(value) ? value : null)
-
-  function localeOfPath(pathname) {
-    return knownLocale(pathname.split('/').filter(Boolean)[0])
-  }
-
-  function refererLocale(request) {
-    const referer = request.headers.get('referer')
-    if (!referer || !URL.canParse(referer)) return null
-    const { basePath } = request.nextUrl
-    const { pathname } = new URL(referer)
-    if (!pathname.startsWith(basePath + '/')) return null
-    const page = pathname.slice(basePath.length)
-    const isUnprefixedPage = prefixMode === 'as-needed' && page !== '/'
-    return localeOfPath(page) || (isUnprefixedPage ? defaultLocale : null)
-  }
-
-  function chunkLocale(request) {
-    return (
-      knownLocale(request.nextUrl.searchParams.get(CHUNK_LOCALE_PARAM)) ||
-      refererLocale(request) ||
-      knownLocale(request.cookies.get(cookieName)?.value) ||
-      defaultLocale
-    )
+  function cookieLocale(request) {
+    const value = request.cookies.get(cookieName)?.value
+    return value && locales.includes(value) ? value : defaultLocale
   }
 
   function negotiate(request) {
@@ -171,26 +152,37 @@ export function createDialectProxy(options = {}) {
     return response
   }
 
+  function assetPath({ basePath, pathname }) {
+    if (pathname.startsWith(PREFIX)) return pathname.slice(PREFIX.length)
+    const prefixed = assetPrefix.replace(/\/$/, '') + PREFIX
+    const address = basePath + pathname
+    return assetPrefix.startsWith('/') && address.startsWith(prefixed) ? address.slice(prefixed.length) : null
+  }
+
   return function proxy(request) {
     // Cloning nextUrl carries the query string along, so redirects and
     // rewrites below only ever have to touch the pathname.
     const { pathname } = request.nextUrl
 
     // ---- assets -----------------------------------------------------------
-    if (pathname.startsWith(PREFIX)) {
-      const rel = decodePath(pathname.slice(PREFIX.length))
-      if (rel === null) return new Response(null, { status: 400 })
+    const asset = assetPath(request.nextUrl)
+    if (asset !== null) {
+      const requested = decodePath(asset)
+      if (requested === null) return new Response(null, { status: 400 })
+      const named = localeOfChunk(requested)
+      const inUrl = locales.includes(named) ? named : null
+      const rel = inUrl ? chunkForAnyLocale(requested) : requested
       // A chunk with no messages in it is the same file for every locale;
       // let Next serve it, with one cache entry for all of them.
       if (!getLocalized().has(rel)) return
-      const entry = render(chunkLocale(request), rel)
+      const entry = render(inUrl || cookieLocale(request), rel)
       if (!entry) return
 
       const headers = {
         'content-type': TYPES[path.extname(rel)] || 'application/octet-stream',
         'cache-control': COOKIE_VARIANT_CACHE_CONTROL,
         etag: entry.etag,
-        vary: 'Accept-Encoding, Cookie',
+        vary: inUrl ? 'Accept-Encoding' : 'Accept-Encoding, Cookie',
       }
       if (matchesEtag(request.headers.get('if-none-match'), entry.etag)) {
         return new Response(null, { status: 304, headers })
@@ -199,7 +191,8 @@ export function createDialectProxy(options = {}) {
     }
 
     // ---- pages ------------------------------------------------------------
-    const prefixed = localeOfPath(pathname)
+    const segments = pathname.split('/').filter(Boolean)
+    const prefixed = locales.includes(segments[0]) ? segments[0] : null
 
     if (!prefixed) {
       const locale = negotiate(request)
@@ -216,7 +209,7 @@ export function createDialectProxy(options = {}) {
     }
 
     if (prefixMode === 'as-needed' && prefixed === defaultLocale) {
-      const rest = '/' + pathname.split('/').filter(Boolean).slice(1).join('/')
+      const rest = '/' + segments.slice(1).join('/')
       const url = request.nextUrl.clone()
       url.pathname = rest === '/' ? '/' : rest
       return remember(NextResponse.redirect(url, 308), prefixed)

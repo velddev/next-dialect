@@ -89,7 +89,7 @@ function staticFiles(distDir) {
   return walk(staticDir, [path.join(staticDir, TABLE_DIR)]).map((file) => toPosix(path.relative(staticDir, file)))
 }
 
-function renameFiles(distDir, versions) {
+export function renameFiles(distDir, versions) {
   const pattern = new RegExp(anyOf([...versions.keys()]), 'g')
   const renamed = {}
   for (const from of staticFiles(distDir)) {
@@ -142,10 +142,11 @@ function danglingReferenceFinder(distDir, versions) {
   }
 }
 
-function replaceReferences(distDir, versions) {
+export function replaceReferences(distDir, versions) {
   const pattern = new RegExp(anyOf([...versions.keys()]), 'g')
   const findDangling = danglingReferenceFinder(distDir, versions)
-  const skip = [path.join(distDir, 'cache'), path.join(distDir, 'static', TABLE_DIR)]
+  const writtenLater = path.join(distDir, 'diagnostics')
+  const skip = [path.join(distDir, 'cache'), writtenLater, path.join(distDir, 'static', TABLE_DIR)]
   const dangling = []
   let touched = 0
   for (const file of walk(distDir, skip)) {

@@ -2,7 +2,6 @@ import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import vm from 'node:vm'
 import { register } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { withDialect } from '../src/config.mjs'
@@ -23,6 +22,7 @@ const SCRATCH = scratchParent()
 const SECRET = 'outside-the-static-root'
 const TOKEN = '\u0001plain\u0001'
 const LOCALIZED = '/_next/static/chunks/localized.js'
+const NAMED = '/_next/static/chunks/localized~nl.js'
 const SHARED = '/_next/static/chunks/shared.js'
 
 let dir
@@ -35,7 +35,8 @@ before(() => {
     '.env': SECRET + TOKEN,
     '.next/BUILD_ID': SECRET + TOKEN,
     '.next/static-sibling/file.js': SECRET + TOKEN,
-    '.next/static/chunks/localized.js': `"use strict";self.text = "${TOKEN}"; self.isStrict = (function () { return !this })() // ends in a comment`,
+    '.next/static/chunks/localized.js': `const s = "${TOKEN}"`,
+    '.next/static/chunks/localized~locale.js': `const s = "${TOKEN}"`,
     '.next/static/chunks/shared.js': 'const shared = true',
   }
   for (const [name, content] of Object.entries(files)) {
@@ -56,11 +57,6 @@ const proxyWith = (options = {}) =>
   })
 
 const request = (url, headers = {}) => new NextRequest(new URL(url, 'http://localhost:3000'), { headers })
-
-function runChunk(code, self = {}) {
-  vm.runInNewContext(code, { self })
-  return { locales: self.__DIALECT__ && Array.from(self.__DIALECT__), text: self.text }
-}
 
 const OUTSIDE = {
   'encoded slashes': '..%2f..%2fpackage.json',
@@ -113,7 +109,7 @@ for (const [localePrefix, url, status, location] of REDIRECTS) {
 test('a localized chunk follows the cookie and revalidates; a shared chunk is left to Next', async () => {
   const proxy = proxyWith()
   const first = proxy(request(LOCALIZED, { cookie: 'DIALECT_LOCALE=nl' }))
-  assert.deepEqual(runChunk(await first.text()), { locales: ['nl'], text: 'Hallo wereld' })
+  assert.equal(await first.text(), 'const s = "Hallo wereld"')
   assert.equal(first.headers.get('cache-control'), 'private, no-cache')
   const etag = first.headers.get('etag')
   assert.equal(proxy(request(LOCALIZED, { cookie: 'DIALECT_LOCALE=nl', 'if-none-match': etag })).status, 304)
@@ -132,43 +128,25 @@ test('detection.acceptLanguage in withDialect reaches the proxy, and its own opt
   assert.equal(landsOn(proxyWith({ acceptLanguage: false })), '/en')
 })
 
-test('a localized chunk registers nothing when the document rejects its locale, and stays strict otherwise', async () => {
-  const code = await proxyWith()(request(LOCALIZED, { cookie: 'DIALECT_LOCALE=nl' })).text()
-  const offered = []
-  const rejecting = { __DIALECT__: { push: (locale) => (offered.push(locale), 0) } }
-  assert.equal(runChunk(code, rejecting).text, undefined)
-  assert.deepEqual(offered, ['nl'])
-  const accepting = {}
-  runChunk(code, accepting)
-  assert.equal(accepting.isStrict, true)
+test('a chunk URL that names a locale is served in it whatever the cookie says; an unknown name is left to Next', async () => {
+  const ask = (url, headers) => proxyWith()(request(url, { cookie: 'DIALECT_LOCALE=en', ...headers }))
+  const named = ask(NAMED)
+  assert.equal(await named.text(), 'const s = "Hallo wereld"')
+  assert.equal(named.headers.get('vary'), 'Accept-Encoding')
+  assert.equal(ask(NAMED, { 'if-none-match': named.headers.get('etag') }).status, 304)
+  assert.equal(await ask(NAMED.replace('~nl', '~locale')).text(), 'const s = "Hello world"')
+  assert.equal(ask(NAMED.replace('~nl', '~xx')), undefined)
+  assert.equal(ask(SHARED.replace('.js', '~nl.js')), undefined)
 })
 
-const CHUNK_LOCALES = [
-  ['always', LOCALIZED, 'http://localhost:3000/en/shop', 'en'],
-  ['always', LOCALIZED, 'http://localhost:3000/', 'nl'],
-  ['always', LOCALIZED, 'http://localhost:3000/about', 'nl'],
-  ['always', LOCALIZED, 'not a url', 'nl'],
-  ['always', LOCALIZED, undefined, 'nl'],
-  ['always', LOCALIZED + '?dialect=en', 'http://localhost:3000/nl', 'en'],
-  ['always', LOCALIZED + '?dialect=xx', undefined, 'nl'],
-  ['as-needed', LOCALIZED, 'http://localhost:3000/about', 'en'],
-  ['as-needed', LOCALIZED, 'http://localhost:3000/', 'nl'],
-]
-
-for (const [localePrefix, url, referer, locale] of CHUNK_LOCALES) {
-  test(`${localePrefix}: ${url} asked for by ${referer} with an nl cookie is in ${locale}`, async () => {
-    const response = proxyWith({ localePrefix })(request(url, { cookie: 'DIALECT_LOCALE=nl', ...(referer && { referer }) }))
-    assert.deepEqual(runChunk(await response.text()).locales, [locale])
-  })
-}
-
-test('the page that asks for a chunk is read below the basePath', async () => {
-  const underBase = (referer) =>
-    new NextRequest(new URL('/docs' + LOCALIZED, 'http://localhost:3000'), {
-      headers: { cookie: 'DIALECT_LOCALE=nl', referer },
-      nextConfig: { basePath: '/docs' },
-    })
-  const localeFor = async (referer) => runChunk(await proxyWith()(underBase(referer)).text()).locales[0]
-  assert.equal(await localeFor('http://localhost:3000/docs/en/shop'), 'en')
-  assert.equal(await localeFor('http://localhost:3000/en/shop'), 'nl')
+test('assets below a path assetPrefix are served like any other, never redirected to a locale', async () => {
+  withDialect({ assetPrefix: '/cdn' }, { locales: ['en', 'nl'], messages: FIXTURES, types: false })
+  try {
+    const proxy = proxyWith()
+    assert.equal(await proxy(request('/cdn' + NAMED)).text(), 'const s = "Hallo wereld"')
+    assert.equal(proxy(request('/cdn' + SHARED)), undefined)
+    assert.equal(proxy(request('/cdn/about')).status, 307)
+  } finally {
+    withDialect({}, { locales: ['en', 'nl'], messages: FIXTURES, types: false })
+  }
 })

@@ -4,18 +4,33 @@ import { createElement } from 'react'
 import { preinit } from 'react-dom'
 import { notFound } from 'next/navigation'
 import { currentUrlLocaleState, segmentTableUrls } from '../url-locale.mjs'
+import { preloadLazyChunksOf, serveChunksOfLocale } from './chunk-urls.server.js'
 import { __bind, __boundLocale, __compiled } from './t.server.js'
 
 export { createElement as el }
 export { __boundLocale as boundLocale }
 export { staticParams } from './static-params.js'
 
+const localeInChunkUrls = () => process.env.DIALECT_LOCALE_SOURCE !== 'url' && process.env.NODE_ENV === 'production'
+
+function followLocaleInChunkUrls() {
+  if (!localeInChunkUrls()) return
+  serveChunksOfLocale({
+    param: process.env.DIALECT_PARAM || 'locale',
+    locales: (process.env.DIALECT_LOCALES || '').split(','),
+  })
+}
+followLocaleInChunkUrls()
+
 export function bind(locale, params) {
-  return __bind(locale, params)
+  const bound = __bind(locale, params)
+  followLocaleInChunkUrls()
+  if (localeInChunkUrls()) preloadLazyChunksOf(bound)
+  return bound
 }
 
 export function bindPage(locale, params) {
-  const bound = __bind(locale, params)
+  const bound = bind(locale, params)
   if (bound !== locale) notFound()
   return bound
 }

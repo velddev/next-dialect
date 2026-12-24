@@ -81,13 +81,21 @@ function trackErrors(page) {
   return errors
 }
 
-function trackChunkUrls(page) {
-  const urls = new Map()
-  page.on('request', (req) => {
-    const { origin, pathname, href } = new URL(req.url())
-    if (pathname.includes('/_next/static/')) urls.set(origin + pathname, (urls.get(origin + pathname) || new Set()).add(href))
-  })
-  return { requestedUnderTwoUrls: () => [...urls.values()].filter((hrefs) => hrefs.size > 1).map((hrefs) => [...hrefs]) }
+const LOCALE_IN_URL = /~([^~/]+)(?=\.js)/
+
+function trackRequests(page) {
+  const urls = []
+  page.on('request', (req) => urls.push(req.url()))
+  const chunks = () => urls.filter((url) => url.includes('/_next/static/'))
+  return {
+    documents: (path) => urls.filter((url) => url === base + path).length,
+    localesOfChunks: () => [...new Set(chunks().flatMap((url) => url.match(LOCALE_IN_URL)?.[1] ?? []))],
+    chunksUnderTwoUrls() {
+      const urlsOf = Map.groupBy(new Set(chunks()), (url) => new URL(url).pathname.replace(LOCALE_IN_URL, ''))
+      return [...urlsOf.values()].filter((same) => same.length > 1)
+    },
+    forget: () => urls.splice(0),
+  }
 }
 
 function recordShownGreetings(page) {
@@ -117,6 +125,7 @@ for (const { kind, path } of [
 ]) {
   test(`next start, page ${kind}: Back and Forward across a locale switch show each document's own language`, async ({ page }) => {
     const errors = trackErrors(page)
+    const requests = trackRequests(page)
     await recordShownGreetings(page)
     const shownGreetings = () => page.evaluate(() => [...window.shownGreetings])
 
@@ -127,10 +136,13 @@ for (const { kind, path } of [
     await showsLocale(page, 'nl')
     await opensLazyPanel(page, 'nl')
 
+    requests.forget()
     await page.goBack()
     await expect(page).toHaveURL(`${base}/en${path}`)
     await showsLocale(page, 'en')
     await opensLazyPanel(page, 'en')
+    expect(requests.documents(`/en${path}`)).toBe(1)
+    expect(requests.localesOfChunks()).toEqual(['en'])
     expect(await shownGreetings()).toEqual(['Hello'])
 
     await page.goForward()
@@ -157,40 +169,28 @@ test('next start: Back over two entries finds a chunk of another locale beside c
   expect(errors).toEqual([])
 })
 
-for (const { kind, sendsReferer } of [
-  { kind: 'with the page address in the Referer', sendsReferer: true },
-  { kind: 'with no Referer', sendsReferer: false },
-]) {
-  test(`next start: two tabs in different locales each load later chunks in their own language, ${kind}`, async ({ page, context }) => {
-    const errors = trackErrors(page)
-    const chunks = trackChunkUrls(page)
-    await page.goto(`${base}/en`)
-    await showsLocale(page, 'en')
-    if (!sendsReferer) {
-      await page.evaluate(() => {
-        const policy = document.createElement('meta')
-        policy.name = 'referrer'
-        policy.content = 'no-referrer'
-        document.head.append(policy)
-      })
-    }
+test('next start: two tabs in different locales each load later chunks in their own language', async ({ page, context }) => {
+  const errors = trackErrors(page)
+  const requests = trackRequests(page)
+  await page.goto(`${base}/en`)
+  await showsLocale(page, 'en')
 
-    const secondTab = await context.newPage()
-    const secondTabErrors = trackErrors(secondTab)
-    await secondTab.goto(`${base}/nl`)
-    await showsLocale(secondTab, 'nl')
+  const secondTab = await context.newPage()
+  const secondTabErrors = trackErrors(secondTab)
+  await secondTab.goto(`${base}/nl`)
+  await showsLocale(secondTab, 'nl')
 
-    await opensLazyPanel(page, 'en')
-    await showsLocale(page, 'en')
-    await opensLazyPanel(secondTab, 'nl')
-    if (sendsReferer) expect(chunks.requestedUnderTwoUrls()).toEqual([])
-    expect(errors).toEqual([])
-    expect(secondTabErrors).toEqual([])
-  })
-}
+  await opensLazyPanel(page, 'en')
+  await showsLocale(page, 'en')
+  await opensLazyPanel(secondTab, 'nl')
+  expect(requests.chunksUnderTwoUrls()).toEqual([])
+  expect(requests.localesOfChunks()).toEqual(['en'])
+  expect(errors).toEqual([])
+  expect(secondTabErrors).toEqual([])
+})
 
 test('next start: no chunk is requested under two URLs over a first page, prefetches and client navigations', async ({ page }) => {
-  const chunks = trackChunkUrls(page)
+  const requests = trackRequests(page)
   const network = trackNetwork(page)
   await page.goto(`${base}/en/plain`)
   await hydrated(page.getByTestId('plain-toggle'))
@@ -205,11 +205,22 @@ test('next start: no chunk is requested under two URLs over a first page, prefet
   await showsLocale(page, 'en')
   await network.untilQuietAfterLoad()
   expect(await page.evaluate(() => window.sameDocument)).toBe(true)
-  expect(chunks.requestedUnderTwoUrls()).toEqual([])
+  expect(requests.chunksUnderTwoUrls()).toEqual([])
+  expect(requests.localesOfChunks()).toEqual(['en'])
 })
 
-test('next start: switching locale with next/link, and Back from it, ends in the language of the address', async ({ page }) => {
+test('next start: switching locale with next/link, and Back from it, shows only the language of the address', async ({ page }) => {
   const errors = trackErrors(page)
+  const shown = new Set()
+  await page.exposeFunction('reportShown', (address, text) => shown.add(`${address} ${text}`))
+  await page.addInitScript(() => {
+    const report = () => {
+      const visitor = document.querySelector('[data-testid=plain-visitor]')
+      if (visitor && document.documentElement.style.visibility !== 'hidden') window.reportShown(location.pathname, visitor.textContent)
+      requestAnimationFrame(report)
+    }
+    requestAnimationFrame(report)
+  })
   const showsPlainPage = async (locale) => {
     await expect(page).toHaveURL(`${base}/${locale}/plain`)
     await expect(page.getByTestId('plain-visitor')).toHaveText(TEXT[locale].visitor)
@@ -224,5 +235,6 @@ test('next start: switching locale with next/link, and Back from it, ends in the
   await showsPlainPage('nl')
   await page.goBack()
   await showsPlainPage('en')
+  expect([...shown].sort()).toEqual([`/en/plain ${TEXT.en.visitor}`, `/nl/plain ${TEXT.nl.visitor}`])
   expect(errors).toEqual([])
 })
