@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import { chunkId, segmentTableUrls } from 'next-dialect/url-locale'
+import { trackNetwork } from '../../shared/network.mjs'
 import { startServer } from '../../shared/servers.mjs'
 
 const bundlerFlags = process.argv.slice(2)
@@ -37,6 +38,7 @@ async function openPage(browser, server, assetPrefix) {
   const context = await browser.newContext()
   context.setDefaultTimeout(HANG_GUARD_MS)
   const page = await context.newPage()
+  const network = trackNetwork(page, { hangGuardMs: HANG_GUARD_MS })
   const problems = []
   const tables = []
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
@@ -48,7 +50,7 @@ async function openPage(browser, server, assetPrefix) {
       route.fulfill({ response: await route.fetch({ url: route.request().url().replace(assetPrefix, server.url) }) })
     )
   }
-  return { page, problems, tables, close: () => context.close() }
+  return { page, network, problems, tables, close: () => context.close() }
 }
 
 async function checkVariant(browser, { name, assetPrefix }) {
@@ -106,12 +108,13 @@ async function checkVariant(browser, { name, assetPrefix }) {
         assert.equal(notFoundTables.length, 1)
         assert.ok(preloadedKeys(url).includes('shop.soldOut'))
         assert.deepEqual(stringKeys(notFoundChunks[0]).filter((key) => preloadedKeys(url).includes(key)), [])
-        const { page, problems, tables, close } = await openPage(browser, server, assetPrefix)
+        const { page, network, problems, tables, close } = await openPage(browser, server, assetPrefix)
         await page.goto(server.url + url)
         await (await hydrated(page.getByRole('button', { name: 'Wissel voorraad' }))).click()
         await page.getByText('Uitverkocht', { exact: true }).waitFor()
-        await page.waitForLoadState('networkidle')
-        assert.deepEqual([...new Set(tables)].sort(), [...tablesOf(url), ...notFoundTables].map(absolute).sort())
+        const expected = [...tablesOf(url), ...notFoundTables].map(absolute)
+        await network.untilQuietAfterLoad({ expected })
+        assert.deepEqual([...new Set(tables)].sort(), expected.sort())
         assert.deepEqual(problems, [])
         await close()
       })

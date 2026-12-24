@@ -56,8 +56,14 @@ function messageTree(dir, locale) {
 
 const MAY_USE_ICU_SYNTAX = /[{}<]|'[>']/
 
-const compileForServer = (msg, locale) =>
-  MAY_USE_ICU_SYNTAX.test(msg) ? runtimeEntry(icu.compileMessage(msg, locale)) : msg
+const asCompactObjects = (ast) => JSON.parse(JSON.stringify(ast))
+const withoutSecondCopy = (text, original) => (text === original ? original : text)
+
+function compileForServer(msg, locale) {
+  if (!MAY_USE_ICU_SYNTAX.test(msg)) return msg
+  const entry = runtimeEntry(icu.compileMessage(msg, locale))
+  return typeof entry === 'string' ? withoutSecondCopy(entry, msg) : asCompactObjects(entry)
+}
 
 function compileOnFirstUse(dir, locale, fallbackLocale) {
   const own = messageTree(dir, locale)
