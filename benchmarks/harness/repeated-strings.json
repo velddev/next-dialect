@@ -1,0 +1,2801 @@
+{
+  "conditions": {
+    "app": "benchmarks/large-app, generated text",
+    "next": "16.4.6",
+    "node": "v26.15.0",
+    "compression": "each file on its own, gzip level 9 and brotli quality 11",
+    "routes": ["home","product","search","settings"],
+    "visits": "mean over every order of 2, 3 or 4 different routes, each a page load, one browser cache",
+    "changedMessages": "every 8th shipped key in sorted order, edited in the visitor's locale",
+    "gain": "bytes saved against noChange over tables, code chunks that hold strings and page HTML; negative is a loss",
+    "repeatCost": "compressed size of the files minus their size with the repeated strings left out; the upper limit of what deduplication can save",
+    "causeOrder": "a repeated string counts once, under the first cause that applies in the listed order",
+    "buildId": "the random build id in each page is replaced by a fixed one of the same length, so that every build gives the same figures",
+    "notCounted": "extra runtime code a value pool would need, and response headers of extra requests; shared tables run on the runtime as it is",
+    "commonTexts": "the named share of plain messages is replaced by one of 55 generated texts in every locale"
+  },
+  "bundlers": {
+    "turbopack": {
+      "shape": {"figures":"measured from the build","stringChunks":5,"chunksInSeveralTables":0,"shippedKeys":652,"keysInSeveralChunks":40},
+      "locales": {
+        "en": {
+          "repeatedStrings": {
+            "shareOfStringsWhoseTextIsRepeated": 0.044,
+            "urlTables": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "strings": 168,
+                  "distinctKeys": 168,
+                  "bytes": {"raw":15105,"gzip":5041,"brotli":4344},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":1,"stringRawBytes":5,"bytes":{"raw":6,"gzip":2,"brotli":-5}}
+                  }
+                },
+                "product": {
+                  "strings": 240,
+                  "distinctKeys": 240,
+                  "bytes": {"raw":20785,"gzip":6435,"brotli":5556},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":4,"stringRawBytes":20,"bytes":{"raw":24,"gzip":5,"brotli":2}}
+                  }
+                },
+                "search": {
+                  "strings": 196,
+                  "distinctKeys": 196,
+                  "bytes": {"raw":17664,"gzip":5476,"brotli":4707},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":2,"stringRawBytes":10,"bytes":{"raw":12,"gzip":4,"brotli":2}}
+                  }
+                },
+                "settings": {
+                  "strings": 280,
+                  "distinctKeys": 280,
+                  "bytes": {"raw":22060,"gzip":6730,"brotli":5851},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":7,"stringRawBytes":30,"bytes":{"raw":37,"gzip":11,"brotli":13}}
+                  }
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {
+                  "strings": 378,
+                  "distinctKeys": 371.33,
+                  "bytes": {"raw":31629,"gzip":9847,"brotli":8533},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":6.67,"stringRawBytes":618,"bytes":{"raw":625,"gzip":190,"brotli":168}},
+                    "equalTextUnderDifferentKeys": {"strings":9.33,"stringRawBytes":45,"bytes":{"raw":54,"gzip":16,"brotli":12}}
+                  }
+                },
+                "3Pages": {
+                  "strings": 535,
+                  "distinctKeys": 515,
+                  "bytes": {"raw":44355,"gzip":13774,"brotli":11952},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":20,"stringRawBytes":1854,"bytes":{"raw":1874,"gzip":569,"brotli":503}},
+                    "equalTextUnderDifferentKeys": {"strings":15.5,"stringRawBytes":77,"bytes":{"raw":93,"gzip":29,"brotli":23}}
+                  }
+                },
+                "4Pages": {
+                  "strings": 692,
+                  "distinctKeys": 652,
+                  "bytes": {"raw":57080,"gzip":17700,"brotli":15370},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":40,"stringRawBytes":3707,"bytes":{"raw":3747,"gzip":1137,"brotli":1007}},
+                    "equalTextUnderDifferentKeys": {"strings":22,"stringRawBytes":114,"bytes":{"raw":136,"gzip":43,"brotli":36}}
+                  }
+                }
+              }
+            },
+            "cookieChunks": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "strings": 168,
+                  "distinctKeys": 168,
+                  "bytes": {"raw":15843,"gzip":4972,"brotli":4345},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":1,"stringRawBytes":5,"bytes":{"raw":3,"gzip":1,"brotli":-23}}
+                  }
+                },
+                "product": {
+                  "strings": 240,
+                  "distinctKeys": 240,
+                  "bytes": {"raw":21893,"gzip":6482,"brotli":5654},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":4,"stringRawBytes":20,"bytes":{"raw":12,"gzip":1,"brotli":3}}
+                  }
+                },
+                "search": {
+                  "strings": 196,
+                  "distinctKeys": 196,
+                  "bytes": {"raw":18814,"gzip":5440,"brotli":4734},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":2,"stringRawBytes":10,"bytes":{"raw":6,"gzip":1,"brotli":-2}}
+                  }
+                },
+                "settings": {
+                  "strings": 280,
+                  "distinctKeys": 280,
+                  "bytes": {"raw":23168,"gzip":6762,"brotli":5961},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":7,"stringRawBytes":30,"bytes":{"raw":16,"gzip":1,"brotli":-22}}
+                  }
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {
+                  "strings": 378,
+                  "distinctKeys": 371.33,
+                  "bytes": {"raw":33241,"gzip":9893,"brotli":8654},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":6.67,"stringRawBytes":517,"bytes":{"raw":635,"gzip":190,"brotli":165}},
+                    "equalTextUnderDifferentKeys": {"strings":9.33,"stringRawBytes":45,"bytes":{"raw":26,"gzip":6,"brotli":-10}}
+                  }
+                },
+                "3Pages": {
+                  "strings": 535,
+                  "distinctKeys": 515,
+                  "bytes": {"raw":46553,"gzip":13872,"brotli":12135},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":20,"stringRawBytes":1552,"bytes":{"raw":1906,"gzip":570,"brotli":495}},
+                    "equalTextUnderDifferentKeys": {"strings":15.5,"stringRawBytes":77,"bytes":{"raw":46,"gzip":13,"brotli":-2}}
+                  }
+                },
+                "4Pages": {
+                  "strings": 692,
+                  "distinctKeys": 652,
+                  "bytes": {"raw":59864,"gzip":17851,"brotli":15615},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":40,"stringRawBytes":3103,"bytes":{"raw":3811,"gzip":1141,"brotli":989}},
+                    "equalTextUnderDifferentKeys": {"strings":22,"stringRawBytes":114,"bytes":{"raw":70,"gzip":23,"brotli":12}}
+                  }
+                }
+              }
+            }
+          },
+          "options": {
+            "noChange": {
+              "figures": {"tables":"measured from the build","unusedStrings":"calculated from built files","invalidatedByOneChangedMessage":"calculated from built files"},
+              "perRoute": {
+                "home": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":15105,"gzip":5041,"brotli":4344}},
+                "product": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":20785,"gzip":6435,"brotli":5556}},
+                "search": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17664,"gzip":5476,"brotli":4707}},
+                "settings": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":22060,"gzip":6730,"brotli":5851}}
+              },
+              "meanOfVisits": {
+                "2Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":31629,"gzip":9847,"brotli":8533}},
+                "3Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":44355,"gzip":13774,"brotli":11952}},
+                "4Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":57080,"gzip":17700,"brotli":15370}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1.06,"chunkRequests":0,"bytes":{"raw":13458,"gzip":4130,"brotli":3597}},"mostTables":2}
+            },
+            "oneSharedTablePerLocaleInItsOwnFile": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "gain": {"raw":-2112,"gzip":-1123,"brotli":-924},
+                  "extraRequests": 1,
+                  "unusedStrings": 18,
+                  "unusedStringRawBytes": 1871,
+                  "tables": {"raw":17064,"gzip":6110,"brotli":5226}
+                },
+                "product": {
+                  "gain": {"raw":-2057,"gzip":-1145,"brotli":-972},
+                  "extraRequests": 1,
+                  "unusedStrings": 22,
+                  "unusedStringRawBytes": 1836,
+                  "tables": {"raw":22713,"gzip":7530,"brotli":6488}
+                },
+                "search": {
+                  "gain": {"raw":-2094,"gzip":-1131,"brotli":-943},
+                  "extraRequests": 1,
+                  "unusedStrings": 18,
+                  "unusedStringRawBytes": 1871,
+                  "tables": {"raw":19623,"gzip":6543,"brotli":5596}
+                },
+                "settings": {
+                  "gain": {"raw":-2057,"gzip":-1142,"brotli":-961},
+                  "extraRequests": 1,
+                  "unusedStrings": 22,
+                  "unusedStringRawBytes": 1836,
+                  "tables": {"raw":23988,"gzip":7825,"brotli":6767}
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {
+                  "gain": {"raw":-343,"gzip":-620,"brotli":-492},
+                  "extraRequests": 1,
+                  "unusedStrings": 6.67,
+                  "unusedStringRawBytes": 618,
+                  "tables": {"raw":31699,"gzip":10360,"brotli":8935}
+                },
+                "3Pages": {"gain":{"raw":1394,"gzip":-106,"brotli":-34},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":42551,"gzip":13718,"brotli":11850}},
+                "4Pages": {"gain":{"raw":3131,"gzip":409,"brotli":424},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":53403,"gzip":17076,"brotli":14765}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1,"chunkRequests":0,"bytes":{"raw":10642,"gzip":3297,"brotli":2866}},"mostTables":1}
+            },
+            "oneSharedTablePerLocaleInsideTheLayoutTable": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "gain": {"raw":-1937,"gzip":-681,"brotli":-585},
+                  "extraRequests": 0,
+                  "unusedStrings": 18,
+                  "unusedStringRawBytes": 1871,
+                  "tables": {"raw":17011,"gzip":5691,"brotli":4898}
+                },
+                "product": {
+                  "gain": {"raw":-1882,"gzip":-705,"brotli":-629},
+                  "extraRequests": 0,
+                  "unusedStrings": 22,
+                  "unusedStringRawBytes": 1836,
+                  "tables": {"raw":22660,"gzip":7111,"brotli":6160}
+                },
+                "search": {
+                  "gain": {"raw":-1919,"gzip":-692,"brotli":-590},
+                  "extraRequests": 0,
+                  "unusedStrings": 18,
+                  "unusedStringRawBytes": 1871,
+                  "tables": {"raw":19570,"gzip":6124,"brotli":5268}
+                },
+                "settings": {
+                  "gain": {"raw":-1882,"gzip":-703,"brotli":-614},
+                  "extraRequests": 0,
+                  "unusedStrings": 22,
+                  "unusedStringRawBytes": 1836,
+                  "tables": {"raw":23935,"gzip":7406,"brotli":6439}
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {
+                  "gain": {"raw":-46,"gzip":-159,"brotli":-129},
+                  "extraRequests": 0,
+                  "unusedStrings": 6.67,
+                  "unusedStringRawBytes": 618,
+                  "tables": {"raw":31646,"gzip":9941,"brotli":8607}
+                },
+                "3Pages": {"gain":{"raw":1813,"gzip":376,"brotli":347},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":42498,"gzip":13299,"brotli":11522}},
+                "4Pages": {"gain":{"raw":3672,"gzip":912,"brotli":822},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":53350,"gzip":16657,"brotli":14437}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1,"chunkRequests":0,"bytes":{"raw":11429,"gzip":3528,"brotli":3068}},"mostTables":1}
+            },
+            "everyStringOfALocaleInOneTable": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "gain": {"raw":-37972,"gzip":-7839,"brotli":-7091},
+                  "extraRequests": -1,
+                  "unusedStrings": 484,
+                  "unusedStringRawBytes": 37534,
+                  "tables": {"raw":53053,"gzip":12885,"brotli":11440}
+                },
+                "product": {
+                  "gain": {"raw":-32290,"gzip":-6462,"brotli":-5878},
+                  "extraRequests": -1,
+                  "unusedStrings": 412,
+                  "unusedStringRawBytes": 31926,
+                  "tables": {"raw":53053,"gzip":12885,"brotli":11440}
+                },
+                "search": {
+                  "gain": {"raw":-35401,"gzip":-7415,"brotli":-6734},
+                  "extraRequests": -1,
+                  "unusedStrings": 456,
+                  "unusedStringRawBytes": 35003,
+                  "tables": {"raw":53053,"gzip":12885,"brotli":11440}
+                },
+                "settings": {
+                  "gain": {"raw":-30935,"gzip":-6138,"brotli":-5575},
+                  "extraRequests": -1,
+                  "unusedStrings": 372,
+                  "unusedStringRawBytes": 30691,
+                  "tables": {"raw":53053,"gzip":12885,"brotli":11440}
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {
+                  "gain": {"raw":-21366,"gzip":-3019,"brotli":-2889},
+                  "extraRequests": -2,
+                  "unusedStrings": 280.67,
+                  "unusedStringRawBytes": 21908,
+                  "tables": {"raw":53053,"gzip":12885,"brotli":11440}
+                },
+                "3Pages": {
+                  "gain": {"raw":-8582,"gzip":926,"brotli":542},
+                  "extraRequests": -3,
+                  "unusedStrings": 137,
+                  "unusedStringRawBytes": 10645,
+                  "tables": {"raw":53053,"gzip":12885,"brotli":11440}
+                },
+                "4Pages": {"gain":{"raw":4201,"gzip":4870,"brotli":3972},"extraRequests":-4,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":53053,"gzip":12885,"brotli":11440}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1,"chunkRequests":0,"bytes":{"raw":53065,"gzip":12894,"brotli":11444}},"mostTables":1}
+            },
+            "sharedTablesForChunksUsedBySeveralPages": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":15105,"gzip":5041,"brotli":4344}},
+                "product": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":20785,"gzip":6435,"brotli":5556}},
+                "search": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17664,"gzip":5476,"brotli":4707}},
+                "settings": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":22060,"gzip":6730,"brotli":5851}}
+              },
+              "meanOfVisits": {
+                "2Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":31629,"gzip":9847,"brotli":8533}},
+                "3Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":44355,"gzip":13774,"brotli":11952}},
+                "4Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":57080,"gzip":17700,"brotli":15370}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1.06,"chunkRequests":0,"bytes":{"raw":13458,"gzip":4130,"brotli":3597}},"mostTables":2}
+            },
+            "valuePoolInsideEachTable": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {"gain":{"raw":0,"gzip":-9,"brotli":-9},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":15105,"gzip":5050,"brotli":4347}},
+                "product": {"gain":{"raw":12,"gzip":-12,"brotli":-1},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":20773,"gzip":6446,"brotli":5559}},
+                "search": {"gain":{"raw":2,"gzip":-11,"brotli":-14},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17662,"gzip":5487,"brotli":4714}},
+                "settings": {"gain":{"raw":13,"gzip":-27,"brotli":1},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":22047,"gzip":6758,"brotli":5858}}
+              },
+              "meanOfVisits": {
+                "2Pages": {"gain":{"raw":14,"gzip":-29,"brotli":-11},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":31616,"gzip":9877,"brotli":8543}},
+                "3Pages": {"gain":{"raw":20,"gzip":-44,"brotli":-17},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":44334,"gzip":13818,"brotli":11967}},
+                "4Pages": {"gain":{"raw":27,"gzip":-59,"brotli":-23},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":57053,"gzip":17759,"brotli":15390}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1.06,"chunkRequests":0,"bytes":{"raw":13450,"gzip":4144,"brotli":3602}},"mostTables":2}
+            },
+            "valuePoolPerLocaleInItsOwnFile": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "gain": {"raw":-2186,"gzip":-1174,"brotli":-959},
+                  "extraRequests": 1,
+                  "unusedStrings": 21,
+                  "unusedStringRawBytes": 1900,
+                  "tables": {"raw":17147,"gzip":6187,"brotli":5266}
+                },
+                "product": {
+                  "gain": {"raw":-2105,"gzip":-1187,"brotli":-996},
+                  "extraRequests": 1,
+                  "unusedStrings": 24,
+                  "unusedStringRawBytes": 1844,
+                  "tables": {"raw":22746,"gzip":7590,"brotli":6532}
+                },
+                "search": {
+                  "gain": {"raw":-2170,"gzip":-1177,"brotli":-975},
+                  "extraRequests": 1,
+                  "unusedStrings": 18,
+                  "unusedStringRawBytes": 1882,
+                  "tables": {"raw":19690,"gzip":6622,"brotli":5644}
+                },
+                "settings": {
+                  "gain": {"raw":-2105,"gzip":-1185,"brotli":-959},
+                  "extraRequests": 1,
+                  "unusedStrings": 24,
+                  "unusedStringRawBytes": 1850,
+                  "tables": {"raw":24021,"gzip":7887,"brotli":6798}
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {
+                  "gain": {"raw":-439,"gzip":-707,"brotli":-528},
+                  "extraRequests": 1,
+                  "unusedStrings": 7.5,
+                  "unusedStringRawBytes": 624,
+                  "tables": {"raw":31780,"gzip":10495,"brotli":9008}
+                },
+                "3Pages": {
+                  "gain": {"raw":1264,"gzip":-234,"brotli":-85},
+                  "extraRequests": 1,
+                  "unusedStrings": 0.25,
+                  "unusedStringRawBytes": 1,
+                  "tables": {"raw":42659,"gzip":13919,"brotli":11956}
+                },
+                "4Pages": {"gain":{"raw":2966,"gzip":239,"brotli":359},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":53538,"gzip":17342,"brotli":14904}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1.05,"chunkRequests":0,"bytes":{"raw":11191,"gzip":3517,"brotli":3037}},"mostTables":5}
+            },
+            "onePositionForEqualTextInAChunk": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":15105,"gzip":5041,"brotli":4344}},
+                "product": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":20785,"gzip":6435,"brotli":5556}},
+                "search": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17664,"gzip":5476,"brotli":4707}},
+                "settings": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":22060,"gzip":6730,"brotli":5851}}
+              },
+              "meanOfVisits": {
+                "2Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":31629,"gzip":9847,"brotli":8533}},
+                "3Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":44355,"gzip":13774,"brotli":11952}},
+                "4Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":57080,"gzip":17700,"brotli":15370}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1.06,"chunkRequests":0,"bytes":{"raw":13458,"gzip":4130,"brotli":3597}},"mostTables":2}
+            }
+          },
+          "returningVisitAfterOneChangedMessage": {
+            "oneHashPerTable": {
+              "figures": "calculated from built files",
+              "sameRouteAgain": {
+                "home": {"tableRequests":0.27,"chunkRequests":0,"bytes":{"raw":2097,"gzip":704,"brotli":608}},
+                "product": {"tableRequests":0.37,"chunkRequests":0,"bytes":{"raw":4423,"gzip":1359,"brotli":1179}},
+                "search": {"tableRequests":0.32,"chunkRequests":0,"bytes":{"raw":3064,"gzip":943,"brotli":814}},
+                "settings": {"tableRequests":0.44,"chunkRequests":0,"bytes":{"raw":5913,"gzip":1783,"brotli":1558}}
+              },
+              "same4PageVisitAgain": {"tableRequests":1.06,"chunkRequests":0,"bytes":{"raw":13458,"gzip":4130,"brotli":3597}}
+            },
+            "oneHashOverAllTablesOfTheLocale": {
+              "figures": "calculated from built files",
+              "sameRouteAgain": {
+                "home": {"tableRequests":2,"chunkRequests":0,"bytes":{"raw":15180,"gzip":5104,"brotli":4409}},
+                "product": {"tableRequests":2,"chunkRequests":0,"bytes":{"raw":20861,"gzip":6502,"brotli":5639}},
+                "search": {"tableRequests":2,"chunkRequests":0,"bytes":{"raw":17740,"gzip":5541,"brotli":4778}},
+                "settings": {"tableRequests":2,"chunkRequests":0,"bytes":{"raw":22137,"gzip":6799,"brotli":5932}}
+              },
+              "same4PageVisitAgain": {"tableRequests":5,"chunkRequests":0,"bytes":{"raw":57273,"gzip":17871,"brotli":15567}}
+            }
+          },
+          "withCommonTexts": {
+            "0.15": {
+              "figures": "calculated from built files",
+              "shareOfStringsWhoseTextIsRepeated": 0.13,
+              "repeats": {
+                "meanOfRoutes": {
+                  "strings": 221,
+                  "distinctKeys": 221,
+                  "bytes": {"raw":17903,"gzip":5562,"brotli":4794},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":16.5,"stringRawBytes":138,"bytes":{"raw":155,"gzip":45,"brotli":40}}
+                  }
+                },
+                "meanOf4PageVisits": {
+                  "strings": 692,
+                  "distinctKeys": 652,
+                  "bytes": {"raw":53765,"gzip":16530,"brotli":14341},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":40,"stringRawBytes":3463,"bytes":{"raw":3503,"gzip":1058,"brotli":930}},
+                    "equalTextUnderDifferentKeys": {"strings":66,"stringRawBytes":578,"bytes":{"raw":644,"gzip":207,"brotli":195}}
+                  }
+                }
+              },
+              "options": {
+                "noChange": {
+                  "meanOfRoutes": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17903,"gzip":5562,"brotli":4794}},
+                  "meanOf4PageVisits": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":53765,"gzip":16530,"brotli":14341}}
+                },
+                "oneSharedTablePerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-1958,"gzip":-1076,"brotli":-910},
+                    "extraRequests": 1,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 1732,
+                    "tables": {"raw":19725,"gzip":6587,"brotli":5659}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":2887,"gzip":356,"brotli":349},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":50332,"gzip":15969,"brotli":13812}}
+                },
+                "oneSharedTablePerLocaleInsideTheLayoutTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-1783,"gzip":-646,"brotli":-573},
+                    "extraRequests": 0,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 1732,
+                    "tables": {"raw":19672,"gzip":6175,"brotli":5339}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":3428,"gzip":840,"brotli":739},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":50279,"gzip":15557,"brotli":13492}}
+                },
+                "everyStringOfALocaleInOneTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-32079,"gzip":-6427,"brotli":-5828},
+                    "extraRequests": -1,
+                    "unusedStrings": 431,
+                    "unusedStringRawBytes": 31718,
+                    "tables": {"raw":49982,"gzip":11991,"brotli":10631}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":3957,"gzip":4596,"brotli":3765},"extraRequests":-4,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":49982,"gzip":11991,"brotli":10631}}
+                },
+                "sharedTablesForChunksUsedBySeveralPages": {
+                  "meanOfRoutes": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17903,"gzip":5562,"brotli":4794}},
+                  "meanOf4PageVisits": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":53765,"gzip":16530,"brotli":14341}}
+                },
+                "valuePoolInsideEachTable": {
+                  "meanOfRoutes": {"gain":{"raw":54,"gzip":-20,"brotli":-21},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17849,"gzip":5581,"brotli":4809}},
+                  "meanOf4PageVisits": {"gain":{"raw":192,"gzip":-73,"brotli":-66},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":53573,"gzip":16601,"brotli":14384}}
+                },
+                "valuePoolPerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-1937,"gzip":-1116,"brotli":-927},
+                    "extraRequests": 1,
+                    "unusedStrings": 22.25,
+                    "unusedStringRawBytes": 1758,
+                    "tables": {"raw":19697,"gzip":6648,"brotli":5697}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":3113,"gzip":260,"brotli":359},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":50076,"gzip":16150,"brotli":13886}}
+                },
+                "onePositionForEqualTextInAChunk": {
+                  "meanOfRoutes": {"gain":{"raw":83,"gzip":26,"brotli":28},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17831,"gzip":5545,"brotli":4781}},
+                  "meanOf4PageVisits": {"gain":{"raw":290,"gzip":91,"brotli":99},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":53511,"gzip":16468,"brotli":14290}}
+                }
+              }
+            },
+            "0.3": {
+              "figures": "calculated from built files",
+              "shareOfStringsWhoseTextIsRepeated": 0.201,
+              "repeats": {
+                "meanOfRoutes": {
+                  "strings": 221,
+                  "distinctKeys": 221,
+                  "bytes": {"raw":17449,"gzip":5386,"brotli":4650},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":25.25,"stringRawBytes":224,"bytes":{"raw":249,"gzip":55,"brotli":54}}
+                  }
+                },
+                "meanOf4PageVisits": {
+                  "strings": 692,
+                  "distinctKeys": 652,
+                  "bytes": {"raw":52190,"gzip":15926,"brotli":13827},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":40,"stringRawBytes":3198,"bytes":{"raw":3238,"gzip":957,"brotli":842}},
+                    "equalTextUnderDifferentKeys": {"strings":102,"stringRawBytes":1054,"bytes":{"raw":1156,"gzip":323,"brotli":298}}
+                  }
+                }
+              },
+              "options": {
+                "noChange": {
+                  "meanOfRoutes": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17449,"gzip":5386,"brotli":4650}},
+                  "meanOf4PageVisits": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":52190,"gzip":15926,"brotli":13827}}
+                },
+                "oneSharedTablePerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-1825,"gzip":-1031,"brotli":-873},
+                    "extraRequests": 1,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 1599,
+                    "tables": {"raw":19138,"gzip":6365,"brotli":5477}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":2622,"gzip":246,"brotli":250},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":49022,"gzip":15469,"brotli":13391}}
+                },
+                "oneSharedTablePerLocaleInsideTheLayoutTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-1650,"gzip":-626,"brotli":-552},
+                    "extraRequests": 0,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 1599,
+                    "tables": {"raw":19085,"gzip":5980,"brotli":5168}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":3163,"gzip":710,"brotli":607},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":48969,"gzip":15084,"brotli":13082}}
+                },
+                "everyStringOfALocaleInOneTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-31223,"gzip":-6222,"brotli":-5604},
+                    "extraRequests": -1,
+                    "unusedStrings": 431,
+                    "unusedStringRawBytes": 30863,
+                    "tables": {"raw":48672,"gzip":11609,"brotli":10264}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":3692,"gzip":4369,"brotli":3622},"extraRequests":-4,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":48672,"gzip":11609,"brotli":10264}}
+                },
+                "sharedTablesForChunksUsedBySeveralPages": {
+                  "meanOfRoutes": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17449,"gzip":5386,"brotli":4650}},
+                  "meanOf4PageVisits": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":52190,"gzip":15926,"brotli":13827}}
+                },
+                "valuePoolInsideEachTable": {
+                  "meanOfRoutes": {"gain":{"raw":153,"gzip":-21,"brotli":-20},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17296,"gzip":5408,"brotli":4661}},
+                  "meanOf4PageVisits": {"gain":{"raw":549,"gzip":-74,"brotli":-79},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":51641,"gzip":16004,"brotli":13870}}
+                },
+                "valuePoolPerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-1812,"gzip":-1104,"brotli":-914},
+                    "extraRequests": 1,
+                    "unusedStrings": 25.75,
+                    "unusedStringRawBytes": 1688,
+                    "tables": {"raw":19117,"gzip":6463,"brotli":5536}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":3240,"gzip":205,"brotli":314},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":48374,"gzip":15611,"brotli":13400}}
+                },
+                "onePositionForEqualTextInAChunk": {
+                  "meanOfRoutes": {"gain":{"raw":211,"gzip":53,"brotli":38},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17253,"gzip":5350,"brotli":4614}},
+                  "meanOf4PageVisits": {"gain":{"raw":740,"gzip":168,"brotli":104},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":51505,"gzip":15814,"brotli":13718}}
+                }
+              }
+            },
+            "0.5": {
+              "figures": "calculated from built files",
+              "shareOfStringsWhoseTextIsRepeated": 0.327,
+              "repeats": {
+                "meanOfRoutes": {
+                  "strings": 221,
+                  "distinctKeys": 221,
+                  "bytes": {"raw":16542,"gzip":5041,"brotli":4343},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":43.25,"stringRawBytes":407,"bytes":{"raw":450,"gzip":111,"brotli":105}}
+                  }
+                },
+                "meanOf4PageVisits": {
+                  "strings": 692,
+                  "distinctKeys": 652,
+                  "bytes": {"raw":48658,"gzip":14609,"brotli":12670},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":40,"stringRawBytes":2868,"bytes":{"raw":2908,"gzip":893,"brotli":775}},
+                    "equalTextUnderDifferentKeys": {"strings":178,"stringRawBytes":1872,"bytes":{"raw":2050,"gzip":573,"brotli":533}}
+                  }
+                }
+              },
+              "options": {
+                "noChange": {
+                  "meanOfRoutes": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":16542,"gzip":5041,"brotli":4343}},
+                  "meanOf4PageVisits": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":48658,"gzip":14609,"brotli":12670}}
+                },
+                "oneSharedTablePerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-1660,"gzip":-927,"brotli":-782},
+                    "extraRequests": 1,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 1434,
+                    "tables": {"raw":18066,"gzip":5915,"brotli":5086}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":2292,"gzip":254,"brotli":262},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":45820,"gzip":14145,"brotli":12251}}
+                },
+                "oneSharedTablePerLocaleInsideTheLayoutTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-1485,"gzip":-529,"brotli":-463},
+                    "extraRequests": 0,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 1434,
+                    "tables": {"raw":18013,"gzip":5537,"brotli":4786}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":2833,"gzip":711,"brotli":639},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":45767,"gzip":13767,"brotli":11951}}
+                },
+                "everyStringOfALocaleInOneTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-28928,"gzip":-5460,"brotli":-4957},
+                    "extraRequests": -1,
+                    "unusedStrings": 431,
+                    "unusedStringRawBytes": 28568,
+                    "tables": {"raw":45470,"gzip":10502,"brotli":9312}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":3362,"gzip":4164,"brotli":3423},"extraRequests":-4,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":45470,"gzip":10502,"brotli":9312}}
+                },
+                "sharedTablesForChunksUsedBySeveralPages": {
+                  "meanOfRoutes": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":16542,"gzip":5041,"brotli":4343}},
+                  "meanOf4PageVisits": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":48658,"gzip":14609,"brotli":12670}}
+                },
+                "valuePoolInsideEachTable": {
+                  "meanOfRoutes": {"gain":{"raw":215,"gzip":-24,"brotli":-14},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":16327,"gzip":5066,"brotli":4357}},
+                  "meanOf4PageVisits": {"gain":{"raw":787,"gzip":-86,"brotli":-50},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":47871,"gzip":14697,"brotli":12721}}
+                },
+                "valuePoolPerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-1502,"gzip":-989,"brotli":-812},
+                    "extraRequests": 1,
+                    "unusedStrings": 22.5,
+                    "unusedStringRawBytes": 1521,
+                    "tables": {"raw":17899,"gzip":5999,"brotli":5135}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":3605,"gzip":323,"brotli":413},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":44477,"gzip":14166,"brotli":12178}}
+                },
+                "onePositionForEqualTextInAChunk": {
+                  "meanOfRoutes": {"gain":{"raw":337,"gzip":93,"brotli":73},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":16241,"gzip":4981,"brotli":4289}},
+                  "meanOf4PageVisits": {"gain":{"raw":1229,"gzip":337,"brotli":229},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":47565,"gzip":14399,"brotli":12486}}
+                }
+              }
+            }
+          }
+        },
+        "ar": {
+          "repeatedStrings": {
+            "shareOfStringsWhoseTextIsRepeated": 0.038,
+            "urlTables": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "strings": 168,
+                  "distinctKeys": 168,
+                  "bytes": {"raw":25920,"gzip":6295,"brotli":5554},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":1,"stringRawBytes":6,"bytes":{"raw":7,"gzip":3,"brotli":0}}
+                  }
+                },
+                "product": {
+                  "strings": 240,
+                  "distinctKeys": 240,
+                  "bytes": {"raw":34774,"gzip":7973,"brotli":7080},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":3,"stringRawBytes":18,"bytes":{"raw":21,"gzip":7,"brotli":4}}
+                  }
+                },
+                "search": {
+                  "strings": 196,
+                  "distinctKeys": 196,
+                  "bytes": {"raw":28848,"gzip":6643,"brotli":5896},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":3,"stringRawBytes":22,"bytes":{"raw":25,"gzip":5,"brotli":5}}
+                  }
+                },
+                "settings": {
+                  "strings": 280,
+                  "distinctKeys": 280,
+                  "bytes": {"raw":36747,"gzip":8314,"brotli":7389},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":5,"stringRawBytes":28,"bytes":{"raw":33,"gzip":6,"brotli":6}}
+                  }
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {
+                  "strings": 378,
+                  "distinctKeys": 371.33,
+                  "bytes": {"raw":52756,"gzip":12107,"brotli":10746},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":6.67,"stringRawBytes":1059,"bytes":{"raw":1065,"gzip":231,"brotli":206}},
+                    "equalTextUnderDifferentKeys": {"strings":7.83,"stringRawBytes":49,"bytes":{"raw":56,"gzip":14,"brotli":12}}
+                  }
+                },
+                "3Pages": {
+                  "strings": 535,
+                  "distinctKeys": 515,
+                  "bytes": {"raw":73939,"gzip":16907,"brotli":15011},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":20,"stringRawBytes":3176,"bytes":{"raw":3196,"gzip":693,"brotli":619}},
+                    "equalTextUnderDifferentKeys": {"strings":13.25,"stringRawBytes":83,"bytes":{"raw":96,"gzip":23,"brotli":22}}
+                  }
+                },
+                "4Pages": {
+                  "strings": 692,
+                  "distinctKeys": 652,
+                  "bytes": {"raw":95122,"gzip":21707,"brotli":19277},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":40,"stringRawBytes":6352,"bytes":{"raw":6392,"gzip":1385,"brotli":1238}},
+                    "equalTextUnderDifferentKeys": {"strings":19,"stringRawBytes":121,"bytes":{"raw":140,"gzip":31,"brotli":31}}
+                  }
+                }
+              }
+            },
+            "cookieChunks": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "strings": 168,
+                  "distinctKeys": 168,
+                  "bytes": {"raw":27234,"gzip":6433,"brotli":5600},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":1,"stringRawBytes":6,"bytes":{"raw":4,"gzip":-1,"brotli":0}}
+                  }
+                },
+                "product": {
+                  "strings": 240,
+                  "distinctKeys": 240,
+                  "bytes": {"raw":36506,"gzip":8216,"brotli":7249},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":3,"stringRawBytes":18,"bytes":{"raw":12,"gzip":2,"brotli":-9}}
+                  }
+                },
+                "search": {
+                  "strings": 196,
+                  "distinctKeys": 196,
+                  "bytes": {"raw":30574,"gzip":6857,"brotli":6003},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":3,"stringRawBytes":22,"bytes":{"raw":16,"gzip":0,"brotli":4}}
+                  }
+                },
+                "settings": {
+                  "strings": 280,
+                  "distinctKeys": 280,
+                  "bytes": {"raw":38431,"gzip":8564,"brotli":7562},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":5,"stringRawBytes":28,"bytes":{"raw":18,"gzip":1,"brotli":6}}
+                  }
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {
+                  "strings": 378,
+                  "distinctKeys": 371.33,
+                  "bytes": {"raw":55256,"gzip":12448,"brotli":10972},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":6.67,"stringRawBytes":929,"bytes":{"raw":1084,"gzip":234,"brotli":214}},
+                    "equalTextUnderDifferentKeys": {"strings":7.83,"stringRawBytes":49,"bytes":{"raw":33,"gzip":3,"brotli":4}}
+                  }
+                },
+                "3Pages": {
+                  "strings": 535,
+                  "distinctKeys": 515,
+                  "bytes": {"raw":77325,"gzip":17379,"brotli":15341},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":20,"stringRawBytes":2788,"bytes":{"raw":3252,"gzip":701,"brotli":642}},
+                    "equalTextUnderDifferentKeys": {"strings":13.25,"stringRawBytes":83,"bytes":{"raw":57,"gzip":9,"brotli":7}}
+                  }
+                },
+                "4Pages": {
+                  "strings": 692,
+                  "distinctKeys": 652,
+                  "bytes": {"raw":99394,"gzip":22309,"brotli":19709},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":40,"stringRawBytes":5576,"bytes":{"raw":6504,"gzip":1403,"brotli":1284}},
+                    "equalTextUnderDifferentKeys": {"strings":19,"stringRawBytes":121,"bytes":{"raw":83,"gzip":18,"brotli":14}}
+                  }
+                }
+              }
+            }
+          },
+          "options": {
+            "noChange": {
+              "figures": {"tables":"measured from the build","unusedStrings":"calculated from built files","invalidatedByOneChangedMessage":"calculated from built files"},
+              "perRoute": {
+                "home": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":25920,"gzip":6295,"brotli":5554}},
+                "product": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":34774,"gzip":7973,"brotli":7080}},
+                "search": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":28848,"gzip":6643,"brotli":5896}},
+                "settings": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":36747,"gzip":8314,"brotli":7389}}
+              },
+              "meanOfVisits": {
+                "2Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":52756,"gzip":12107,"brotli":10746}},
+                "3Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":73939,"gzip":16907,"brotli":15011}},
+                "4Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":95122,"gzip":21707,"brotli":19277}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1.06,"chunkRequests":0,"bytes":{"raw":22366,"gzip":5056,"brotli":4494}},"mostTables":2}
+            },
+            "oneSharedTablePerLocaleInItsOwnFile": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "gain": {"raw":-3356,"gzip":-1377,"brotli":-1203},
+                  "extraRequests": 1,
+                  "unusedStrings": 18,
+                  "unusedStringRawBytes": 3115,
+                  "tables": {"raw":29123,"gzip":7620,"brotli":6712}
+                },
+                "product": {
+                  "gain": {"raw":-3458,"gzip":-1411,"brotli":-1226},
+                  "extraRequests": 1,
+                  "unusedStrings": 22,
+                  "unusedStringRawBytes": 3237,
+                  "tables": {"raw":38103,"gzip":9338,"brotli":8258}
+                },
+                "search": {
+                  "gain": {"raw":-3338,"gzip":-1428,"brotli":-1250},
+                  "extraRequests": 1,
+                  "unusedStrings": 18,
+                  "unusedStringRawBytes": 3115,
+                  "tables": {"raw":32051,"gzip":8009,"brotli":7059}
+                },
+                "settings": {
+                  "gain": {"raw":-3458,"gzip":-1394,"brotli":-1233},
+                  "extraRequests": 1,
+                  "unusedStrings": 22,
+                  "unusedStringRawBytes": 3237,
+                  "tables": {"raw":40076,"gzip":9660,"brotli":8559}
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {
+                  "gain": {"raw":-343,"gzip":-762,"brotli":-670},
+                  "extraRequests": 1,
+                  "unusedStrings": 6.67,
+                  "unusedStringRawBytes": 1059,
+                  "tables": {"raw":52826,"gzip":12765,"brotli":11294}
+                },
+                "3Pages": {"gain":{"raw":2717,"gzip":-121,"brotli":-112},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":70813,"gzip":16872,"brotli":14941}},
+                "4Pages": {"gain":{"raw":5776,"gzip":519,"brotli":446},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":88800,"gzip":20980,"brotli":18588}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1,"chunkRequests":0,"bytes":{"raw":17643,"gzip":4042,"brotli":3589}},"mostTables":1}
+            },
+            "oneSharedTablePerLocaleInsideTheLayoutTable": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "gain": {"raw":-3181,"gzip":-769,"brotli":-675},
+                  "extraRequests": 0,
+                  "unusedStrings": 18,
+                  "unusedStringRawBytes": 3115,
+                  "tables": {"raw":29070,"gzip":7032,"brotli":6208}
+                },
+                "product": {
+                  "gain": {"raw":-3283,"gzip":-803,"brotli":-701},
+                  "extraRequests": 0,
+                  "unusedStrings": 22,
+                  "unusedStringRawBytes": 3237,
+                  "tables": {"raw":38050,"gzip":8750,"brotli":7754}
+                },
+                "search": {
+                  "gain": {"raw":-3163,"gzip":-821,"brotli":-710},
+                  "extraRequests": 0,
+                  "unusedStrings": 18,
+                  "unusedStringRawBytes": 3115,
+                  "tables": {"raw":31998,"gzip":7421,"brotli":6555}
+                },
+                "settings": {
+                  "gain": {"raw":-3283,"gzip":-785,"brotli":-709},
+                  "extraRequests": 0,
+                  "unusedStrings": 22,
+                  "unusedStringRawBytes": 3237,
+                  "tables": {"raw":40023,"gzip":9072,"brotli":8055}
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {
+                  "gain": {"raw":-46,"gzip":-134,"brotli":-115},
+                  "extraRequests": 0,
+                  "unusedStrings": 6.67,
+                  "unusedStringRawBytes": 1059,
+                  "tables": {"raw":52773,"gzip":12177,"brotli":10790}
+                },
+                "3Pages": {"gain":{"raw":3136,"gzip":527,"brotli":468},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":70760,"gzip":16284,"brotli":14437}},
+                "4Pages": {"gain":{"raw":6317,"gzip":1187,"brotli":1051},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":88747,"gzip":20392,"brotli":18084}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1,"chunkRequests":0,"bytes":{"raw":18977,"gzip":4319,"brotli":3834}},"mostTables":1}
+            },
+            "everyStringOfALocaleInOneTable": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "gain": {"raw":-62554,"gzip":-9810,"brotli":-8498},
+                  "extraRequests": -1,
+                  "unusedStrings": 484,
+                  "unusedStringRawBytes": 62116,
+                  "tables": {"raw":88450,"gzip":16111,"brotli":14082}
+                },
+                "product": {
+                  "gain": {"raw":-53698,"gzip":-8148,"brotli":-7006},
+                  "extraRequests": -1,
+                  "unusedStrings": 412,
+                  "unusedStringRawBytes": 53334,
+                  "tables": {"raw":88450,"gzip":16111,"brotli":14082}
+                },
+                "search": {
+                  "gain": {"raw":-59614,"gzip":-9474,"brotli":-8190},
+                  "extraRequests": -1,
+                  "unusedStrings": 456,
+                  "unusedStringRawBytes": 59216,
+                  "tables": {"raw":88450,"gzip":16111,"brotli":14082}
+                },
+                "settings": {
+                  "gain": {"raw":-51645,"gzip":-7779,"brotli":-6686},
+                  "extraRequests": -1,
+                  "unusedStrings": 372,
+                  "unusedStringRawBytes": 51401,
+                  "tables": {"raw":88450,"gzip":16111,"brotli":14082}
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {
+                  "gain": {"raw":-35636,"gzip":-3983,"brotli":-3316},
+                  "extraRequests": -2,
+                  "unusedStrings": 280.67,
+                  "unusedStringRawBytes": 36619,
+                  "tables": {"raw":88450,"gzip":16111,"brotli":14082}
+                },
+                "3Pages": {
+                  "gain": {"raw":-14395,"gzip":836,"brotli":963},
+                  "extraRequests": -3,
+                  "unusedStrings": 137,
+                  "unusedStringRawBytes": 17780,
+                  "tables": {"raw":88450,"gzip":16111,"brotli":14082}
+                },
+                "4Pages": {"gain":{"raw":6846,"gzip":5655,"brotli":5242},"extraRequests":-4,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":88450,"gzip":16111,"brotli":14082}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1,"chunkRequests":0,"bytes":{"raw":88462,"gzip":16122,"brotli":14096}},"mostTables":1}
+            },
+            "sharedTablesForChunksUsedBySeveralPages": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":25920,"gzip":6295,"brotli":5554}},
+                "product": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":34774,"gzip":7973,"brotli":7080}},
+                "search": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":28848,"gzip":6643,"brotli":5896}},
+                "settings": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":36747,"gzip":8314,"brotli":7389}}
+              },
+              "meanOfVisits": {
+                "2Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":52756,"gzip":12107,"brotli":10746}},
+                "3Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":73939,"gzip":16907,"brotli":15011}},
+                "4Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":95122,"gzip":21707,"brotli":19277}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1.06,"chunkRequests":0,"bytes":{"raw":22366,"gzip":5056,"brotli":4494}},"mostTables":2}
+            },
+            "valuePoolInsideEachTable": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {"gain":{"raw":1,"gzip":-6,"brotli":-10},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":25919,"gzip":6303,"brotli":5560}},
+                "product": {"gain":{"raw":11,"gzip":-3,"brotli":-16},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":34763,"gzip":7977,"brotli":7084}},
+                "search": {"gain":{"raw":11,"gzip":-12,"brotli":-28},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":28837,"gzip":6655,"brotli":5900}},
+                "settings": {"gain":{"raw":15,"gzip":-19,"brotli":-18},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":36732,"gzip":8333,"brotli":7405}}
+              },
+              "meanOfVisits": {
+                "2Pages": {"gain":{"raw":19,"gzip":-20,"brotli":-36},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":52737,"gzip":12128,"brotli":10761}},
+                "3Pages": {"gain":{"raw":29,"gzip":-30,"brotli":-54},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":73910,"gzip":16939,"brotli":15034}},
+                "4Pages": {"gain":{"raw":38,"gzip":-40,"brotli":-72},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":95084,"gzip":21750,"brotli":19307}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1.06,"chunkRequests":0,"bytes":{"raw":22356,"gzip":5067,"brotli":4502}},"mostTables":2}
+            },
+            "valuePoolPerLocaleInItsOwnFile": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "gain": {"raw":-3428,"gzip":-1422,"brotli":-1209},
+                  "extraRequests": 1,
+                  "unusedStrings": 21,
+                  "unusedStringRawBytes": 3142,
+                  "tables": {"raw":29204,"gzip":7688,"brotli":6741}
+                },
+                "product": {
+                  "gain": {"raw":-3511,"gzip":-1450,"brotli":-1239},
+                  "extraRequests": 1,
+                  "unusedStrings": 25,
+                  "unusedStringRawBytes": 3251,
+                  "tables": {"raw":38141,"gzip":9392,"brotli":8287}
+                },
+                "search": {
+                  "gain": {"raw":-3393,"gzip":-1474,"brotli":-1240},
+                  "extraRequests": 1,
+                  "unusedStrings": 18,
+                  "unusedStringRawBytes": 3115,
+                  "tables": {"raw":32097,"gzip":8086,"brotli":7097}
+                },
+                "settings": {
+                  "gain": {"raw":-3514,"gzip":-1439,"brotli":-1211},
+                  "extraRequests": 1,
+                  "unusedStrings": 24,
+                  "unusedStringRawBytes": 3260,
+                  "tables": {"raw":40117,"gzip":9720,"brotli":8573}
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {
+                  "gain": {"raw":-434,"gzip":-852,"brotli":-673},
+                  "extraRequests": 1,
+                  "unusedStrings": 7.5,
+                  "unusedStringRawBytes": 1065,
+                  "tables": {"raw":52902,"gzip":12897,"brotli":11359}
+                },
+                "3Pages": {
+                  "gain": {"raw":2594,"gzip":-259,"brotli":-122},
+                  "extraRequests": 1,
+                  "unusedStrings": 0.25,
+                  "unusedStringRawBytes": 2,
+                  "tables": {"raw":70913,"gzip":17073,"brotli":15044}
+                },
+                "4Pages": {"gain":{"raw":5621,"gzip":335,"brotli":429},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":88925,"gzip":21248,"brotli":18728}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1.1,"chunkRequests":0,"bytes":{"raw":19215,"gzip":4466,"brotli":3941}},"mostTables":5}
+            },
+            "onePositionForEqualTextInAChunk": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":25920,"gzip":6295,"brotli":5554}},
+                "product": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":34774,"gzip":7973,"brotli":7080}},
+                "search": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":28848,"gzip":6643,"brotli":5896}},
+                "settings": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":36747,"gzip":8314,"brotli":7389}}
+              },
+              "meanOfVisits": {
+                "2Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":52756,"gzip":12107,"brotli":10746}},
+                "3Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":73939,"gzip":16907,"brotli":15011}},
+                "4Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":95122,"gzip":21707,"brotli":19277}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1.06,"chunkRequests":0,"bytes":{"raw":22366,"gzip":5056,"brotli":4494}},"mostTables":2}
+            }
+          },
+          "returningVisitAfterOneChangedMessage": {
+            "oneHashPerTable": {
+              "figures": "calculated from built files",
+              "sameRouteAgain": {
+                "home": {"tableRequests":0.27,"chunkRequests":0,"bytes":{"raw":3606,"gzip":878,"brotli":774}},
+                "product": {"tableRequests":0.37,"chunkRequests":0,"bytes":{"raw":7389,"gzip":1679,"brotli":1492}},
+                "search": {"tableRequests":0.32,"chunkRequests":0,"bytes":{"raw":4971,"gzip":1136,"brotli":1008}},
+                "settings": {"tableRequests":0.44,"chunkRequests":0,"bytes":{"raw":9824,"gzip":2192,"brotli":1950}}
+              },
+              "same4PageVisitAgain": {"tableRequests":1.06,"chunkRequests":0,"bytes":{"raw":22366,"gzip":5056,"brotli":4494}}
+            },
+            "oneHashOverAllTablesOfTheLocale": {
+              "figures": "calculated from built files",
+              "sameRouteAgain": {
+                "home": {"tableRequests":2,"chunkRequests":0,"bytes":{"raw":25995,"gzip":6374,"brotli":5601}},
+                "product": {"tableRequests":2,"chunkRequests":0,"bytes":{"raw":34850,"gzip":8055,"brotli":7122}},
+                "search": {"tableRequests":2,"chunkRequests":0,"bytes":{"raw":28924,"gzip":6724,"brotli":5964}},
+                "settings": {"tableRequests":2,"chunkRequests":0,"bytes":{"raw":36824,"gzip":8397,"brotli":7437}}
+              },
+              "same4PageVisitAgain": {"tableRequests":5,"chunkRequests":0,"bytes":{"raw":95315,"gzip":21917,"brotli":19421}}
+            }
+          },
+          "withCommonTexts": {
+            "0.15": {
+              "figures": "calculated from built files",
+              "shareOfStringsWhoseTextIsRepeated": 0.126,
+              "repeats": {
+                "meanOfRoutes": {
+                  "strings": 221,
+                  "distinctKeys": 221,
+                  "bytes": {"raw":29719,"gzip":6859,"brotli":6069},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":16.25,"stringRawBytes":243,"bytes":{"raw":259,"gzip":41,"brotli":44}}
+                  }
+                },
+                "meanOf4PageVisits": {
+                  "strings": 692,
+                  "distinctKeys": 652,
+                  "bytes": {"raw":88889,"gzip":20213,"brotli":17933},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":40,"stringRawBytes":5899,"bytes":{"raw":5939,"gzip":1272,"brotli":1137}},
+                    "equalTextUnderDifferentKeys": {"strings":64,"stringRawBytes":963,"bytes":{"raw":1027,"gzip":194,"brotli":202}}
+                  }
+                }
+              },
+              "options": {
+                "noChange": {
+                  "meanOfRoutes": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":29719,"gzip":6859,"brotli":6069}},
+                  "meanOf4PageVisits": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":88889,"gzip":20213,"brotli":17933}}
+                },
+                "oneSharedTablePerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-3176,"gzip":-1327,"brotli":-1139},
+                    "extraRequests": 1,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 2950,
+                    "tables": {"raw":32758,"gzip":8134,"brotli":7161}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":5323,"gzip":423,"brotli":425},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":83020,"gzip":19580,"brotli":17320}}
+                },
+                "oneSharedTablePerLocaleInsideTheLayoutTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-3001,"gzip":-723,"brotli":-654},
+                    "extraRequests": 0,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 2950,
+                    "tables": {"raw":32705,"gzip":7550,"brotli":6693}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":5864,"gzip":1090,"brotli":963},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":82967,"gzip":18996,"brotli":16852}}
+                },
+                "everyStringOfALocaleInOneTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-52951,"gzip":-8103,"brotli":-7005},
+                    "extraRequests": -1,
+                    "unusedStrings": 431,
+                    "unusedStringRawBytes": 52591,
+                    "tables": {"raw":82670,"gzip":14964,"brotli":13083}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":6393,"gzip":5307,"brotli":4904},"extraRequests":-4,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":82670,"gzip":14964,"brotli":13083}}
+                },
+                "sharedTablesForChunksUsedBySeveralPages": {
+                  "meanOfRoutes": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":29719,"gzip":6859,"brotli":6069}},
+                  "meanOf4PageVisits": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":88889,"gzip":20213,"brotli":17933}}
+                },
+                "valuePoolInsideEachTable": {
+                  "meanOfRoutes": {"gain":{"raw":115,"gzip":-24,"brotli":-20},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":29604,"gzip":6884,"brotli":6083}},
+                  "meanOf4PageVisits": {"gain":{"raw":409,"gzip":-83,"brotli":-73},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":88480,"gzip":20299,"brotli":17980}}
+                },
+                "valuePoolPerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-3057,"gzip":-1369,"brotli":-1169},
+                    "extraRequests": 1,
+                    "unusedStrings": 22.5,
+                    "unusedStringRawBytes": 2983,
+                    "tables": {"raw":32631,"gzip":8199,"brotli":7202}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":5938,"gzip":327,"brotli":386},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":82375,"gzip":19767,"brotli":17406}}
+                },
+                "onePositionForEqualTextInAChunk": {
+                  "meanOfRoutes": {"gain":{"raw":136,"gzip":23,"brotli":19},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":29593,"gzip":6847,"brotli":6053}},
+                  "meanOf4PageVisits": {"gain":{"raw":485,"gzip":78,"brotli":47},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":88440,"gzip":20170,"brotli":17887}}
+                }
+              }
+            },
+            "0.3": {
+              "figures": "calculated from built files",
+              "shareOfStringsWhoseTextIsRepeated": 0.199,
+              "repeats": {
+                "meanOfRoutes": {
+                  "strings": 221,
+                  "distinctKeys": 221,
+                  "bytes": {"raw":28882,"gzip":6655,"brotli":5886},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":25,"stringRawBytes":387,"bytes":{"raw":412,"gzip":49,"brotli":56}}
+                  }
+                },
+                "meanOf4PageVisits": {
+                  "strings": 692,
+                  "distinctKeys": 652,
+                  "bytes": {"raw":85980,"gzip":19502,"brotli":17278},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":40,"stringRawBytes":5411,"bytes":{"raw":5451,"gzip":1146,"brotli":1024}},
+                    "equalTextUnderDifferentKeys": {"strings":101,"stringRawBytes":1826,"bytes":{"raw":1927,"gzip":319,"brotli":299}}
+                  }
+                }
+              },
+              "options": {
+                "noChange": {
+                  "meanOfRoutes": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":28882,"gzip":6655,"brotli":5886}},
+                  "meanOf4PageVisits": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":85980,"gzip":19502,"brotli":17278}}
+                },
+                "oneSharedTablePerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-2932,"gzip":-1284,"brotli":-1090},
+                    "extraRequests": 1,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 2706,
+                    "tables": {"raw":31677,"gzip":7886,"brotli":6936}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":4835,"gzip":271,"brotli":326},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":80599,"gzip":19014,"brotli":16793}}
+                },
+                "oneSharedTablePerLocaleInsideTheLayoutTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-2757,"gzip":-707,"brotli":-613},
+                    "extraRequests": 0,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 2706,
+                    "tables": {"raw":31624,"gzip":7330,"brotli":6476}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":5376,"gzip":911,"brotli":852},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":80546,"gzip":18458,"brotli":16333}}
+                },
+                "everyStringOfALocaleInOneTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-51367,"gzip":-7768,"brotli":-6731},
+                    "extraRequests": -1,
+                    "unusedStrings": 431,
+                    "unusedStringRawBytes": 51006,
+                    "tables": {"raw":80249,"gzip":14423,"brotli":12632}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":5905,"gzip":5128,"brotli":4725},"extraRequests":-4,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":80249,"gzip":14423,"brotli":12632}}
+                },
+                "sharedTablesForChunksUsedBySeveralPages": {
+                  "meanOfRoutes": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":28882,"gzip":6655,"brotli":5886}},
+                  "meanOf4PageVisits": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":85980,"gzip":19502,"brotli":17278}}
+                },
+                "valuePoolInsideEachTable": {
+                  "meanOfRoutes": {"gain":{"raw":295,"gzip":-29,"brotli":-17},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":28587,"gzip":6684,"brotli":5908}},
+                  "meanOf4PageVisits": {"gain":{"raw":1057,"gzip":-92,"brotli":-59},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":84923,"gzip":19591,"brotli":17358}}
+                },
+                "valuePoolPerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-2813,"gzip":-1379,"brotli":-1166},
+                    "extraRequests": 1,
+                    "unusedStrings": 25.75,
+                    "unusedStringRawBytes": 2853,
+                    "tables": {"raw":31551,"gzip":8003,"brotli":7021}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":6227,"gzip":197,"brotli":297},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":79177,"gzip":19181,"brotli":16858}}
+                },
+                "onePositionForEqualTextInAChunk": {
+                  "meanOfRoutes": {"gain":{"raw":345,"gzip":50,"brotli":29},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":28552,"gzip":6621,"brotli":5862}},
+                  "meanOf4PageVisits": {"gain":{"raw":1225,"gzip":169,"brotli":86},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":84810,"gzip":19387,"brotli":17201}}
+                }
+              }
+            },
+            "0.5": {
+              "figures": "calculated from built files",
+              "shareOfStringsWhoseTextIsRepeated": 0.322,
+              "repeats": {
+                "meanOfRoutes": {
+                  "strings": 221,
+                  "distinctKeys": 221,
+                  "bytes": {"raw":27224,"gzip":6272,"brotli":5535},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":43,"stringRawBytes":721,"bytes":{"raw":764,"gzip":117,"brotli":106}}
+                  }
+                },
+                "meanOf4PageVisits": {
+                  "strings": 692,
+                  "distinctKeys": 652,
+                  "bytes": {"raw":79455,"gzip":17967,"brotli":15886},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":40,"stringRawBytes":4785,"bytes":{"raw":4825,"gzip":1063,"brotli":952}},
+                    "equalTextUnderDifferentKeys": {"strings":176,"stringRawBytes":3271,"bytes":{"raw":3447,"gzip":606,"brotli":551}}
+                  }
+                }
+              },
+              "options": {
+                "noChange": {
+                  "meanOfRoutes": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":27224,"gzip":6272,"brotli":5535}},
+                  "meanOf4PageVisits": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":79455,"gzip":17967,"brotli":15886}}
+                },
+                "oneSharedTablePerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-2619,"gzip":-1143,"brotli":-981},
+                    "extraRequests": 1,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 2393,
+                    "tables": {"raw":29706,"gzip":7363,"brotli":6468}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":4209,"gzip":292,"brotli":303},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":74700,"gzip":17463,"brotli":15392}}
+                },
+                "oneSharedTablePerLocaleInsideTheLayoutTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-2444,"gzip":-586,"brotli":-511},
+                    "extraRequests": 0,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 2393,
+                    "tables": {"raw":29653,"gzip":6826,"brotli":6029}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":4750,"gzip":912,"brotli":864},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":74647,"gzip":16926,"brotli":14953}}
+                },
+                "everyStringOfALocaleInOneTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-47126,"gzip":-6754,"brotli":-5902},
+                    "extraRequests": -1,
+                    "unusedStrings": 431,
+                    "unusedStringRawBytes": 46766,
+                    "tables": {"raw":74350,"gzip":13027,"brotli":11455}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":5279,"gzip":4994,"brotli":4522},"extraRequests":-4,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":74350,"gzip":13027,"brotli":11455}}
+                },
+                "sharedTablesForChunksUsedBySeveralPages": {
+                  "meanOfRoutes": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":27224,"gzip":6272,"brotli":5535}},
+                  "meanOf4PageVisits": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":79455,"gzip":17967,"brotli":15886}}
+                },
+                "valuePoolInsideEachTable": {
+                  "meanOfRoutes": {"gain":{"raw":436,"gzip":-33,"brotli":-18},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":26788,"gzip":6305,"brotli":5560}},
+                  "meanOf4PageVisits": {"gain":{"raw":1581,"gzip":-115,"brotli":-59},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":77874,"gzip":18081,"brotli":15973}}
+                },
+                "valuePoolPerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-2202,"gzip":-1207,"brotli":-1023},
+                    "extraRequests": 1,
+                    "unusedStrings": 22,
+                    "unusedStringRawBytes": 2539,
+                    "tables": {"raw":29282,"gzip":7450,"brotli":6526}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":6928,"gzip":382,"brotli":428},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":71951,"gzip":17467,"brotli":15332}}
+                },
+                "onePositionForEqualTextInAChunk": {
+                  "meanOfRoutes": {"gain":{"raw":552,"gzip":93,"brotli":76},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":26709,"gzip":6214,"brotli":5485}},
+                  "meanOf4PageVisits": {"gain":{"raw":2006,"gzip":330,"brotli":238},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":77585,"gzip":17769,"brotli":15723}}
+                }
+              }
+            }
+          }
+        }
+      },
+      "tableStepRerunAfterOneChange": {
+        "figures": "measured by rerunning the table step of the build",
+        "changes": [
+          {"changedMessage":"common.actions.aCancel","tablesWithANewAddress":1,"bytes":{"raw":6187,"gzip":2001,"brotli":1706}},
+          {"changedMessage":"account.sidebar.aError","tablesWithANewAddress":1,"bytes":{"raw":15891,"gzip":4748,"brotli":4167}},
+          {"changedMessage":"home.categories.aTooltip","tablesWithANewAddress":1,"bytes":{"raw":8936,"gzip":3055,"brotli":2659}},
+          {"changedMessage":"forms.validation.aHeading","tablesWithANewAddress":2,"bytes":{"raw":30507,"gzip":9195,"brotli":8032}},
+          {"changedMessage":"common.pagination.andCancel","tablesWithANewAddress":1,"bytes":{"raw":11495,"gzip":3489,"brotli":3021}}
+        ]
+      }
+    },
+    "webpack": {
+      "shape": {"figures":"measured from the build","stringChunks":7,"chunksInSeveralTables":2,"shippedKeys":652,"keysInSeveralChunks":0},
+      "locales": {
+        "en": {
+          "repeatedStrings": {
+            "shareOfStringsWhoseTextIsRepeated": 0.044,
+            "urlTables": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "strings": 168,
+                  "distinctKeys": 168,
+                  "bytes": {"raw":15122,"gzip":5065,"brotli":4348},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":1,"stringRawBytes":5,"bytes":{"raw":6,"gzip":3,"brotli":2}}
+                  }
+                },
+                "product": {
+                  "strings": 240,
+                  "distinctKeys": 240,
+                  "bytes": {"raw":20802,"gzip":6454,"brotli":5575},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":4,"stringRawBytes":20,"bytes":{"raw":24,"gzip":5,"brotli":7}}
+                  }
+                },
+                "search": {
+                  "strings": 196,
+                  "distinctKeys": 196,
+                  "bytes": {"raw":17681,"gzip":5490,"brotli":4722},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":2,"stringRawBytes":10,"bytes":{"raw":12,"gzip":5,"brotli":2}}
+                  }
+                },
+                "settings": {
+                  "strings": 280,
+                  "distinctKeys": 280,
+                  "bytes": {"raw":22077,"gzip":6759,"brotli":5871},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":7,"stringRawBytes":30,"bytes":{"raw":37,"gzip":10,"brotli":12}}
+                  }
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {
+                  "strings": 378,
+                  "distinctKeys": 371.33,
+                  "bytes": {"raw":31663,"gzip":9889,"brotli":8564},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":6.67,"stringRawBytes":618,"bytes":{"raw":630,"gzip":196,"brotli":173}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":9.33,"stringRawBytes":45,"bytes":{"raw":54,"gzip":16,"brotli":14}}
+                  }
+                },
+                "3Pages": {
+                  "strings": 535,
+                  "distinctKeys": 515,
+                  "bytes": {"raw":44406,"gzip":13836,"brotli":11999},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":20,"stringRawBytes":1854,"bytes":{"raw":1891,"gzip":588,"brotli":518}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":15.5,"stringRawBytes":77,"bytes":{"raw":93,"gzip":29,"brotli":24}}
+                  }
+                },
+                "4Pages": {
+                  "strings": 692,
+                  "distinctKeys": 652,
+                  "bytes": {"raw":57148,"gzip":17783,"brotli":15434},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":40,"stringRawBytes":3707,"bytes":{"raw":3781,"gzip":1176,"brotli":1036}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":22,"stringRawBytes":114,"bytes":{"raw":136,"gzip":43,"brotli":36}}
+                  }
+                }
+              }
+            },
+            "cookieChunks": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "strings": 168,
+                  "distinctKeys": 168,
+                  "bytes": {"raw":15843,"gzip":5269,"brotli":4578},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":1,"stringRawBytes":5,"bytes":{"raw":3,"gzip":1,"brotli":6}}
+                  }
+                },
+                "product": {
+                  "strings": 240,
+                  "distinctKeys": 240,
+                  "bytes": {"raw":21893,"gzip":6832,"brotli":5964},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":4,"stringRawBytes":20,"bytes":{"raw":12,"gzip":2,"brotli":-1}}
+                  }
+                },
+                "search": {
+                  "strings": 196,
+                  "distinctKeys": 196,
+                  "bytes": {"raw":18814,"gzip":5720,"brotli":5009},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":2,"stringRawBytes":10,"bytes":{"raw":6,"gzip":-3,"brotli":-4}}
+                  }
+                },
+                "settings": {
+                  "strings": 280,
+                  "distinctKeys": 280,
+                  "bytes": {"raw":23168,"gzip":7114,"brotli":6255},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":7,"stringRawBytes":30,"bytes":{"raw":16,"gzip":-1,"brotli":15}}
+                  }
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {
+                  "strings": 371.33,
+                  "distinctKeys": 371.33,
+                  "bytes": {"raw":32604,"gzip":10211,"brotli":8927},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":9.33,"stringRawBytes":45,"bytes":{"raw":26,"gzip":2,"brotli":9}}
+                  }
+                },
+                "3Pages": {
+                  "strings": 515,
+                  "distinctKeys": 515,
+                  "bytes": {"raw":44642,"gzip":13897,"brotli":12148},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":15.5,"stringRawBytes":77,"bytes":{"raw":46,"gzip":4,"brotli":13}}
+                  }
+                },
+                "4Pages": {
+                  "strings": 652,
+                  "distinctKeys": 652,
+                  "bytes": {"raw":56043,"gzip":17294,"brotli":15115},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":22,"stringRawBytes":114,"bytes":{"raw":70,"gzip":8,"brotli":19}}
+                  }
+                }
+              }
+            }
+          },
+          "options": {
+            "noChange": {
+              "figures": {"tables":"measured from the build","unusedStrings":"calculated from built files","invalidatedByOneChangedMessage":"calculated from built files"},
+              "perRoute": {
+                "home": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":15122,"gzip":5065,"brotli":4348}},
+                "product": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":20802,"gzip":6454,"brotli":5575}},
+                "search": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17681,"gzip":5490,"brotli":4722}},
+                "settings": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":22077,"gzip":6759,"brotli":5871}}
+              },
+              "meanOfVisits": {
+                "2Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":31663,"gzip":9889,"brotli":8564}},
+                "3Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":44406,"gzip":13836,"brotli":11999}},
+                "4Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":57148,"gzip":17783,"brotli":15434}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1.06,"chunkRequests":0,"bytes":{"raw":13474,"gzip":4149,"brotli":3614}},"mostTables":2}
+            },
+            "oneSharedTablePerLocaleInItsOwnFile": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "gain": {"raw":-2074,"gzip":-1074,"brotli":-884},
+                  "extraRequests": 1,
+                  "unusedStrings": 18,
+                  "unusedStringRawBytes": 1871,
+                  "tables": {"raw":17064,"gzip":6112,"brotli":5217}
+                },
+                "product": {
+                  "gain": {"raw":-2033,"gzip":-1100,"brotli":-941},
+                  "extraRequests": 1,
+                  "unusedStrings": 22,
+                  "unusedStringRawBytes": 1836,
+                  "tables": {"raw":22713,"gzip":7534,"brotli":6491}
+                },
+                "search": {
+                  "gain": {"raw":-2074,"gzip":-1082,"brotli":-898},
+                  "extraRequests": 1,
+                  "unusedStrings": 18,
+                  "unusedStringRawBytes": 1871,
+                  "tables": {"raw":19623,"gzip":6545,"brotli":5599}
+                },
+                "settings": {
+                  "gain": {"raw":-2033,"gzip":-1087,"brotli":-918},
+                  "extraRequests": 1,
+                  "unusedStrings": 22,
+                  "unusedStringRawBytes": 1836,
+                  "tables": {"raw":23988,"gzip":7825,"brotli":6770}
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {
+                  "gain": {"raw":-288,"gzip":-520,"brotli":-412},
+                  "extraRequests": 1,
+                  "unusedStrings": 6.67,
+                  "unusedStringRawBytes": 618,
+                  "tables": {"raw":31699,"gzip":10363,"brotli":8937}
+                },
+                "3Pages": {"gain":{"raw":1479,"gzip":47,"brotli":87},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":42551,"gzip":13722,"brotli":11854}},
+                "4Pages": {"gain":{"raw":3247,"gzip":615,"brotli":586},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":53403,"gzip":17081,"brotli":14771}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1,"chunkRequests":0,"bytes":{"raw":10642,"gzip":3298,"brotli":2868}},"mostTables":1}
+            },
+            "oneSharedTablePerLocaleInsideTheLayoutTable": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "gain": {"raw":-1899,"gzip":-635,"brotli":-544},
+                  "extraRequests": 0,
+                  "unusedStrings": 18,
+                  "unusedStringRawBytes": 1871,
+                  "tables": {"raw":17011,"gzip":5692,"brotli":4891}
+                },
+                "product": {
+                  "gain": {"raw":-1858,"gzip":-660,"brotli":-589},
+                  "extraRequests": 0,
+                  "unusedStrings": 22,
+                  "unusedStringRawBytes": 1836,
+                  "tables": {"raw":22660,"gzip":7114,"brotli":6165}
+                },
+                "search": {
+                  "gain": {"raw":-1899,"gzip":-643,"brotli":-562},
+                  "extraRequests": 0,
+                  "unusedStrings": 18,
+                  "unusedStringRawBytes": 1871,
+                  "tables": {"raw":19570,"gzip":6125,"brotli":5273}
+                },
+                "settings": {
+                  "gain": {"raw":-1858,"gzip":-646,"brotli":-569},
+                  "extraRequests": 0,
+                  "unusedStrings": 22,
+                  "unusedStringRawBytes": 1836,
+                  "tables": {"raw":23935,"gzip":7405,"brotli":6444}
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {"gain":{"raw":9,"gzip":-61,"brotli":-49},"extraRequests":0,"unusedStrings":6.67,"unusedStringRawBytes":618,"tables":{"raw":31646,"gzip":9943,"brotli":8611}},
+                "3Pages": {"gain":{"raw":1898,"gzip":526,"brotli":468},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":42498,"gzip":13302,"brotli":11528}},
+                "4Pages": {"gain":{"raw":3788,"gzip":1114,"brotli":985},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":53350,"gzip":16661,"brotli":14445}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1,"chunkRequests":0,"bytes":{"raw":11429,"gzip":3529,"brotli":3070}},"mostTables":1}
+            },
+            "everyStringOfALocaleInOneTable": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "gain": {"raw":-37947,"gzip":-7814,"brotli":-7038},
+                  "extraRequests": -1,
+                  "unusedStrings": 484,
+                  "unusedStringRawBytes": 37534,
+                  "tables": {"raw":53053,"gzip":12885,"brotli":11440}
+                },
+                "product": {
+                  "gain": {"raw":-32279,"gzip":-6440,"brotli":-5869},
+                  "extraRequests": -1,
+                  "unusedStrings": 412,
+                  "unusedStringRawBytes": 31926,
+                  "tables": {"raw":53053,"gzip":12885,"brotli":11440}
+                },
+                "search": {
+                  "gain": {"raw":-35394,"gzip":-7400,"brotli":-6694},
+                  "extraRequests": -1,
+                  "unusedStrings": 456,
+                  "unusedStringRawBytes": 35003,
+                  "tables": {"raw":53053,"gzip":12885,"brotli":11440}
+                },
+                "settings": {
+                  "gain": {"raw":-30924,"gzip":-6121,"brotli":-5542},
+                  "extraRequests": -1,
+                  "unusedStrings": 372,
+                  "unusedStringRawBytes": 30691,
+                  "tables": {"raw":53053,"gzip":12885,"brotli":11440}
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {
+                  "gain": {"raw":-21329,"gzip":-2978,"brotli":-2825},
+                  "extraRequests": -2,
+                  "unusedStrings": 280.67,
+                  "unusedStringRawBytes": 21908,
+                  "tables": {"raw":53053,"gzip":12885,"brotli":11440}
+                },
+                "3Pages": {
+                  "gain": {"raw":-8513,"gzip":991,"brotli":637},
+                  "extraRequests": -3,
+                  "unusedStrings": 137,
+                  "unusedStringRawBytes": 10645,
+                  "tables": {"raw":53053,"gzip":12885,"brotli":11440}
+                },
+                "4Pages": {"gain":{"raw":4313,"gzip":4963,"brotli":4100},"extraRequests":-4,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":53053,"gzip":12885,"brotli":11440}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1,"chunkRequests":0,"bytes":{"raw":53065,"gzip":12894,"brotli":11444}},"mostTables":1}
+            },
+            "sharedTablesForChunksUsedBySeveralPages": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {"gain":{"raw":-175,"gzip":-349,"brotli":-272},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":15175,"gzip":5394,"brotli":4608}},
+                "product": {"gain":{"raw":-175,"gzip":-418,"brotli":-347},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":20855,"gzip":6853,"brotli":5895}},
+                "search": {"gain":{"raw":-175,"gzip":-356,"brotli":-293},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17734,"gzip":5827,"brotli":4990}},
+                "settings": {"gain":{"raw":-175,"gzip":-404,"brotli":-312},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":22130,"gzip":7144,"brotli":6174}}
+              },
+              "meanOfVisits": {
+                "2Pages": {"gain":{"raw":298,"gzip":-447,"brotli":-343},"extraRequests":1.67,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":31121,"gzip":10297,"brotli":8871}},
+                "3Pages": {"gain":{"raw":1419,"gzip":-195,"brotli":-112},"extraRequests":2,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":42621,"gzip":13973,"brotli":12057}},
+                "4Pages": {"gain":{"raw":3187,"gzip":374,"brotli":387},"extraRequests":2,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":53473,"gzip":17332,"brotli":14974}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1,"chunkRequests":0,"bytes":{"raw":10528,"gzip":3256,"brotli":2831}},"mostTables":1}
+            },
+            "valuePoolInsideEachTable": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {"gain":{"raw":0,"gzip":-5,"brotli":-11},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":15122,"gzip":5070,"brotli":4358}},
+                "product": {"gain":{"raw":12,"gzip":-7,"brotli":-11},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":20790,"gzip":6464,"brotli":5576}},
+                "search": {"gain":{"raw":2,"gzip":-7,"brotli":-7},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17679,"gzip":5498,"brotli":4729}},
+                "settings": {"gain":{"raw":13,"gzip":-23,"brotli":-13},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":22064,"gzip":6784,"brotli":5882}}
+              },
+              "meanOfVisits": {
+                "2Pages": {"gain":{"raw":14,"gzip":-21,"brotli":-21},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":31650,"gzip":9913,"brotli":8579}},
+                "3Pages": {"gain":{"raw":20,"gzip":-31,"brotli":-31},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":44385,"gzip":13872,"brotli":12021}},
+                "4Pages": {"gain":{"raw":27,"gzip":-42,"brotli":-42},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":57121,"gzip":17831,"brotli":15463}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1.06,"chunkRequests":0,"bytes":{"raw":13466,"gzip":4161,"brotli":3619}},"mostTables":2}
+            },
+            "valuePoolPerLocaleInItsOwnFile": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "gain": {"raw":-2186,"gzip":-1165,"brotli":-950},
+                  "extraRequests": 1,
+                  "unusedStrings": 21,
+                  "unusedStringRawBytes": 1900,
+                  "tables": {"raw":17164,"gzip":6201,"brotli":5281}
+                },
+                "product": {
+                  "gain": {"raw":-2104,"gzip":-1174,"brotli":-997},
+                  "extraRequests": 1,
+                  "unusedStrings": 24,
+                  "unusedStringRawBytes": 1844,
+                  "tables": {"raw":22762,"gzip":7601,"brotli":6540}
+                },
+                "search": {
+                  "gain": {"raw":-2171,"gzip":-1171,"brotli":-963},
+                  "extraRequests": 1,
+                  "unusedStrings": 18,
+                  "unusedStringRawBytes": 1882,
+                  "tables": {"raw":19708,"gzip":6634,"brotli":5664}
+                },
+                "settings": {
+                  "gain": {"raw":-2106,"gzip":-1168,"brotli":-956},
+                  "extraRequests": 1,
+                  "unusedStrings": 24,
+                  "unusedStringRawBytes": 1850,
+                  "tables": {"raw":24039,"gzip":7898,"brotli":6807}
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {
+                  "gain": {"raw":-439,"gzip":-686,"brotli":-525},
+                  "extraRequests": 1,
+                  "unusedStrings": 7.5,
+                  "unusedStringRawBytes": 624,
+                  "tables": {"raw":31815,"gzip":10519,"brotli":9044}
+                },
+                "3Pages": {
+                  "gain": {"raw":1263,"gzip":-202,"brotli":-83},
+                  "extraRequests": 1,
+                  "unusedStrings": 0.25,
+                  "unusedStringRawBytes": 1,
+                  "tables": {"raw":42711,"gzip":13955,"brotli":12015}
+                },
+                "4Pages": {"gain":{"raw":2965,"gzip":281,"brotli":358},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":53607,"gzip":17390,"brotli":14986}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1.05,"chunkRequests":0,"bytes":{"raw":11207,"gzip":3528,"brotli":3054}},"mostTables":5}
+            },
+            "onePositionForEqualTextInAChunk": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":15122,"gzip":5065,"brotli":4348}},
+                "product": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":20802,"gzip":6454,"brotli":5575}},
+                "search": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17681,"gzip":5490,"brotli":4722}},
+                "settings": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":22077,"gzip":6759,"brotli":5871}}
+              },
+              "meanOfVisits": {
+                "2Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":31663,"gzip":9889,"brotli":8564}},
+                "3Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":44406,"gzip":13836,"brotli":11999}},
+                "4Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":57148,"gzip":17783,"brotli":15434}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1.06,"chunkRequests":0,"bytes":{"raw":13474,"gzip":4149,"brotli":3614}},"mostTables":2}
+            }
+          },
+          "returningVisitAfterOneChangedMessage": {
+            "oneHashPerTable": {
+              "figures": "calculated from built files",
+              "sameRouteAgain": {
+                "home": {"tableRequests":0.27,"chunkRequests":0,"bytes":{"raw":2099,"gzip":708,"brotli":609}},
+                "product": {"tableRequests":0.37,"chunkRequests":0,"bytes":{"raw":4427,"gzip":1363,"brotli":1184}},
+                "search": {"tableRequests":0.32,"chunkRequests":0,"bytes":{"raw":3067,"gzip":946,"brotli":817}},
+                "settings": {"tableRequests":0.44,"chunkRequests":0,"bytes":{"raw":5918,"gzip":1792,"brotli":1565}}
+              },
+              "same4PageVisitAgain": {"tableRequests":1.06,"chunkRequests":0,"bytes":{"raw":13474,"gzip":4149,"brotli":3614}}
+            },
+            "oneHashOverAllTablesOfTheLocale": {
+              "figures": "calculated from built files",
+              "sameRouteAgain": {
+                "home": {"tableRequests":2,"chunkRequests":0,"bytes":{"raw":15197,"gzip":5129,"brotli":4418}},
+                "product": {"tableRequests":2,"chunkRequests":0,"bytes":{"raw":20878,"gzip":6520,"brotli":5645}},
+                "search": {"tableRequests":2,"chunkRequests":0,"bytes":{"raw":17757,"gzip":5554,"brotli":4794}},
+                "settings": {"tableRequests":2,"chunkRequests":0,"bytes":{"raw":22154,"gzip":6827,"brotli":5941}}
+              },
+              "same4PageVisitAgain": {"tableRequests":5,"chunkRequests":0,"bytes":{"raw":57341,"gzip":17951,"brotli":15598}}
+            }
+          },
+          "withCommonTexts": {
+            "0.15": {
+              "figures": "calculated from built files",
+              "shareOfStringsWhoseTextIsRepeated": 0.13,
+              "repeats": {
+                "meanOfRoutes": {
+                  "strings": 221,
+                  "distinctKeys": 221,
+                  "bytes": {"raw":17920,"gzip":5580,"brotli":4811},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":16.5,"stringRawBytes":138,"bytes":{"raw":155,"gzip":43,"brotli":40}}
+                  }
+                },
+                "meanOf4PageVisits": {
+                  "strings": 692,
+                  "distinctKeys": 652,
+                  "bytes": {"raw":53833,"gzip":16591,"brotli":14400},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":40,"stringRawBytes":3463,"bytes":{"raw":3537,"gzip":1086,"brotli":951}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":66,"stringRawBytes":578,"bytes":{"raw":644,"gzip":203,"brotli":191}}
+                  }
+                }
+              },
+              "options": {
+                "noChange": {
+                  "meanOfRoutes": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17920,"gzip":5580,"brotli":4811}},
+                  "meanOf4PageVisits": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":53833,"gzip":16591,"brotli":14400}}
+                },
+                "oneSharedTablePerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-1931,"gzip":-1034,"brotli":-881},
+                    "extraRequests": 1,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 1732,
+                    "tables": {"raw":19725,"gzip":6591,"brotli":5666}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":3003,"gzip":535,"brotli":467},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":50332,"gzip":15974,"brotli":13829}}
+                },
+                "oneSharedTablePerLocaleInsideTheLayoutTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-1756,"gzip":-600,"brotli":-533},
+                    "extraRequests": 0,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 1732,
+                    "tables": {"raw":19672,"gzip":6176,"brotli":5345}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":3544,"gzip":1024,"brotli":897},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":50279,"gzip":15559,"brotli":13508}}
+                },
+                "everyStringOfALocaleInOneTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-32065,"gzip":-6413,"brotli":-5796},
+                    "extraRequests": -1,
+                    "unusedStrings": 431,
+                    "unusedStringRawBytes": 31718,
+                    "tables": {"raw":49982,"gzip":11991,"brotli":10631}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":4069,"gzip":4663,"brotli":3868},"extraRequests":-4,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":49982,"gzip":11991,"brotli":10631}}
+                },
+                "sharedTablesForChunksUsedBySeveralPages": {
+                  "meanOfRoutes": {"gain":{"raw":-175,"gzip":-367,"brotli":-307},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17973,"gzip":5927,"brotli":5102}},
+                  "meanOf4PageVisits": {"gain":{"raw":2943,"gzip":312,"brotli":304},"extraRequests":2,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":50402,"gzip":16201,"brotli":14031}}
+                },
+                "valuePoolInsideEachTable": {
+                  "meanOfRoutes": {"gain":{"raw":54,"gzip":-17,"brotli":-20},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17866,"gzip":5598,"brotli":4832}},
+                  "meanOf4PageVisits": {"gain":{"raw":192,"gzip":-70,"brotli":-62},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":53641,"gzip":16663,"brotli":14463}}
+                },
+                "valuePoolPerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-1939,"gzip":-1111,"brotli":-916},
+                    "extraRequests": 1,
+                    "unusedStrings": 22.25,
+                    "unusedStringRawBytes": 1758,
+                    "tables": {"raw":19716,"gzip":6663,"brotli":5700}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":3105,"gzip":276,"brotli":352},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":50152,"gzip":16201,"brotli":13939}}
+                },
+                "onePositionForEqualTextInAChunk": {
+                  "meanOfRoutes": {"gain":{"raw":63,"gzip":17,"brotli":10},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17864,"gzip":5568,"brotli":4799}},
+                  "meanOf4PageVisits": {"gain":{"raw":208,"gzip":60,"brotli":32},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":53645,"gzip":16549,"brotli":14361}}
+                }
+              }
+            },
+            "0.3": {
+              "figures": "calculated from built files",
+              "shareOfStringsWhoseTextIsRepeated": 0.201,
+              "repeats": {
+                "meanOfRoutes": {
+                  "strings": 221,
+                  "distinctKeys": 221,
+                  "bytes": {"raw":17466,"gzip":5406,"brotli":4661},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":25.25,"stringRawBytes":224,"bytes":{"raw":249,"gzip":56,"brotli":53}}
+                  }
+                },
+                "meanOf4PageVisits": {
+                  "strings": 692,
+                  "distinctKeys": 652,
+                  "bytes": {"raw":52258,"gzip":16001,"brotli":13880},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":40,"stringRawBytes":3198,"bytes":{"raw":3272,"gzip":994,"brotli":866}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":102,"stringRawBytes":1054,"bytes":{"raw":1156,"gzip":323,"brotli":300}}
+                  }
+                }
+              },
+              "options": {
+                "noChange": {
+                  "meanOfRoutes": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17466,"gzip":5406,"brotli":4661}},
+                  "meanOf4PageVisits": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":52258,"gzip":16001,"brotli":13880}}
+                },
+                "oneSharedTablePerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-1799,"gzip":-983,"brotli":-835},
+                    "extraRequests": 1,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 1599,
+                    "tables": {"raw":19138,"gzip":6366,"brotli":5476}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":2738,"gzip":445,"brotli":405},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":49022,"gzip":15470,"brotli":13397}}
+                },
+                "oneSharedTablePerLocaleInsideTheLayoutTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-1624,"gzip":-581,"brotli":-513},
+                    "extraRequests": 0,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 1599,
+                    "tables": {"raw":19085,"gzip":5981,"brotli":5170}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":3279,"gzip":901,"brotli":778},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":48969,"gzip":15085,"brotli":13091}}
+                },
+                "everyStringOfALocaleInOneTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-31210,"gzip":-6205,"brotli":-5579},
+                    "extraRequests": -1,
+                    "unusedStrings": 431,
+                    "unusedStringRawBytes": 30863,
+                    "tables": {"raw":48672,"gzip":11609,"brotli":10264}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":3804,"gzip":4453,"brotli":3716},"extraRequests":-4,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":48672,"gzip":11609,"brotli":10264}}
+                },
+                "sharedTablesForChunksUsedBySeveralPages": {
+                  "meanOfRoutes": {"gain":{"raw":-175,"gzip":-360,"brotli":-297},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17519,"gzip":5746,"brotli":4939}},
+                  "meanOf4PageVisits": {"gain":{"raw":2678,"gzip":236,"brotli":234},"extraRequests":2,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":49092,"gzip":15688,"brotli":13570}}
+                },
+                "valuePoolInsideEachTable": {
+                  "meanOfRoutes": {"gain":{"raw":153,"gzip":-22,"brotli":-8},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17313,"gzip":5427,"brotli":4670}},
+                  "meanOf4PageVisits": {"gain":{"raw":549,"gzip":-84,"brotli":-26},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":51709,"gzip":16080,"brotli":13910}}
+                },
+                "valuePoolPerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-1816,"gzip":-1103,"brotli":-917},
+                    "extraRequests": 1,
+                    "unusedStrings": 25.75,
+                    "unusedStringRawBytes": 1688,
+                    "tables": {"raw":19138,"gzip":6483,"brotli":5555}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":3222,"gzip":220,"brotli":310},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":48460,"gzip":15679,"brotli":13478}}
+                },
+                "onePositionForEqualTextInAChunk": {
+                  "meanOfRoutes": {"gain":{"raw":156,"gzip":41,"brotli":44},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":17321,"gzip":5377,"brotli":4629}},
+                  "meanOf4PageVisits": {"gain":{"raw":521,"gzip":121,"brotli":107},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":51779,"gzip":15915,"brotli":13791}}
+                }
+              }
+            },
+            "0.5": {
+              "figures": "calculated from built files",
+              "shareOfStringsWhoseTextIsRepeated": 0.327,
+              "repeats": {
+                "meanOfRoutes": {
+                  "strings": 221,
+                  "distinctKeys": 221,
+                  "bytes": {"raw":16559,"gzip":5060,"brotli":4361},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":43.25,"stringRawBytes":407,"bytes":{"raw":450,"gzip":113,"brotli":106}}
+                  }
+                },
+                "meanOf4PageVisits": {
+                  "strings": 692,
+                  "distinctKeys": 652,
+                  "bytes": {"raw":48726,"gzip":14680,"brotli":12738},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":40,"stringRawBytes":2868,"bytes":{"raw":2942,"gzip":925,"brotli":806}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":178,"stringRawBytes":1872,"bytes":{"raw":2050,"gzip":576,"brotli":536}}
+                  }
+                }
+              },
+              "options": {
+                "noChange": {
+                  "meanOfRoutes": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":16559,"gzip":5060,"brotli":4361}},
+                  "meanOf4PageVisits": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":48726,"gzip":14680,"brotli":12738}}
+                },
+                "oneSharedTablePerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-1634,"gzip":-881,"brotli":-744},
+                    "extraRequests": 1,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 1434,
+                    "tables": {"raw":18066,"gzip":5918,"brotli":5088}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":2408,"gzip":446,"brotli":416},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":45820,"gzip":14151,"brotli":12256}}
+                },
+                "oneSharedTablePerLocaleInsideTheLayoutTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-1459,"gzip":-485,"brotli":-427},
+                    "extraRequests": 0,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 1434,
+                    "tables": {"raw":18013,"gzip":5539,"brotli":4787}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":2949,"gzip":894,"brotli":781},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":45767,"gzip":13772,"brotli":11955}}
+                },
+                "everyStringOfALocaleInOneTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-28915,"gzip":-5444,"brotli":-4927},
+                    "extraRequests": -1,
+                    "unusedStrings": 431,
+                    "unusedStringRawBytes": 28568,
+                    "tables": {"raw":45470,"gzip":10502,"brotli":9312}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":3474,"gzip":4239,"brotli":3527},"extraRequests":-4,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":45470,"gzip":10502,"brotli":9312}}
+                },
+                "sharedTablesForChunksUsedBySeveralPages": {
+                  "meanOfRoutes": {"gain":{"raw":-175,"gzip":-317,"brotli":-268},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":16612,"gzip":5358,"brotli":4611}},
+                  "meanOf4PageVisits": {"gain":{"raw":2348,"gzip":252,"brotli":234},"extraRequests":2,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":45890,"gzip":14352,"brotli":12431}}
+                },
+                "valuePoolInsideEachTable": {
+                  "meanOfRoutes": {"gain":{"raw":215,"gzip":-23,"brotli":-9},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":16344,"gzip":5083,"brotli":4371}},
+                  "meanOf4PageVisits": {"gain":{"raw":787,"gzip":-87,"brotli":-32},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":47939,"gzip":14766,"brotli":12774}}
+                },
+                "valuePoolPerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-1502,"gzip":-982,"brotli":-814},
+                    "extraRequests": 1,
+                    "unusedStrings": 22.5,
+                    "unusedStringRawBytes": 1521,
+                    "tables": {"raw":17916,"gzip":6013,"brotli":5157}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":3605,"gzip":342,"brotli":418},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":44545,"gzip":14222,"brotli":12246}}
+                },
+                "onePositionForEqualTextInAChunk": {
+                  "meanOfRoutes": {"gain":{"raw":316,"gzip":83,"brotli":81},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":16276,"gzip":5005,"brotli":4307}},
+                  "meanOf4PageVisits": {"gain":{"raw":1143,"gzip":288,"brotli":253},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":47705,"gzip":14488,"brotli":12548}}
+                }
+              }
+            }
+          }
+        },
+        "ar": {
+          "repeatedStrings": {
+            "shareOfStringsWhoseTextIsRepeated": 0.038,
+            "urlTables": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "strings": 168,
+                  "distinctKeys": 168,
+                  "bytes": {"raw":25937,"gzip":6304,"brotli":5566},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":1,"stringRawBytes":6,"bytes":{"raw":7,"gzip":2,"brotli":-7}}
+                  }
+                },
+                "product": {
+                  "strings": 240,
+                  "distinctKeys": 240,
+                  "bytes": {"raw":34791,"gzip":7995,"brotli":7097},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":3,"stringRawBytes":18,"bytes":{"raw":21,"gzip":8,"brotli":0}}
+                  }
+                },
+                "search": {
+                  "strings": 196,
+                  "distinctKeys": 196,
+                  "bytes": {"raw":28865,"gzip":6683,"brotli":5920},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":3,"stringRawBytes":22,"bytes":{"raw":25,"gzip":5,"brotli":11}}
+                  }
+                },
+                "settings": {
+                  "strings": 280,
+                  "distinctKeys": 280,
+                  "bytes": {"raw":36764,"gzip":8343,"brotli":7412},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":5,"stringRawBytes":28,"bytes":{"raw":33,"gzip":6,"brotli":9}}
+                  }
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {
+                  "strings": 378,
+                  "distinctKeys": 371.33,
+                  "bytes": {"raw":52790,"gzip":12156,"brotli":10786},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":6.67,"stringRawBytes":1059,"bytes":{"raw":1071,"gzip":239,"brotli":213}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":7.83,"stringRawBytes":49,"bytes":{"raw":56,"gzip":15,"brotli":13}}
+                  }
+                },
+                "3Pages": {
+                  "strings": 535,
+                  "distinctKeys": 515,
+                  "bytes": {"raw":73990,"gzip":16980,"brotli":15072},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":20,"stringRawBytes":3176,"bytes":{"raw":3213,"gzip":716,"brotli":638}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":13.25,"stringRawBytes":83,"bytes":{"raw":96,"gzip":25,"brotli":23}}
+                  }
+                },
+                "4Pages": {
+                  "strings": 692,
+                  "distinctKeys": 652,
+                  "bytes": {"raw":95190,"gzip":21804,"brotli":19359},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":40,"stringRawBytes":6352,"bytes":{"raw":6426,"gzip":1432,"brotli":1276}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":19,"stringRawBytes":121,"bytes":{"raw":140,"gzip":33,"brotli":35}}
+                  }
+                }
+              }
+            },
+            "cookieChunks": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "strings": 168,
+                  "distinctKeys": 168,
+                  "bytes": {"raw":27234,"gzip":6909,"brotli":6025},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":1,"stringRawBytes":6,"bytes":{"raw":4,"gzip":-1,"brotli":12}}
+                  }
+                },
+                "product": {
+                  "strings": 240,
+                  "distinctKeys": 240,
+                  "bytes": {"raw":36506,"gzip":8840,"brotli":7703},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":3,"stringRawBytes":18,"bytes":{"raw":12,"gzip":1,"brotli":10}}
+                  }
+                },
+                "search": {
+                  "strings": 196,
+                  "distinctKeys": 196,
+                  "bytes": {"raw":30574,"gzip":7329,"brotli":6394},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":3,"stringRawBytes":22,"bytes":{"raw":16,"gzip":-1,"brotli":-29}}
+                  }
+                },
+                "settings": {
+                  "strings": 280,
+                  "distinctKeys": 280,
+                  "bytes": {"raw":38431,"gzip":9138,"brotli":8006},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":5,"stringRawBytes":28,"bytes":{"raw":18,"gzip":-3,"brotli":-6}}
+                  }
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {
+                  "strings": 371.33,
+                  "distinctKeys": 371.33,
+                  "bytes": {"raw":54170,"gzip":13081,"brotli":11444},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":7.83,"stringRawBytes":49,"bytes":{"raw":33,"gzip":0,"brotli":-1}}
+                  }
+                },
+                "3Pages": {
+                  "strings": 515,
+                  "distinctKeys": 515,
+                  "bytes": {"raw":74068,"gzip":17713,"brotli":15516},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":13.25,"stringRawBytes":83,"bytes":{"raw":57,"gzip":1,"brotli":0}}
+                  }
+                },
+                "4Pages": {
+                  "strings": 652,
+                  "distinctKeys": 652,
+                  "bytes": {"raw":92880,"gzip":21951,"brotli":19246},
+                  "repeats": {
+                    "sameKeyAgainInOneChunk": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":19,"stringRawBytes":121,"bytes":{"raw":83,"gzip":2,"brotli":-1}}
+                  }
+                }
+              }
+            }
+          },
+          "options": {
+            "noChange": {
+              "figures": {"tables":"measured from the build","unusedStrings":"calculated from built files","invalidatedByOneChangedMessage":"calculated from built files"},
+              "perRoute": {
+                "home": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":25937,"gzip":6304,"brotli":5566}},
+                "product": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":34791,"gzip":7995,"brotli":7097}},
+                "search": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":28865,"gzip":6683,"brotli":5920}},
+                "settings": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":36764,"gzip":8343,"brotli":7412}}
+              },
+              "meanOfVisits": {
+                "2Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":52790,"gzip":12156,"brotli":10786}},
+                "3Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":73990,"gzip":16980,"brotli":15072}},
+                "4Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":95190,"gzip":21804,"brotli":19359}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1.06,"chunkRequests":0,"bytes":{"raw":22382,"gzip":5080,"brotli":4513}},"mostTables":2}
+            },
+            "oneSharedTablePerLocaleInItsOwnFile": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "gain": {"raw":-3318,"gzip":-1347,"brotli":-1186},
+                  "extraRequests": 1,
+                  "unusedStrings": 18,
+                  "unusedStringRawBytes": 3115,
+                  "tables": {"raw":29123,"gzip":7621,"brotli":6712}
+                },
+                "product": {
+                  "gain": {"raw":-3434,"gzip":-1365,"brotli":-1186},
+                  "extraRequests": 1,
+                  "unusedStrings": 22,
+                  "unusedStringRawBytes": 3237,
+                  "tables": {"raw":38103,"gzip":9340,"brotli":8259}
+                },
+                "search": {
+                  "gain": {"raw":-3318,"gzip":-1356,"brotli":-1158},
+                  "extraRequests": 1,
+                  "unusedStrings": 18,
+                  "unusedStringRawBytes": 3115,
+                  "tables": {"raw":32051,"gzip":8011,"brotli":7064}
+                },
+                "settings": {
+                  "gain": {"raw":-3434,"gzip":-1342,"brotli":-1158},
+                  "extraRequests": 1,
+                  "unusedStrings": 22,
+                  "unusedStringRawBytes": 3237,
+                  "tables": {"raw":40076,"gzip":9661,"brotli":8552}
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {
+                  "gain": {"raw":-288,"gzip":-661,"brotli":-557},
+                  "extraRequests": 1,
+                  "unusedStrings": 6.67,
+                  "unusedStringRawBytes": 1059,
+                  "tables": {"raw":52826,"gzip":12767,"brotli":11296}
+                },
+                "3Pages": {"gain":{"raw":2801,"gzip":33,"brotli":58},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":70813,"gzip":16875,"brotli":14944}},
+                "4Pages": {"gain":{"raw":5892,"gzip":727,"brotli":673},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":88800,"gzip":20983,"brotli":18593}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1,"chunkRequests":0,"bytes":{"raw":17643,"gzip":4043,"brotli":3586}},"mostTables":1}
+            },
+            "oneSharedTablePerLocaleInsideTheLayoutTable": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "gain": {"raw":-3143,"gzip":-738,"brotli":-659},
+                  "extraRequests": 0,
+                  "unusedStrings": 18,
+                  "unusedStringRawBytes": 3115,
+                  "tables": {"raw":29070,"gzip":7033,"brotli":6213}
+                },
+                "product": {
+                  "gain": {"raw":-3259,"gzip":-758,"brotli":-665},
+                  "extraRequests": 0,
+                  "unusedStrings": 22,
+                  "unusedStringRawBytes": 3237,
+                  "tables": {"raw":38050,"gzip":8752,"brotli":7760}
+                },
+                "search": {
+                  "gain": {"raw":-3143,"gzip":-747,"brotli":-639},
+                  "extraRequests": 0,
+                  "unusedStrings": 18,
+                  "unusedStringRawBytes": 3115,
+                  "tables": {"raw":31998,"gzip":7423,"brotli":6565}
+                },
+                "settings": {
+                  "gain": {"raw":-3259,"gzip":-732,"brotli":-629},
+                  "extraRequests": 0,
+                  "unusedStrings": 22,
+                  "unusedStringRawBytes": 3237,
+                  "tables": {"raw":40023,"gzip":9073,"brotli":8053}
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {"gain":{"raw":9,"gzip":-31,"brotli":-8},"extraRequests":0,"unusedStrings":6.67,"unusedStringRawBytes":1059,"tables":{"raw":52773,"gzip":12179,"brotli":10797}},
+                "3Pages": {"gain":{"raw":3220,"gzip":683,"brotli":632},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":70760,"gzip":16287,"brotli":14445}},
+                "4Pages": {"gain":{"raw":6433,"gzip":1398,"brotli":1272},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":88747,"gzip":20395,"brotli":18094}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1,"chunkRequests":0,"bytes":{"raw":18977,"gzip":4320,"brotli":3833}},"mostTables":1}
+            },
+            "everyStringOfALocaleInOneTable": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "gain": {"raw":-62529,"gzip":-9801,"brotli":-8465},
+                  "extraRequests": -1,
+                  "unusedStrings": 484,
+                  "unusedStringRawBytes": 62116,
+                  "tables": {"raw":88450,"gzip":16111,"brotli":14082}
+                },
+                "product": {
+                  "gain": {"raw":-53687,"gzip":-8122,"brotli":-7011},
+                  "extraRequests": -1,
+                  "unusedStrings": 412,
+                  "unusedStringRawBytes": 53334,
+                  "tables": {"raw":88450,"gzip":16111,"brotli":14082}
+                },
+                "search": {
+                  "gain": {"raw":-59607,"gzip":-9433,"brotli":-8152},
+                  "extraRequests": -1,
+                  "unusedStrings": 456,
+                  "unusedStringRawBytes": 59216,
+                  "tables": {"raw":88450,"gzip":16111,"brotli":14082}
+                },
+                "settings": {
+                  "gain": {"raw":-51634,"gzip":-7760,"brotli":-6616},
+                  "extraRequests": -1,
+                  "unusedStrings": 372,
+                  "unusedStringRawBytes": 51401,
+                  "tables": {"raw":88450,"gzip":16111,"brotli":14082}
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {
+                  "gain": {"raw":-35600,"gzip":-3935,"brotli":-3252},
+                  "extraRequests": -2,
+                  "unusedStrings": 280.67,
+                  "unusedStringRawBytes": 36619,
+                  "tables": {"raw":88450,"gzip":16111,"brotli":14082}
+                },
+                "3Pages": {
+                  "gain": {"raw":-14326,"gzip":913,"brotli":1059},
+                  "extraRequests": -3,
+                  "unusedStrings": 137,
+                  "unusedStringRawBytes": 17780,
+                  "tables": {"raw":88450,"gzip":16111,"brotli":14082}
+                },
+                "4Pages": {"gain":{"raw":6958,"gzip":5764,"brotli":5371},"extraRequests":-4,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":88450,"gzip":16111,"brotli":14082}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1,"chunkRequests":0,"bytes":{"raw":88462,"gzip":16122,"brotli":14096}},"mostTables":1}
+            },
+            "sharedTablesForChunksUsedBySeveralPages": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {"gain":{"raw":-175,"gzip":-454,"brotli":-394},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":25990,"gzip":6736,"brotli":5927}},
+                "product": {"gain":{"raw":-175,"gzip":-537,"brotli":-447},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":34844,"gzip":8516,"brotli":7524}},
+                "search": {"gain":{"raw":-175,"gzip":-462,"brotli":-383},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":28918,"gzip":7126,"brotli":6279}},
+                "settings": {"gain":{"raw":-175,"gzip":-514,"brotli":-423},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":36817,"gzip":8837,"brotli":7817}}
+              },
+              "meanOfVisits": {
+                "2Pages": {
+                  "gain": {"raw":739,"gzip":-587,"brotli":-481},
+                  "extraRequests": 1.67,
+                  "unusedStrings": 0,
+                  "unusedStringRawBytes": 0,
+                  "tables": {"raw":51807,"gzip":12704,"brotli":11220}
+                },
+                "3Pages": {"gain":{"raw":2741,"gzip":-287,"brotli":-209},"extraRequests":2,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":70883,"gzip":17209,"brotli":15210}},
+                "4Pages": {"gain":{"raw":5832,"gzip":410,"brotli":405},"extraRequests":2,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":88870,"gzip":21317,"brotli":18859}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1,"chunkRequests":0,"bytes":{"raw":17449,"gzip":3990,"brotli":3540}},"mostTables":1}
+            },
+            "valuePoolInsideEachTable": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {"gain":{"raw":1,"gzip":-4,"brotli":-22},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":25936,"gzip":6307,"brotli":5580}},
+                "product": {"gain":{"raw":11,"gzip":-4,"brotli":-11},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":34780,"gzip":7998,"brotli":7097}},
+                "search": {"gain":{"raw":11,"gzip":-8,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":28854,"gzip":6692,"brotli":5925}},
+                "settings": {"gain":{"raw":15,"gzip":-12,"brotli":-5},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":36749,"gzip":8355,"brotli":7423}}
+              },
+              "meanOfVisits": {
+                "2Pages": {"gain":{"raw":19,"gzip":-14,"brotli":-19},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":52771,"gzip":12169,"brotli":10801}},
+                "3Pages": {"gain":{"raw":29,"gzip":-21,"brotli":-28},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":73961,"gzip":17000,"brotli":15095}},
+                "4Pages": {"gain":{"raw":38,"gzip":-28,"brotli":-38},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":95152,"gzip":21831,"brotli":19389}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1.06,"chunkRequests":0,"bytes":{"raw":22372,"gzip":5087,"brotli":4521}},"mostTables":2}
+            },
+            "valuePoolPerLocaleInItsOwnFile": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {
+                  "gain": {"raw":-3428,"gzip":-1426,"brotli":-1214},
+                  "extraRequests": 1,
+                  "unusedStrings": 21,
+                  "unusedStringRawBytes": 3142,
+                  "tables": {"raw":29221,"gzip":7701,"brotli":6742}
+                },
+                "product": {
+                  "gain": {"raw":-3510,"gzip":-1435,"brotli":-1227},
+                  "extraRequests": 1,
+                  "unusedStrings": 25,
+                  "unusedStringRawBytes": 3251,
+                  "tables": {"raw":38157,"gzip":9404,"brotli":8296}
+                },
+                "search": {
+                  "gain": {"raw":-3395,"gzip":-1444,"brotli":-1216},
+                  "extraRequests": 1,
+                  "unusedStrings": 18,
+                  "unusedStringRawBytes": 3115,
+                  "tables": {"raw":32116,"gzip":8099,"brotli":7106}
+                },
+                "settings": {
+                  "gain": {"raw":-3515,"gzip":-1417,"brotli":-1218},
+                  "extraRequests": 1,
+                  "unusedStrings": 24,
+                  "unusedStringRawBytes": 3260,
+                  "tables": {"raw":40135,"gzip":9732,"brotli":8589}
+                }
+              },
+              "meanOfVisits": {
+                "2Pages": {
+                  "gain": {"raw":-435,"gzip":-824,"brotli":-666},
+                  "extraRequests": 1,
+                  "unusedStrings": 7.5,
+                  "unusedStringRawBytes": 1065,
+                  "tables": {"raw":52937,"gzip":12924,"brotli":11384}
+                },
+                "3Pages": {
+                  "gain": {"raw":2592,"gzip":-217,"brotli":-114},
+                  "extraRequests": 1,
+                  "unusedStrings": 0.25,
+                  "unusedStringRawBytes": 2,
+                  "tables": {"raw":70966,"gzip":17114,"brotli":15084}
+                },
+                "4Pages": {"gain":{"raw":5619,"gzip":389,"brotli":438},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":88995,"gzip":21304,"brotli":18784}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1.1,"chunkRequests":0,"bytes":{"raw":19231,"gzip":4479,"brotli":3957}},"mostTables":5}
+            },
+            "onePositionForEqualTextInAChunk": {
+              "figures": "calculated from built files",
+              "perRoute": {
+                "home": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":25937,"gzip":6304,"brotli":5566}},
+                "product": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":34791,"gzip":7995,"brotli":7097}},
+                "search": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":28865,"gzip":6683,"brotli":5920}},
+                "settings": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":36764,"gzip":8343,"brotli":7412}}
+              },
+              "meanOfVisits": {
+                "2Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":52790,"gzip":12156,"brotli":10786}},
+                "3Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":73990,"gzip":16980,"brotli":15072}},
+                "4Pages": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":95190,"gzip":21804,"brotli":19359}}
+              },
+              "invalidatedByOneChangedMessage": {"meanOverChangedMessages":{"tableRequests":1.06,"chunkRequests":0,"bytes":{"raw":22382,"gzip":5080,"brotli":4513}},"mostTables":2}
+            }
+          },
+          "returningVisitAfterOneChangedMessage": {
+            "oneHashPerTable": {
+              "figures": "calculated from built files",
+              "sameRouteAgain": {
+                "home": {"tableRequests":0.27,"chunkRequests":0,"bytes":{"raw":3608,"gzip":880,"brotli":777}},
+                "product": {"tableRequests":0.37,"chunkRequests":0,"bytes":{"raw":7393,"gzip":1684,"brotli":1496}},
+                "search": {"tableRequests":0.32,"chunkRequests":0,"bytes":{"raw":4975,"gzip":1144,"brotli":1012}},
+                "settings": {"tableRequests":0.44,"chunkRequests":0,"bytes":{"raw":9830,"gzip":2201,"brotli":1958}}
+              },
+              "same4PageVisitAgain": {"tableRequests":1.06,"chunkRequests":0,"bytes":{"raw":22382,"gzip":5080,"brotli":4513}}
+            },
+            "oneHashOverAllTablesOfTheLocale": {
+              "figures": "calculated from built files",
+              "sameRouteAgain": {
+                "home": {"tableRequests":2,"chunkRequests":0,"bytes":{"raw":26012,"gzip":6382,"brotli":5608}},
+                "product": {"tableRequests":2,"chunkRequests":0,"bytes":{"raw":34867,"gzip":8076,"brotli":7137}},
+                "search": {"tableRequests":2,"chunkRequests":0,"bytes":{"raw":28941,"gzip":6762,"brotli":5957}},
+                "settings": {"tableRequests":2,"chunkRequests":0,"bytes":{"raw":36841,"gzip":8425,"brotli":7458}}
+              },
+              "same4PageVisitAgain": {"tableRequests":5,"chunkRequests":0,"bytes":{"raw":95383,"gzip":22010,"brotli":19459}}
+            }
+          },
+          "withCommonTexts": {
+            "0.15": {
+              "figures": "calculated from built files",
+              "shareOfStringsWhoseTextIsRepeated": 0.126,
+              "repeats": {
+                "meanOfRoutes": {
+                  "strings": 221,
+                  "distinctKeys": 221,
+                  "bytes": {"raw":29736,"gzip":6880,"brotli":6084},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":16.25,"stringRawBytes":243,"bytes":{"raw":259,"gzip":37,"brotli":44}}
+                  }
+                },
+                "meanOf4PageVisits": {
+                  "strings": 692,
+                  "distinctKeys": 652,
+                  "bytes": {"raw":88957,"gzip":20294,"brotli":17986},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":40,"stringRawBytes":5899,"bytes":{"raw":5973,"gzip":1311,"brotli":1165}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":64,"stringRawBytes":963,"bytes":{"raw":1027,"gzip":190,"brotli":191}}
+                  }
+                }
+              },
+              "options": {
+                "noChange": {
+                  "meanOfRoutes": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":29736,"gzip":6880,"brotli":6084}},
+                  "meanOf4PageVisits": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":88957,"gzip":20294,"brotli":17986}}
+                },
+                "oneSharedTablePerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-3149,"gzip":-1280,"brotli":-1098},
+                    "extraRequests": 1,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 2950,
+                    "tables": {"raw":32758,"gzip":8135,"brotli":7162}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":5439,"gzip":620,"brotli":592},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":83020,"gzip":19583,"brotli":17317}}
+                },
+                "oneSharedTablePerLocaleInsideTheLayoutTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-2974,"gzip":-679,"brotli":-607},
+                    "extraRequests": 0,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 2950,
+                    "tables": {"raw":32705,"gzip":7552,"brotli":6689}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":5980,"gzip":1275,"brotli":1137},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":82967,"gzip":19000,"brotli":16844}}
+                },
+                "everyStringOfALocaleInOneTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-52938,"gzip":-8086,"brotli":-6973},
+                    "extraRequests": -1,
+                    "unusedStrings": 431,
+                    "unusedStringRawBytes": 52591,
+                    "tables": {"raw":82670,"gzip":14964,"brotli":13083}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":6505,"gzip":5392,"brotli":5015},"extraRequests":-4,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":82670,"gzip":14964,"brotli":13083}}
+                },
+                "sharedTablesForChunksUsedBySeveralPages": {
+                  "meanOfRoutes": {"gain":{"raw":-175,"gzip":-477,"brotli":-389},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":29789,"gzip":7337,"brotli":6460}},
+                  "meanOf4PageVisits": {"gain":{"raw":5379,"gzip":318,"brotli":362},"extraRequests":2,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":83090,"gzip":19898,"brotli":17574}}
+                },
+                "valuePoolInsideEachTable": {
+                  "meanOfRoutes": {"gain":{"raw":115,"gzip":-27,"brotli":-12},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":29621,"gzip":6907,"brotli":6099}},
+                  "meanOf4PageVisits": {"gain":{"raw":409,"gzip":-93,"brotli":-35},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":88548,"gzip":20387,"brotli":18034}}
+                },
+                "valuePoolPerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-3059,"gzip":-1368,"brotli":-1153},
+                    "extraRequests": 1,
+                    "unusedStrings": 22.5,
+                    "unusedStringRawBytes": 2983,
+                    "tables": {"raw":32651,"gzip":8218,"brotli":7209}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":5927,"gzip":341,"brotli":418},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":82454,"gzip":19833,"brotli":17457}}
+                },
+                "onePositionForEqualTextInAChunk": {
+                  "meanOfRoutes": {"gain":{"raw":103,"gzip":11,"brotli":13},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":29640,"gzip":6872,"brotli":6071}},
+                  "meanOf4PageVisits": {"gain":{"raw":349,"gzip":39,"brotli":49},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":88628,"gzip":20268,"brotli":17938}}
+                }
+              }
+            },
+            "0.3": {
+              "figures": "calculated from built files",
+              "shareOfStringsWhoseTextIsRepeated": 0.199,
+              "repeats": {
+                "meanOfRoutes": {
+                  "strings": 221,
+                  "distinctKeys": 221,
+                  "bytes": {"raw":28899,"gzip":6685,"brotli":5915},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":25,"stringRawBytes":387,"bytes":{"raw":412,"gzip":47,"brotli":57}}
+                  }
+                },
+                "meanOf4PageVisits": {
+                  "strings": 692,
+                  "distinctKeys": 652,
+                  "bytes": {"raw":86048,"gzip":19619,"brotli":17392},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":40,"stringRawBytes":5411,"bytes":{"raw":5485,"gzip":1203,"brotli":1074}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":101,"stringRawBytes":1826,"bytes":{"raw":1927,"gzip":317,"brotli":312}}
+                  }
+                }
+              },
+              "options": {
+                "noChange": {
+                  "meanOfRoutes": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":28899,"gzip":6685,"brotli":5915}},
+                  "meanOf4PageVisits": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":86048,"gzip":19619,"brotli":17392}}
+                },
+                "oneSharedTablePerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-2905,"gzip":-1226,"brotli":-1046},
+                    "extraRequests": 1,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 2706,
+                    "tables": {"raw":31677,"gzip":7886,"brotli":6940}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":4951,"gzip":511,"brotli":506},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":80599,"gzip":19016,"brotli":16806}}
+                },
+                "oneSharedTablePerLocaleInsideTheLayoutTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-2730,"gzip":-652,"brotli":-568},
+                    "extraRequests": 0,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 2706,
+                    "tables": {"raw":31624,"gzip":7331,"brotli":6486}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":5492,"gzip":1144,"brotli":1056},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":80546,"gzip":18461,"brotli":16352}}
+                },
+                "everyStringOfALocaleInOneTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-51354,"gzip":-7740,"brotli":-6688},
+                    "extraRequests": -1,
+                    "unusedStrings": 431,
+                    "unusedStringRawBytes": 51006,
+                    "tables": {"raw":80249,"gzip":14423,"brotli":12632}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":6017,"gzip":5259,"brotli":4882},"extraRequests":-4,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":80249,"gzip":14423,"brotli":12632}}
+                },
+                "sharedTablesForChunksUsedBySeveralPages": {
+                  "meanOfRoutes": {"gain":{"raw":-175,"gzip":-469,"brotli":-376},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":28952,"gzip":7134,"brotli":6277}},
+                  "meanOf4PageVisits": {"gain":{"raw":4891,"gzip":225,"brotli":295},"extraRequests":2,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":80669,"gzip":19314,"brotli":17043}}
+                },
+                "valuePoolInsideEachTable": {
+                  "meanOfRoutes": {"gain":{"raw":295,"gzip":-29,"brotli":-8},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":28604,"gzip":6713,"brotli":5919}},
+                  "meanOf4PageVisits": {"gain":{"raw":1057,"gzip":-91,"brotli":-34},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":84991,"gzip":19709,"brotli":17409}}
+                },
+                "valuePoolPerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-2818,"gzip":-1370,"brotli":-1147},
+                    "extraRequests": 1,
+                    "unusedStrings": 25.75,
+                    "unusedStringRawBytes": 2853,
+                    "tables": {"raw":31573,"gzip":8025,"brotli":7043}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":6209,"gzip":245,"brotli":384},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":79263,"gzip":19258,"brotli":16932}}
+                },
+                "onePositionForEqualTextInAChunk": {
+                  "meanOfRoutes": {"gain":{"raw":255,"gzip":35,"brotli":45},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":28655,"gzip":6660,"brotli":5882}},
+                  "meanOf4PageVisits": {"gain":{"raw":866,"gzip":109,"brotli":120},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":85224,"gzip":19539,"brotli":17293}}
+                }
+              }
+            },
+            "0.5": {
+              "figures": "calculated from built files",
+              "shareOfStringsWhoseTextIsRepeated": 0.322,
+              "repeats": {
+                "meanOfRoutes": {
+                  "strings": 221,
+                  "distinctKeys": 221,
+                  "bytes": {"raw":27241,"gzip":6301,"brotli":5558},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":43,"stringRawBytes":721,"bytes":{"raw":764,"gzip":115,"brotli":114}}
+                  }
+                },
+                "meanOf4PageVisits": {
+                  "strings": 692,
+                  "distinctKeys": 652,
+                  "bytes": {"raw":79523,"gzip":18080,"brotli":15980},
+                  "repeats": {
+                    "sameChunkInSeveralTables": {"strings":40,"stringRawBytes":4785,"bytes":{"raw":4859,"gzip":1118,"brotli":993}},
+                    "sameKeyInSeveralChunks": {"strings":0,"stringRawBytes":0,"bytes":{"raw":0,"gzip":0,"brotli":0}},
+                    "equalTextUnderDifferentKeys": {"strings":176,"stringRawBytes":3271,"bytes":{"raw":3447,"gzip":603,"brotli":561}}
+                  }
+                }
+              },
+              "options": {
+                "noChange": {
+                  "meanOfRoutes": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":27241,"gzip":6301,"brotli":5558}},
+                  "meanOf4PageVisits": {"gain":{"raw":0,"gzip":0,"brotli":0},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":79523,"gzip":18080,"brotli":15980}}
+                },
+                "oneSharedTablePerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-2592,"gzip":-1086,"brotli":-933},
+                    "extraRequests": 1,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 2393,
+                    "tables": {"raw":29706,"gzip":7364,"brotli":6471}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":4325,"gzip":528,"brotli":497},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":74700,"gzip":17466,"brotli":15403}}
+                },
+                "oneSharedTablePerLocaleInsideTheLayoutTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-2417,"gzip":-531,"brotli":-470},
+                    "extraRequests": 0,
+                    "unusedStrings": 20,
+                    "unusedStringRawBytes": 2393,
+                    "tables": {"raw":29653,"gzip":6828,"brotli":6024}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":4866,"gzip":1141,"brotli":1009},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":74647,"gzip":16930,"brotli":14956}}
+                },
+                "everyStringOfALocaleInOneTable": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-47113,"gzip":-6726,"brotli":-5870},
+                    "extraRequests": -1,
+                    "unusedStrings": 431,
+                    "unusedStringRawBytes": 46766,
+                    "tables": {"raw":74350,"gzip":13027,"brotli":11455}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":5391,"gzip":5121,"brotli":4638},"extraRequests":-4,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":74350,"gzip":13027,"brotli":11455}}
+                },
+                "sharedTablesForChunksUsedBySeveralPages": {
+                  "meanOfRoutes": {"gain":{"raw":-175,"gzip":-413,"brotli":-333},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":27294,"gzip":6694,"brotli":5875}},
+                  "meanOf4PageVisits": {"gain":{"raw":4265,"gzip":254,"brotli":292},"extraRequests":2,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":74770,"gzip":17749,"brotli":15620}}
+                },
+                "valuePoolInsideEachTable": {
+                  "meanOfRoutes": {"gain":{"raw":436,"gzip":-29,"brotli":-15},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":26805,"gzip":6329,"brotli":5575}},
+                  "meanOf4PageVisits": {"gain":{"raw":1581,"gzip":-97,"brotli":-56},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":77942,"gzip":18174,"brotli":16046}}
+                },
+                "valuePoolPerLocaleInItsOwnFile": {
+                  "meanOfRoutes": {
+                    "gain": {"raw":-2202,"gzip":-1207,"brotli":-1008},
+                    "extraRequests": 1,
+                    "unusedStrings": 22,
+                    "unusedStringRawBytes": 2539,
+                    "tables": {"raw":29299,"gzip":7481,"brotli":6549}
+                  },
+                  "meanOf4PageVisits": {"gain":{"raw":6928,"gzip":424,"brotli":509},"extraRequests":1,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":72019,"gzip":17550,"brotli":15400}}
+                },
+                "onePositionForEqualTextInAChunk": {
+                  "meanOfRoutes": {"gain":{"raw":519,"gzip":83,"brotli":79},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":26755,"gzip":6246,"brotli":5504}},
+                  "meanOf4PageVisits": {"gain":{"raw":1874,"gzip":283,"brotli":239},"extraRequests":0,"unusedStrings":0,"unusedStringRawBytes":0,"tables":{"raw":77771,"gzip":17894,"brotli":15795}}
+                }
+              }
+            }
+          }
+        }
+      },
+      "tableStepRerunAfterOneChange": {
+        "figures": "measured by rerunning the table step of the build",
+        "changes": [
+          {"changedMessage":"common.actions.aCancel","tablesWithANewAddress":1,"bytes":{"raw":6187,"gzip":2001,"brotli":1706}},
+          {"changedMessage":"forms.validation.aHeading","tablesWithANewAddress":2,"bytes":{"raw":30541,"gzip":9238,"brotli":8077}},
+          {"changedMessage":"account.sidebar.aError","tablesWithANewAddress":1,"bytes":{"raw":15908,"gzip":4772,"brotli":4186}},
+          {"changedMessage":"product.card.abmarishConfirm","tablesWithANewAddress":2,"bytes":{"raw":20465,"gzip":6576,"brotli":5706}},
+          {"changedMessage":"home.categories.aTooltip","tablesWithANewAddress":1,"bytes":{"raw":8953,"gzip":3077,"brotli":2663}},
+          {"changedMessage":"product.actions.aCta","tablesWithANewAddress":1,"bytes":{"raw":14633,"gzip":4465,"brotli":3889}},
+          {"changedMessage":"common.pagination.andCancel","tablesWithANewAddress":1,"bytes":{"raw":11512,"gzip":3501,"brotli":3035}}
+        ]
+      }
+    }
+  }
+}
