@@ -5,16 +5,10 @@
 // (locale via context, catalog via the server-populated registry). In the
 // browser the locale is invariant per document, so t needs no hooks and works
 // in event handlers and plain functions.
-import { createContext, useContext } from 'react'
+import { useContext } from 'react'
+import { __Ctx, clientState } from './client-state.js'
 import { __fmt, __icu, reportMissingKey } from './format.js'
 import { __icuRich } from './rich.js'
-
-export const __Ctx = createContext({ locale: '', messages: null })
-
-let clientState = null
-export function __setClientState(locale, messages) {
-  clientState = { locale, messages: messages || null }
-}
 
 function env() {
   if (typeof window === 'undefined') {

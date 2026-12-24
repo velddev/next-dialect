@@ -29,6 +29,7 @@
     "url": "https://github.com/velddev/next-dialect/issues"
   },
   "type": "module",
+  "sideEffects": false,
   "engines": {
     "node": ">=18.18"
   },
@@ -62,6 +63,9 @@
       "internal": [
         "./types/compiler-private.d.ts"
       ],
+      "provider": [
+        "./types/compiler-private.d.ts"
+      ],
       "format": [
         "./types/compiler-private.d.ts"
       ],
@@ -93,6 +97,10 @@
     "./internal": {
       "types": "./types/compiler-private.d.ts",
       "default": "./src/runtime/internal.server.js"
+    },
+    "./provider": {
+      "types": "./types/compiler-private.d.ts",
+      "default": "./src/runtime/provider.js"
     },
     "./format": {
       "types": "./types/compiler-private.d.ts",

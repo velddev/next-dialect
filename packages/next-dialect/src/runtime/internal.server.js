@@ -8,7 +8,6 @@ import { __bind, __boundLocale, __compiled } from './t.server.js'
 
 export { createElement as el }
 export { __boundLocale as boundLocale }
-export { default as Provider } from './provider.js'
 export { staticParams } from './static-params.js'
 
 export function bind(locale, params) {

@@ -127,6 +127,7 @@ export function withDialect(nextConfig = {}, dialect = {}) {
       define: {
         ...nextConfig.compiler?.define,
         'process.env.DIALECT_TURBOPACK_CHUNKS': nextConfig.turbopack?.chunkLoadingGlobal || 'TURBOPACK',
+        'process.env.DIALECT_URL_TABLES': d.localeSource === 'url' ? '1' : '',
       },
       defineServer: { ...nextConfig.compiler?.defineServer, ...compiledSettings(settings) },
       runAfterProductionCompile: productionCompileHook({

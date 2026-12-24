@@ -217,6 +217,12 @@ function createDialectTransform(api, options = {}) {
 
             const ns = programPath.scope.generateUidIdentifier('dialect')
             const member = (name) => t.memberExpression(t.cloneNode(ns), t.identifier(name))
+            const provider = programPath.scope.generateUidIdentifier('DialectProvider')
+            const importProvider = () =>
+              programPath.unshiftContainer(
+                'body',
+                t.importDeclaration([t.importDefaultSpecifier(t.cloneNode(provider))], t.stringLiteral(PKG + '/provider'))
+              )
             const importInternal = () =>
               programPath.unshiftContainer(
                 'body',
@@ -312,7 +318,7 @@ function createDialectTransform(api, options = {}) {
                   t.returnStatement(
                     isLayout
                       ? t.callExpression(member('el'), [
-                          member('Provider'),
+                          t.cloneNode(provider),
                           t.objectExpression([
                             t.objectProperty(t.identifier('locale'), t.cloneNode(loc)),
                             t.objectProperty(
@@ -351,6 +357,7 @@ function createDialectTransform(api, options = {}) {
               wrapper,
             ])
             if (isLocaleSegmentRoot(file, param)) checkStaticParams(t, programPath, ns, param)
+            if (isLayout) importProvider()
             importInternal()
           },
         },

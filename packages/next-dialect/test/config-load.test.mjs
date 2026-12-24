@@ -27,6 +27,22 @@ test('require() loads every module the config imports, statically or on demand, 
   for (const file of graph) assert.doesNotThrow(() => require_(file), path.relative(SRC, file))
 })
 
+test('the provider shares its context with t and imports no formatting code', () => {
+  const runtimeGraph = (file) => [...importGraph(path.join(SRC, 'runtime', file))].map((module) => path.basename(module))
+  const provider = runtimeGraph('provider.js')
+  assert.ok(provider.includes('client-state.js') && runtimeGraph('t.client.js').includes('client-state.js'))
+  for (const name of ['t.client.js', 'fill.js', 'format.js', 'rich.js']) assert.ok(!provider.includes(name), name)
+})
+
+test('the compiler-injected server runtime does not reach the client provider', () => {
+  const names = [...importGraph(path.join(SRC, 'runtime', 'internal.server.js'))].map((module) => path.basename(module))
+  assert.ok(names.includes('t.server.js') && !names.includes('provider.js'))
+})
+
+test('bundlers may drop package modules a page does not use', () => {
+  assert.equal(require_('../package.json').sideEffects, false)
+})
+
 test('the runtime is measured minified', async () => {
   const { measureRuntimeBytes } = await import('../src/url-locale-measure.mjs')
   const { minify } = require_('next/dist/compiled/terser')

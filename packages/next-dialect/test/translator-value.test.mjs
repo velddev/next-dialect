@@ -202,6 +202,7 @@ test('a missing dynamic key compiles to the key path the server renders', () => 
   assert.equal(run(`${IMPORT}const s = 'gone'\nexport const out = t(\`home.status.\${s}\`)`), 'home.status.gone')
 })
 
+const { __setClientState } = await import('../src/runtime/client-state.js')
 const CLIENT_RUNTIME = pathToFileURL(path.join(HERE, '..', 'src', 'runtime', 't.client.js')).href
 
 async function browserRuntime(t, nodeEnv) {
@@ -216,7 +217,7 @@ async function browserRuntime(t, nodeEnv) {
   })
   const logged = t.mock.method(console, 'error', () => {})
   const runtime = await import(`${CLIENT_RUNTIME}?env=${nodeEnv}`)
-  runtime.__setClientState('en', { 'home.title': 'Welcome', 'other.key': 'Other' })
+  __setClientState('en', { 'home.title': 'Welcome', 'other.key': 'Other' })
   return { translate: runtime.t, lines: () => logged.mock.calls.map((call) => call.arguments.join(' ')) }
 }
 
@@ -311,6 +312,6 @@ test('production browser on webpack: the missing-key report is an unused export,
   assert.deepEqual(errors, [])
   const runtime = [...modules].find(({ resource }) => resource?.endsWith('format.js'))
   const usedExports = [...moduleGraph.getUsedExports(runtime, 'main')]
-  assert.ok(usedExports.includes('__fmt'))
+  assert.ok(usedExports.includes('__icu'))
   assert.ok(!usedExports.includes('reportMissingKey'))
 })

@@ -3,6 +3,7 @@
 // hydration mismatches between server-rendered strings and the inlined
 // messages the browser loads for the locale.
 import { test, expect } from '@playwright/test'
+import { runtimePartsIn } from '../../../shared/client-runtime.mjs'
 
 const TARGETS = [
   { name: 'static', base: `http://localhost:${process.env.E2E_STATIC_PORT}` },
@@ -219,6 +220,35 @@ for (const { name, base } of TARGETS) {
       await page.getByTestId('reason-next').click()
       await expect(page.getByTestId('missing-key')).toHaveText('errors.unlisted')
       for (const id of ['passed-t', 'alias-t', 'missing-dynamic']) await expect(page.getByTestId(id)).toHaveText(texts[id])
+      expect(errors).toEqual([])
+    })
+
+    test('nl: provider and t work together after hydration and client navigation from a plain page to a formatted one', async ({ page }) => {
+      const errors = trackConsole(page)
+      const scripts = []
+      page.on('response', (r) => new URL(r.url()).pathname.endsWith('.js') && scripts.push(r.text().catch(() => '')))
+      const loadedRuntime = async () => runtimePartsIn((await Promise.all(scripts)).join('\n'))
+      const urlRuntime = name === 'static' ? ['urlTables'] : []
+
+      await page.goto(base + '/nl/plain')
+      await expect(page.getByTestId('plain-visitor')).toHaveText('Fijn je te zien, Ada!')
+      await expect(async () => {
+        await page.getByTestId('plain-toggle').click()
+        await expect(page.getByTestId('plain-toggle')).toHaveText('De notitie is open', { timeout: 1_000 })
+      }).toPass()
+      expect(await loadedRuntime()).toEqual(urlRuntime)
+
+      await page.evaluate(() => (window.sameDocument = true))
+      await page.getByTestId('formatted-link').click()
+      await expect(page.getByTestId('rich')).toContainText('Lees de voorwaarden en de privacyverklaring, Ada.')
+      await page.getByTestId('cart-add').click()
+      await expect(page.getByTestId('cart')).toHaveText('1 artikel in je winkelwagen')
+      expect(await loadedRuntime()).toEqual(['icu', 'rich', ...urlRuntime])
+
+      await page.goBack()
+      await page.getByTestId('plain-toggle').click()
+      await expect(page.getByTestId('plain-toggle')).toHaveText('De notitie is open')
+      expect(await page.evaluate(() => window.sameDocument)).toBe(true)
       expect(errors).toEqual([])
     })
 
