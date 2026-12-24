@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { run, startServer } from './transfer.mjs'
 
-const RUN = fileURLToPath(new URL('./run.mjs', import.meta.url))
+const harness = (file) => fileURLToPath(new URL(file, import.meta.url))
 const HANG_GUARD_MS = 240_000
 
 const scratch = path.join(os.homedir(), '.cache')
@@ -53,7 +53,8 @@ export const chromium = {
     log('launched')
     const processHandle = setInterval(() => {}, 1000)
     return {
-      newContext: async () => ({ newPage: async () => page, newCDPSession: async () => cdp }),
+      version: () => '0',
+      newContext: async () => ({ newPage: async () => page, newCDPSession: async () => cdp, close: async () => {} }),
       close: async () => { clearInterval(processHandle); log('closed') },
     }
   },
@@ -70,47 +71,70 @@ registerHooks({
 })
 `
 )
-write(
-  'app/server.mjs',
-  `
-import fs from 'node:fs'
-import http from 'node:http'
-http.createServer((req, res) => res.end('<p>page</p>')).listen(process.env.PORT, () => {
-  fs.writeFileSync(${JSON.stringify(inDir('server.pid'))}, String(process.pid))
+const serverThatRecordsItsPid = (pidFile, port) => `
+const fs = require('node:fs')
+const http = require('node:http')
+http.createServer((req, res) => res.end('<p>page</p>')).listen(${port}, () => {
+  fs.writeFileSync(${JSON.stringify(inDir(pidFile))}, String(process.pid))
 })
 `
-)
-write('app/package.json', JSON.stringify({ private: true, scripts: { start: 'node server.mjs', build: 'node -e "process.exit(3)"' } }))
+const BUILD_EXIT_CODE = 3
+write('app/server.cjs', serverThatRecordsItsPid('server.pid', 'process.env.PORT'))
+write('app/package.json', JSON.stringify({ private: true }))
 fs.mkdirSync(inDir('app/node_modules'))
 write('targets.json', JSON.stringify([{ name: 'failing-app', dir: inDir('app') }]))
+write('bin/npm', `#!/bin/sh\n[ "$1" = start ] && exec "${process.execPath}" server.cjs\nexit ${BUILD_EXIT_CODE}\n`)
+fs.chmodSync(inDir('bin/npm'), 0o755)
+write('bin/npm.cmd', `@if "%1"=="start" ("${process.execPath}" server.cjs) else (exit /b ${BUILD_EXIT_CODE})\r\n`)
 
-function runHarness(...args) {
+write('large-app/node_modules/next/package.json', JSON.stringify({ name: 'next', version: '0.0.0' }))
+write('large-app/node_modules/next/dist/bin/next', serverThatRecordsItsPid('next.pid', "process.argv[process.argv.indexOf('-p') + 1]"))
+write('large-app/next-intl/.next/BUILD_ID', 'built')
+write('large-app/locales.mjs', "export const LOCALES = ['en', 'ar']\nexport const MEASURED_LOCALES = LOCALES\n")
+write(
+  'large-app/gen.mjs',
+  "export const generate = () => ({ catalog: { messages: { en: { title: 'Title' }, ar: { title: 'Title' } }, meta: {} }, pages: [{ name: 'home', path: '' }] })\n"
+)
+
+function runHarness(file, ...args) {
+  fs.rmSync(inDir('browser.log'), { force: true })
   return new Promise((resolve) => {
-    const child = spawn(
-      process.execPath,
-      ['--import', pathToFileURL(inDir('use-fake-playwright.mjs')).href, RUN, '--targets', inDir('targets.json'), '--out', inDir('results.json'), ...args],
-      { stdio: ['ignore', 'pipe', 'pipe'], timeout: HANG_GUARD_MS }
-    )
+    const child = spawn(process.execPath, ['--import', pathToFileURL(inDir('use-fake-playwright.mjs')).href, harness(file), ...args], {
+      env: { ...process.env, PATH: inDir('bin') + path.delimiter + process.env.PATH },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: HANG_GUARD_MS,
+    })
     const output = { stdout: '', stderr: '' }
     for (const name of ['stdout', 'stderr']) child[name].on('data', (chunk) => (output[name] += chunk))
     child.once('close', (code, signal) => resolve({ code, signal, ...output }))
   })
 }
+const runTargets = (...args) => runHarness('./run.mjs', '--targets', inDir('targets.json'), '--out', inDir('results.json'), ...args)
 
-test('a page that fails to load closes the browser and the server, is reported and exits non-zero', async () => {
-  const { code, signal, stderr } = await runHarness('--skip-build')
+test('run.mjs: a page that fails to load closes the browser and the server, is reported and exits non-zero', async () => {
+  const { code, signal, stderr } = await runTargets('--skip-build')
   assert.deepEqual({ code, signal }, { code: 1, signal: null }, stderr)
   assert.match(stderr, /failing-app: measure failed: page\.goto: the page never loaded/)
   assert.equal(readIfPresent('browser.log'), 'launched\nclosed\n')
-  assert.equal(isRunning(Number(readIfPresent('server.pid'))), false)
+  assert.equal(isRunning(Number(await contentOf('server.pid'))), false)
   const { results } = JSON.parse(readIfPresent('results.json'))
   assert.equal(results[0].skipped, 'measure failed: page.goto: the page never loaded')
 })
 
-test('a failed build is reported and exits non-zero', async () => {
-  const { code, signal, stderr } = await runHarness()
+test('run.mjs: a failed build is reported and exits non-zero', async () => {
+  const { code, signal, stderr } = await runTargets()
   assert.deepEqual({ code, signal }, { code: 1, signal: null }, stderr)
   assert.match(stderr, /failing-app: build failed/)
+})
+
+test('large-app.mjs: a page that fails to load closes the browser and the server, is reported and exits non-zero', async () => {
+  const out = inDir('large-app-results.json')
+  const { code, signal, stderr } = await runHarness('./large-app.mjs', '--app', inDir('large-app'), '--only', 'next-intl', '--skip-build', '--out', out)
+  assert.deepEqual({ code, signal }, { code: 1, signal: null }, stderr)
+  assert.match(stderr, /page\.goto: the page never loaded/)
+  assert.equal(readIfPresent('browser.log'), 'launched\nclosed\n')
+  assert.equal(isRunning(Number(await contentOf('next.pid'))), false)
+  assert.equal(fs.existsSync(out), false)
 })
 
 const background = (pidFile) => {

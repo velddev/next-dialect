@@ -11,14 +11,14 @@ import { allocatePort, recordTransfer, run, startServer, uncompressedResponses, 
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = path.join(here, '..', '..')
-const app = path.join(repo, 'benchmarks', 'large-app')
+const argv = process.argv.slice(2)
+const flag = (name, fallback) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : fallback)
+const app = path.resolve(repo, flag('--app', path.join('benchmarks', 'large-app')))
 const messagesDir = path.join(app, 'messages')
 const MESSAGES_PATTERN = '{locale}/messages.json'
 process.env.DIALECT_MESSAGES_PATTERN = MESSAGES_PATTERN
 process.env.NEXT_TELEMETRY_DISABLED = '1'
 
-const argv = process.argv.slice(2)
-const flag = (name, fallback) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : fallback)
 const only = flag('--only', null)?.split(',')
 const skipBuild = argv.includes('--skip-build')
 const out = path.resolve(repo, flag('--out', path.join(here, 'results-large-app.json')))
@@ -31,7 +31,8 @@ const { measureTranslationBytes, overBudget } = await import(
 
 const DIALECT_PAGE_GZIP_BOUND = { cookie: 10 * 1024, url: 12 * 1024 }
 
-const NEXT_BIN = path.join(repo, 'node_modules', 'next', 'dist', 'bin', 'next')
+const requireFromApp = createRequire(path.join(app, 'package.json'))
+const NEXT_BIN = requireFromApp.resolve('next/dist/bin/next')
 
 const ALL_TARGETS = [
   { name: 'next-intl', note: 'large next-intl app, full catalog in NextIntlClientProvider' },
@@ -50,7 +51,7 @@ const INCREMENTAL_METHOD = {
 }
 
 const [PRIMARY_LOCALE, SWITCH_LOCALE] = MEASURED_LOCALES
-const nextVersion = createRequire(path.join(repo, 'package.json'))('next/package.json').version
+const nextVersion = requireFromApp('next/package.json').version
 
 const gz = (s) => zlib.gzipSync(Buffer.isBuffer(s) ? s : Buffer.from(s), { level: 9 }).length
 const bytes = (s) => ({ raw: Buffer.byteLength(s), gzip: gz(s) })
