@@ -10,6 +10,8 @@ import { createDialectProxy } from 'next-dialect/proxy'
 import { __icu } from 'next-dialect/format'
 // @ts-expect-error
 import { bind } from 'next-dialect/internal'
+// @ts-expect-error
+import DialectProvider from 'next-dialect/provider'
 import { createUrlLocaleProxy, type UrlLocaleProxy } from 'next-dialect/url-proxy'
 import { dialectJest, dialectVitest } from 'next-dialect/testing'
 import { chunkId, matchesSegment, segmentTableUrls, currentUrlLocaleState } from 'next-dialect/url-locale'
