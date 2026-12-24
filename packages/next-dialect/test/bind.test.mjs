@@ -2,6 +2,7 @@ import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import v8 from 'node:v8'
 import { fileURLToPath } from 'node:url'
 import { register } from 'node:module'
 import { scratchParent } from './scratch.mjs'
@@ -17,6 +18,8 @@ const { bind, bindMetadata, bindPage, bindPageMetadata, notFoundDigest, withBoun
 
 const { __compiled } = await import('../src/runtime/t.server.js')
 const { default: icu } = await import('../src/compiler/icu.cjs')
+const { __icu } = await import('../src/runtime/format.js')
+const { __icuRich } = await import('../src/runtime/rich.js')
 const { default: DialectProvider } = await import('../src/runtime/provider.js')
 
 beforeEach(() => {
@@ -215,6 +218,95 @@ test('skipping the parser never changes a message', (t) => {
     const expected = parsed.kind === 'icu' ? parsed.ast : parsed.text
     assert.deepEqual(outcome(() => messages[i]), parsed.thrown ? parsed : expected, JSON.stringify(text))
   })
+})
+
+const ICU_MESSAGES = {
+  plural: '{count, plural, =0 {None} one {# item} other {# items}}',
+  offset: '{count, plural, offset:1 =0 {Nobody} =1 {{name}} one {{name} and # other} other {{name} and # others}}',
+  selectordinal: '{count, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}',
+  select: '{kind, select, cat {Meow} other {Hello {name}}}',
+  nested: '{kind, select, cat {{count, plural, one {# cat of <b>{name}</b>} other {# cats}}} other {{when, date, short}}}',
+  rich: 'Read <link>the <b>{name}</b> terms</link> now<br></br>',
+  number: '{count, number}',
+  percent: '{count, number, percent}',
+  numberSkeleton: '{count, number, ::currency/EUR .00}',
+  scaledSkeleton: '{count, number, ::percent scale/100}',
+  date: '{when, date}',
+  dateSkeleton: '{when, date, ::yyyyMMMdd}',
+  time: '{when, time, short}',
+  timeSkeleton: '{when, time, ::Hmm}',
+  quoted: "It''s '{literal}' for {count, plural, one {'#' #} other {'{'#'}'}}",
+}
+
+const isObject = (value) => value !== null && typeof value === 'object'
+
+function withoutUndefined(value) {
+  if (Array.isArray(value)) return value.map(withoutUndefined)
+  if (!isObject(value)) return value
+  return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (v === undefined ? [] : [[k, withoutUndefined(v)]])))
+}
+
+const objectsWithin = (value) => (isObject(value) ? [value, ...Object.values(value).flatMap(objectsWithin)] : [])
+
+function isCompactCheck() {
+  v8.setFlagsFromString('--allow-natives-syntax')
+  const check = new Function('object', 'return %HasFastProperties(object)')
+  v8.setFlagsFromString('--no-allow-natives-syntax')
+  const emptied = { a: 1, b: 2 }
+  delete emptied.a
+  assert.deepEqual([check({ a: 1 }), check(emptied)], [true, false])
+  return check
+}
+
+for (const { timeZone, locales } of [{ locales: ['ar', 'de'] }, { timeZone: 'Asia/Tokyo', locales: ['ar-EG', 'de-AT'] }]) {
+  test(`every kind of ICU message is kept compact and formats as compiled, with ${timeZone || 'no'} time zone`, (t) => {
+    if (timeZone) process.env.DIALECT_TIME_ZONE = timeZone
+    t.after(() => delete process.env.DIALECT_TIME_ZONE)
+    useMessages(t, { 'xa.json': {}, ...Object.fromEntries(locales.map((locale) => [`${locale}.json`, ICU_MESSAGES])) })
+    const isCompact = isCompactCheck()
+    const rich = { link: (kids) => ['link', kids], b: (kids) => ['b', kids], br: () => 'br' }
+    for (const locale of locales) {
+      const messages = __compiled(locale)
+      for (const [key, message] of Object.entries(ICU_MESSAGES)) {
+        const { ast, ...compiled } = icu.compileMessage(message, locale)
+        assert.equal(compiled.kind, 'icu', key)
+        assert.deepEqual(messages[key], withoutUndefined(ast), key)
+        assert.deepEqual(objectsWithin(messages[key]).filter((object) => !isCompact(object)), [], key)
+        for (const count of [0, 1, 2, 3, 11, 0.5]) {
+          for (const kind of ['cat', 'dog']) {
+            const params = { count, kind, name: 'Ada', when: Date.UTC(2026, 0, 2, 20, 4) }
+            assert.equal(__icu(messages[key], params, locale), __icu(ast, params, locale), key)
+            assert.deepEqual(__icuRich(messages[key], { ...params, ...rich }, locale), __icuRich(ast, { ...params, ...rich }, locale), key)
+          }
+        }
+      }
+    }
+  })
+}
+
+function textsInMemoryEndingWith(marker) {
+  const file = path.join(process.env.DIALECT_MESSAGES, 'memory.heapsnapshot')
+  v8.writeHeapSnapshot(file)
+  const { snapshot, nodes, strings } = JSON.parse(fs.readFileSync(file, 'utf8'))
+  const { node_fields: fields, node_types: types } = snapshot.meta
+  const [type, name] = [fields.indexOf('type'), fields.indexOf('name')]
+  const found = []
+  for (let node = 0; node < nodes.length; node += fields.length) {
+    const text = strings[nodes[node + name]]
+    if (types[0][nodes[node + type]].includes('string') && text !== marker && text.endsWith(marker)) found.push(text)
+  }
+  return found
+}
+
+test('a message with only simple parameters is kept in memory once, unless unquoting changes its text', (t) => {
+  const marker = ['only', 'once', process.pid].join('~')
+  const write = (file, content) => fs.writeFileSync(path.join(process.env.DIALECT_MESSAGES, file), JSON.stringify(content))
+  useMessages(t, { 'xa.json': {} })
+  write('xh.json', { greeting: `Hello {name}, ${marker}`, quoted: `It''s {name}, ${marker}` })
+  const messages = __compiled('xh')
+  assert.ok(messages.greeting.startsWith('Hello {name}, '))
+  assert.ok(messages.quoted.startsWith("It's {name}, "))
+  assert.deepEqual(textsInMemoryEndingWith(marker).sort(), [`Hello {name}, ${marker}`, `It''s {name}, ${marker}`, `It's {name}, ${marker}`].sort())
 })
 
 test("a locale's own missing or invalid file fails when it is bound, and again on the next request", (t) => {

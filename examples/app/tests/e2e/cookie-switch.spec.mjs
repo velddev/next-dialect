@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { trackNetwork } from '../../../shared/network.mjs'
 
 async function hydrated(locator) {
   await expect
@@ -55,9 +56,10 @@ test('next start: a same-locale repeat visit only revalidates the chunks that ca
     if (new URL(req.url()).pathname.includes('/_next/static/')) reads.push(readCacheUse(req))
   }
   page.on('requestfinished', record)
+  const network = trackNetwork(page)
   await page.goto(base + '/nl')
   await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
-  await page.waitForLoadState('networkidle')
+  await network.untilQuietAfterLoad()
   page.off('requestfinished', record)
   const seen = await Promise.all(reads)
   const revalidated = seen.filter((s) => s.use === 'revalidated')
