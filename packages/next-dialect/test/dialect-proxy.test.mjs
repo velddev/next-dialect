@@ -22,6 +22,7 @@ const SCRATCH = scratchParent()
 const SECRET = 'outside-the-static-root'
 const TOKEN = '\u0001plain\u0001'
 const LOCALIZED = '/_next/static/chunks/localized.js'
+const NAMED = '/_next/static/chunks/localized~nl.js'
 const SHARED = '/_next/static/chunks/shared.js'
 
 let dir
@@ -35,6 +36,7 @@ before(() => {
     '.next/BUILD_ID': SECRET + TOKEN,
     '.next/static-sibling/file.js': SECRET + TOKEN,
     '.next/static/chunks/localized.js': `const s = "${TOKEN}"`,
+    '.next/static/chunks/localized~locale.js': `const s = "${TOKEN}"`,
     '.next/static/chunks/shared.js': 'const shared = true',
   }
   for (const [name, content] of Object.entries(files)) {
@@ -124,4 +126,27 @@ test('detection.acceptLanguage in withDialect reaches the proxy, and its own opt
   configure({})
   assert.equal(landsOn(proxyWith()), '/nl')
   assert.equal(landsOn(proxyWith({ acceptLanguage: false })), '/en')
+})
+
+test('a chunk URL that names a locale is served in it whatever the cookie says; an unknown name is left to Next', async () => {
+  const ask = (url, headers) => proxyWith()(request(url, { cookie: 'DIALECT_LOCALE=en', ...headers }))
+  const named = ask(NAMED)
+  assert.equal(await named.text(), 'const s = "Hallo wereld"')
+  assert.equal(named.headers.get('vary'), 'Accept-Encoding')
+  assert.equal(ask(NAMED, { 'if-none-match': named.headers.get('etag') }).status, 304)
+  assert.equal(await ask(NAMED.replace('~nl', '~locale')).text(), 'const s = "Hello world"')
+  assert.equal(ask(NAMED.replace('~nl', '~xx')), undefined)
+  assert.equal(ask(SHARED.replace('.js', '~nl.js')), undefined)
+})
+
+test('assets below a path assetPrefix are served like any other, never redirected to a locale', async () => {
+  withDialect({ assetPrefix: '/cdn' }, { locales: ['en', 'nl'], messages: FIXTURES, types: false })
+  try {
+    const proxy = proxyWith()
+    assert.equal(await proxy(request('/cdn' + NAMED)).text(), 'const s = "Hallo wereld"')
+    assert.equal(proxy(request('/cdn' + SHARED)), undefined)
+    assert.equal(proxy(request('/cdn/about')).status, 307)
+  } finally {
+    withDialect({}, { locales: ['en', 'nl'], messages: FIXTURES, types: false })
+  }
 })

@@ -77,6 +77,9 @@ export function productionCompileHook({ localeSource, standalone, runtimeDistDir
     if (localeSource === 'url') {
       assertRuntimeReadsDistDir(runtimeDistDir, metadata.distDir)
       await emitUrlLocale({ ...settings, distDir: metadata.distDir })
+    } else {
+      const { markLocalizedChunks } = await import('./cookie-locale-build.mjs')
+      markLocalizedChunks(metadata.distDir)
     }
     if (!settings.staticExport) traceRuntimeFiles({ ...settings, distDir: metadata.distDir, withStaticFiles: standalone })
     if (userHook) await userHook(metadata)

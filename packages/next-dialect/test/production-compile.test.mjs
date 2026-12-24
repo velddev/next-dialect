@@ -56,13 +56,16 @@ async function runHook(t, config, distDir) {
 
 const missingReports = (lines) => lines.filter((line) => /nl is missing 1 key\(s\), using en: onlyInEn$/.test(line))
 
-test('cookie mode: reports missing keys once and changes no file', async (t) => {
+test('cookie mode: reports missing keys once and only marks the chunk with messages in its name and references', async (t) => {
   const distDir = compiledDist(t)
   const before = snapshot(distDir)
   const lines = await runHook(t, withDialect({}, dialect('cookie')), distDir)
   assert.equal(missingReports(lines).length, 1)
   assert.equal(lines.length, 1)
-  assert.deepEqual(snapshot(distDir), before)
+  const name = CHUNK.split('/').pop().replace('.js', '')
+  const mark = (text) => text.replaceAll(name, name + '~locale')
+  const marked = Object.entries(before).map(([file, content]) => [mark(file), file === CHUNK ? content : mark(content)])
+  assert.deepEqual(snapshot(distDir), Object.fromEntries(marked))
 })
 
 test('url mode: reports missing keys and leaves neutral chunks, tables and manifest', async (t) => {

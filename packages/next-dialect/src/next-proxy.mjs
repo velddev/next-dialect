@@ -18,6 +18,7 @@ import { createUrlLocaleProxy } from './url-proxy.mjs'
 import { decodePath } from './asset-path.mjs'
 import catalogs from './compiler/catalog.cjs'
 import tokens from './compiler/tokens.cjs'
+import { chunkForAnyLocale, localeOfChunk } from './chunk-name.mjs'
 import { COOKIE_VARIANT_CACHE_CONTROL, cookieVariantEtag, matchesEtag } from './cookie-variant.mjs'
 
 const { hasTokens, replaceTokens, jsEscape } = tokens
@@ -64,6 +65,7 @@ export function createDialectProxy(options = {}) {
     options.localePrefix || process.env.DIALECT_PREFIX_OVERRIDE || process.env.DIALECT_PREFIX || 'always'
   const cookieName = options.cookie || process.env.DIALECT_COOKIE || 'DIALECT_LOCALE'
   const acceptLanguage = options.acceptLanguage ?? process.env.DIALECT_ACCEPT_LANGUAGE !== '0'
+  const assetPrefix = process.env.DIALECT_ASSET_PREFIX || ''
   const messagesDir =
     options.messages || process.env.DIALECT_MESSAGES || path.join(process.cwd(), 'messages')
   const staticDir =
@@ -150,26 +152,37 @@ export function createDialectProxy(options = {}) {
     return response
   }
 
+  function assetPath({ basePath, pathname }) {
+    if (pathname.startsWith(PREFIX)) return pathname.slice(PREFIX.length)
+    const prefixed = assetPrefix.replace(/\/$/, '') + PREFIX
+    const address = basePath + pathname
+    return assetPrefix.startsWith('/') && address.startsWith(prefixed) ? address.slice(prefixed.length) : null
+  }
+
   return function proxy(request) {
     // Cloning nextUrl carries the query string along, so redirects and
     // rewrites below only ever have to touch the pathname.
     const { pathname } = request.nextUrl
 
     // ---- assets -----------------------------------------------------------
-    if (pathname.startsWith(PREFIX)) {
-      const rel = decodePath(pathname.slice(PREFIX.length))
-      if (rel === null) return new Response(null, { status: 400 })
+    const asset = assetPath(request.nextUrl)
+    if (asset !== null) {
+      const requested = decodePath(asset)
+      if (requested === null) return new Response(null, { status: 400 })
+      const named = localeOfChunk(requested)
+      const inUrl = locales.includes(named) ? named : null
+      const rel = inUrl ? chunkForAnyLocale(requested) : requested
       // A chunk with no messages in it is the same file for every locale;
       // let Next serve it, with one cache entry for all of them.
       if (!getLocalized().has(rel)) return
-      const entry = render(cookieLocale(request), rel)
+      const entry = render(inUrl || cookieLocale(request), rel)
       if (!entry) return
 
       const headers = {
         'content-type': TYPES[path.extname(rel)] || 'application/octet-stream',
         'cache-control': COOKIE_VARIANT_CACHE_CONTROL,
         etag: entry.etag,
-        vary: 'Accept-Encoding, Cookie',
+        vary: inUrl ? 'Accept-Encoding' : 'Accept-Encoding, Cookie',
       }
       if (matchesEtag(request.headers.get('if-none-match'), entry.etag)) {
         return new Response(null, { status: 304, headers })

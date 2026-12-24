@@ -89,6 +89,20 @@ try {
     assert.ok(switched.body.toString().includes('Hello, {name}!'))
   })
 
+  await test('under next start, a page names its own locale in its chunk URLs, and those URLs ignore the cookie', async () => {
+    const texts = { en: 'Hello, {name}!', nl: 'Hallo, {name}!' }
+    for (const [locale, other] of [['en', 'nl'], ['nl', 'en']]) {
+      for (const page of ['', '/dynamic']) {
+        const html = (await get(`/${locale}${page}`)).body.toString()
+        const named = html.match(/~[^~/"\\]+(?=\.js)/g)
+        assert.deepEqual([...new Set(named)], ['~' + locale], `/${locale}${page}`)
+      }
+      const chunk = await get(chunkUrl.replace('~locale', '~' + locale), { cookie: `DIALECT_LOCALE=${other}` })
+      assert.ok(chunk.body.toString().includes(texts[locale]))
+      assert.doesNotMatch(chunk.headers.vary, /Cookie/)
+    }
+  })
+
   await test('under next start, malformed and escaping asset URLs are 4xx and the server keeps running', async () => {
     const buildId = fs.readFileSync(path.join(root, '.next', 'BUILD_ID'), 'utf8')
     for (const url of ['%', '%zz.js', '..%2fBUILD_ID', '..%5cBUILD_ID', '..%252fBUILD_ID', '..%2fBUILD_ID%00']) {

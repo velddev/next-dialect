@@ -201,8 +201,11 @@ await test('no token leaks anywhere in out', () => {
   }
 })
 
+const LOCALE_IN_URL = /~(?:en|nl)(?=\.js)/
+const forAnyLocale = (chunk) => chunk.replace(LOCALE_IN_URL, '~locale')
+
 const runtimeOfPage = (html, assetsDir) =>
-  runtimePartsIn(chunkPathsIn(read(path.join(root, html))).map((chunk) => read(path.join(root, assetsDir, chunk))).join('\n'))
+  runtimePartsIn(chunkPathsIn(read(path.join(root, html))).map((chunk) => read(path.join(root, assetsDir, forAnyLocale(chunk)))).join('\n'))
 
 await test('a page loads rich-text and ICU code only when one of its messages needs it', () => {
   assert.deepEqual(runtimeOfPage('.next/server/app/en/plain.html', '.next'), [])
@@ -279,14 +282,18 @@ async function localizedChunk() {
   assert.fail('no chunk of /nl carries its strings')
 }
 
-await test('every locale names the same chunk URLs, so shared chunks keep one cache entry', async () => {
+await test('locales share every chunk URL except those of chunks with messages, which name the locale of the page', async () => {
   const [en, nl] = await Promise.all(['/en', '/nl'].map(async (page) => chunkUrls((await get(SSR + page)).body)))
-  assert.deepEqual(nl, en)
+  assert.deepEqual(nl.map(forAnyLocale), en.map(forAnyLocale))
+  const ownTo = (urls, others) => urls.filter((url) => !others.includes(url))
+  assert.ok(ownTo(nl, en).length > 0)
+  assert.ok(ownTo(nl, en).every((url) => url.includes('~nl.js')), ownTo(nl, en).join())
+  assert.ok(ownTo(en, nl).every((url) => url.includes('~en.js')), ownTo(en, nl).join())
   assert.ok(nl.some(isFrameworkChunk), 'framework chunks lost their shared URL')
 })
 
-await test('proxy: a localized chunk resolves via cookie and revalidates per locale', async () => {
-  const url = await localizedChunk()
+await test('proxy: a localized chunk URL without a locale resolves via cookie and revalidates per locale', async () => {
+  const url = forAnyLocale(await localizedChunk())
   const nl = await chunkFor(url, 'nl')
   const en = await chunkFor(url, 'en')
   assert.equal(nl.status, 200)
