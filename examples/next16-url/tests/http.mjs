@@ -5,6 +5,7 @@ import path from 'node:path'
 import vm from 'node:vm'
 import zlib from 'node:zlib'
 import { createRequire } from 'node:module'
+import { chunkPathsIn, runtimePartsIn } from '../../shared/client-runtime.mjs'
 import { startServer } from '../../shared/servers.mjs'
 import { root } from './app-root.mjs'
 
@@ -100,6 +101,20 @@ try {
     const all = neutral.map((f) => fs.readFileSync(f, 'utf8')).join('\n')
     for (const text of ['Hello, {name}!', 'Hallo, {name}!', 'Lazy geladen', 'Lazily loaded']) {
       assert.ok(!all.includes(text), text)
+    }
+  })
+  await test('every page loads the URL-table runtime, and rich-text and ICU code only for messages that need it', async () => {
+    const runtimeOf = async (url) =>
+      runtimePartsIn(chunkPathsIn((await get(url)).body.toString()).map((chunk) => fs.readFileSync(path.join(distDir, chunk), 'utf8')).join('\n'))
+    assert.deepEqual(await runtimeOf('/en/plain'), ['urlTables'])
+    assert.deepEqual(await runtimeOf('/en/shop'), ['icu', 'urlTables'])
+    assert.deepEqual(await runtimeOf('/en'), ['icu', 'rich', 'urlTables'])
+  })
+  await test('a page loads one copy of the URL-table runtime, from the layout', async () => {
+    for (const url of ['/en', '/en/plain', '/en/shop']) {
+      const chunks = chunkPathsIn((await get(url)).body.toString())
+      const copies = chunks.filter((chunk) => runtimePartsIn(fs.readFileSync(path.join(distDir, chunk), 'utf8')).includes('urlTables'))
+      assert.equal(copies.length, 1, `${url}: ${copies}`)
     }
   })
   await test('tables are per segment and per chunk, never a whole-catalog table', () => {

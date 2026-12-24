@@ -11,7 +11,8 @@ import { buildLocaleTables } from '../src/url-locale.mjs'
 import { neutralizeChunk } from '../src/url-locale-build.mjs'
 import { __fmt, __icu, __lookup } from '../src/runtime/format.js'
 import { __icuRich } from '../src/runtime/rich.js'
-import { __setClientState, t as runtimeT } from '../src/runtime/t.client.js'
+import { __setClientState } from '../src/runtime/client-state.js'
+import { t as runtimeT } from '../src/runtime/t.client.js'
 import { __compiled } from '../src/runtime/t.server.js'
 
 const require_ = createRequire(import.meta.url)

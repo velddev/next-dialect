@@ -11,7 +11,7 @@ register(
       const targets = {
         'next-dialect': '${RUNTIME}t.server.js',
         'next-dialect/internal': '${RUNTIME}internal.server.js',
-        './provider.js': 'data:text/javascript,export default ({ children }) => children',
+        'next-dialect/provider': 'data:text/javascript,export default ({ children }) => children',
       }
       export async function resolve(s, c, n) {
         if (targets[s]) return { url: targets[s], shortCircuit: true, format: 'module' }

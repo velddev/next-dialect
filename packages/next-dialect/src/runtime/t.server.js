@@ -7,7 +7,8 @@ import path from 'node:path'
 import catalogs_ from '../compiler/catalog.cjs'
 import icu from '../compiler/icu.cjs'
 import brokenMessages from '../compiler/broken-messages.cjs'
-import { __fmt, __icu, isBuiltIn, reportMissingKey } from './format.js'
+import { isBuiltIn } from './fill.js'
+import { __fmt, __icu, reportMissingKey } from './format.js'
 import { __icuRich } from './rich.js'
 
 const BIND_WAIT_MS = 10_000

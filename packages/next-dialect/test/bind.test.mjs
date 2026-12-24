@@ -21,6 +21,9 @@ const { default: icu } = await import('../src/compiler/icu.cjs')
 const { __icu } = await import('../src/runtime/format.js')
 const { __icuRich } = await import('../src/runtime/rich.js')
 const { default: DialectProvider } = await import('../src/runtime/provider.js')
+const { t: clientT } = await import('../src/runtime/t.client.js')
+const { createElement } = await import('react')
+const { renderToStaticMarkup } = await import('react-dom/server')
 
 beforeEach(() => {
   Object.assign(process.env, {
@@ -138,6 +141,17 @@ test('binding a locale compiles no message, and each message compiles once, on i
   assert.equal(__compiled('en').toString, undefined)
   assert.equal(compile.mock.callCount(), 1)
   assert.equal(keptForever.mock.callCount(), 0)
+})
+
+test('t in a client component reads the locale of the provider around it while the server renders', () => {
+  const Greeting = () => `${clientT.locale}: ${clientT('plain')}`
+  const render = (locale) => {
+    bind(locale)
+    return renderToStaticMarkup(createElement(DialectProvider, { locale }, createElement(Greeting)))
+  }
+  assert.equal(render('en'), 'en: Hello world')
+  assert.equal(render('nl'), 'nl: Hallo wereld')
+  assert.throws(() => renderToStaticMarkup(createElement(Greeting)), /outside a locale-bound tree/)
 })
 
 test('messages compiled on first use equal the whole catalog development compiles', () => {

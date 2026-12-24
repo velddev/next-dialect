@@ -9,6 +9,13 @@
     "active": "Actief",
     "closed": "Gesloten"
   },
+  "plain": {
+    "title": "Alleen gewone berichten",
+    "visitor": "Fijn je te zien, {name}!",
+    "open": "Open de notitie",
+    "opened": "De notitie is open",
+    "home": "Naar de opgemaakte berichten"
+  },
   "notFound": {
     "title": "Pagina niet gevonden",
     "body": "Op dit adres staat niets.",

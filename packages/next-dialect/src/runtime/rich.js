@@ -6,7 +6,8 @@
 //
 // Only pulled into a bundle when t.rich is actually used.
 import { createElement, Fragment } from 'react'
-import { evalNodes, isBuiltIn, parseAst, pluralChoice, selectChoice } from './format.js'
+import { isBuiltIn } from './fill.js'
+import { evalNodes, parseAst, pluralChoice, selectChoice } from './format.js'
 
 function evalRich(nodes, params, locale, pound, out) {
   for (const n of nodes) {

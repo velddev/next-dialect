@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { chunkPathsIn, runtimePartsIn } from '../../shared/client-runtime.mjs'
 import { root, serveSite, SITES } from './sites.mjs'
 
 const { hasTokens } = createRequire(import.meta.url)('../../../packages/next-dialect/src/compiler/tokens.cjs')
@@ -55,6 +56,13 @@ async function checkSite(site) {
     assert.ok(pages.includes('404.html'))
     assert.ok(!pages.includes('index.html'))
     for (const locale of LOCALES) assert.ok(tablesOf(locale).length > 1, locale)
+  })
+
+  await test(label('a page loads rich-text and ICU code only when one of its messages needs it'), () => {
+    const runtimeOf = (page) => runtimePartsIn(chunkPathsIn(read(page)).map((chunk) => read('_next/' + chunk)).join('\n'))
+    assert.deepEqual(runtimeOf('en/plain.html'), ['urlTables'])
+    assert.deepEqual(runtimeOf('en/shop.html'), ['icu', 'urlTables'])
+    assert.deepEqual(runtimeOf('en.html'), ['icu', 'rich', 'urlTables'])
   })
 
   await test(label('no exported file carries a message token'), () => {
