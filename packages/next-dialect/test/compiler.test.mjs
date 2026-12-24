@@ -25,8 +25,8 @@ test('catalog: fallbacks resolve at load time', () => {
   assert.equal(nl.plain, 'Hallo wereld')
   // Missing from nl.json -> the default locale's text is baked in.
   assert.equal(nl.onlyInEn, 'English only')
-  assert.deepEqual(catalogs.missingKeys(FIXTURES, 'nl', 'en'), ['onlyInEn'])
-  assert.deepEqual(catalogs.missingKeys(FIXTURES, 'en', 'en'), [])
+  assert.deepEqual(catalogs.missingKeys(catalogs.loadLocale(FIXTURES, 'nl'), catalogs.loadLocale(FIXTURES, 'en')), ['onlyInEn'])
+  assert.deepEqual(catalogs.missingKeys(catalogs.loadLocale(FIXTURES, 'en'), catalogs.loadLocale(FIXTURES, 'en')), [])
 })
 
 const LOCALE_FOLDERS = path.join(FIXTURES, 'locale-folders')
@@ -56,7 +56,7 @@ test('locale-folder layout: default-locale fallback is merged per key', () => {
     assert.equal(folderNl['home.title'], 'Welkom')
     assert.equal(folderNl['home.onlyEn'], 'English only')
     assert.equal(folderNl['home.status.closed'], 'Closed')
-    assert.deepEqual(catalogs.missingKeys(LOCALE_FOLDERS, 'nl', 'en'), ['home.onlyEn', 'home.status.closed'])
+    assert.deepEqual(catalogs.missingKeys(catalogs.loadLocale(LOCALE_FOLDERS, 'nl'), catalogs.loadLocale(LOCALE_FOLDERS, 'en')), ['home.onlyEn', 'home.status.closed'])
   })
 })
 
@@ -127,6 +127,27 @@ test('analyze classifies messages into the cheapest runtime', () => {
   assert.equal(icu.analyze(en.rich).kind, 'icu', 'tags need the AST evaluator')
 })
 
+function* textsUpTo(length, characters, text = '') {
+  yield text
+  if (length) for (const character of characters) yield* textsUpTo(length - 1, characters, text + character)
+}
+
+function parses(message) {
+  try {
+    return Boolean(icu.parseMessage(message, 'en'))
+  } catch {
+    return false
+  }
+}
+
+test('compileMessage throws for no text, and names a problem exactly where the parser rejects it', () => {
+  for (const message of textsUpTo(5, "'{}<>/#a")) {
+    const { text, ast, problem } = icu.compileMessage(message, 'en')
+    if (parses(message)) assert.ok(ast && !problem, message)
+    else assert.ok(text === message && ast === null && problem, message)
+  }
+})
+
 const compile = (msg) => JSON.stringify(icu.analyze(msg).ast)
 
 test('plural: exact matches use the raw value, rules and # use the offset', () => {
@@ -165,6 +186,45 @@ test('__icu accepts a raw pattern too (the dev/runtime path)', () => {
 })
 
 // --- the hole this suite exists to catch -----------------------------------
+
+const MESSAGE_TREES = [
+  { a: { b: 'nested' }, 'a.b': 'dotted' },
+  { 'a.b': 'dotted', a: { b: 'nested' } },
+  { 'a.b': { c: 'first' }, a: { 'b.c': 'second', b: { c: 'third' } } },
+  { a: { b: { c: 'first' }, 'b.c': 'second' }, 'a.b.c': { d: 'deeper' } },
+  { b: 'late', 2: 'two', 1: { 0: 'one' }, '1.0': 'dotted one' },
+  { '': { a: 'unprefixed', '': 'empty' }, a: { '': 'trailing', '.x': 'dots' }, '.a': 'leading' },
+  { a: '', '': { a: { b: 'late' } }, 'a.': { b: 'double' }, 'a..b': 1 },
+  { list: ['x', ['y', null], { z: true }], 'list.0': 'dotted', empty: {}, none: [] },
+  JSON.parse('{"__proto__":"dropped","a":{"__proto__":"kept","constructor":"kept"},"constructor":{"name":"n"}}'),
+  JSON.parse('{"__proto__":{"x":"nested"},"":{"__proto__":"dropped"}}'),
+  ['top', { level: 'array' }],
+]
+
+function candidateKeys(tree) {
+  const names = new Set(['', 'length', 'toString', '__proto__', 'absent'])
+  ;(function collect(node) {
+    if (!node || typeof node !== 'object') return
+    for (const [name, child] of Object.entries(node)) {
+      names.add(name)
+      collect(child)
+    }
+  })(tree)
+  const joined = (heads) => heads.flatMap((head) => [...names].map((name) => head + '.' + name))
+  const pairs = joined([...names])
+  return new Set([...names, ...pairs, ...joined(pairs)])
+}
+
+test('looking up one message finds exactly what flattening the whole catalog would', () => {
+  for (const tree of MESSAGE_TREES) {
+    const flat = catalogs.flatten(tree, '')
+    const keys = new Set([...candidateKeys(tree), ...Object.keys(flat)])
+    for (const key of keys) {
+      const expected = Object.hasOwn(flat, key) ? flat[key] : undefined
+      assert.equal(catalogs.findMessage(tree, key), expected, `${JSON.stringify(key)} in ${JSON.stringify(tree)}`)
+    }
+  }
+})
 
 test('catalog content containing the sentinel is rejected, not silently mangled', () => {
   const poisoned = { evil: 'before' + tokens.TOKEN_CHAR + 'plain' + tokens.TOKEN_CHAR + 'after' }
