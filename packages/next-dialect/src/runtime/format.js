@@ -2,15 +2,9 @@
 // this file. Parameterized messages use __fmt. ICU messages arrive as
 // precompiled ASTs — the evaluator below walks them with native Intl, so no
 // ICU parser ever ships to a browser.
-export function __fmt(pattern, params) {
-  if (pattern == null) return ''
-  if (!params) return pattern
-  return pattern.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k] ?? '') : m))
-}
+import { __fmt } from './fill.js'
 
-export function __lookup(table, name, prefix, suffix = '') {
-  return table[name] ?? (prefix == null ? name : `${prefix}${name}${suffix}`)
-}
+export { __fmt, __lookup } from './fill.js'
 
 const MAX_REPORTED_KEYS = 1000
 

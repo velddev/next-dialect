@@ -10,6 +10,13 @@
     "pending": "Pending",
     "closed": "Closed"
   },
+  "plain": {
+    "title": "Only plain messages",
+    "visitor": "Good to see you, {name}!",
+    "open": "Open the note",
+    "opened": "The note is open",
+    "home": "Go to the formatted messages"
+  },
   "notFound": {
     "title": "Page not found",
     "body": "There is nothing at this address.",

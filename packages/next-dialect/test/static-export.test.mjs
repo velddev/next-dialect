@@ -59,6 +59,12 @@ for (const [form, source] of Object.entries(EXPORT_FORMS)) {
   })
 }
 
+test('only the layout imports the client provider, so no other entry pulls it into its own chunks', () => {
+  const importsProvider = (name) => /from ["']next-dialect\/provider["']/.test(compileEntry(LAYOUT, `/repo/app/[locale]/${name}.jsx`))
+  assert.ok(importsProvider('layout'))
+  for (const name of ['page', 'template', 'not-found']) assert.ok(!importsProvider(name), name)
+})
+
 test('params are checked only for the [locale] segment itself, so a nested route may be partial', () => {
   const source = EXPORT_FORMS['function declaration'] + '\n' + LAYOUT
   for (const file of ['/repo/app/[locale]/page.jsx', '/repo/src/app/(site)/[locale]/layout.jsx']) {

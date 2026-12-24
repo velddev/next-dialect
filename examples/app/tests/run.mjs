@@ -11,6 +11,7 @@ import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { chunkPathsIn, runtimePartsIn } from '../../shared/client-runtime.mjs'
 import { startServer } from '../../shared/servers.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -198,6 +199,22 @@ await test('no token leaks anywhere in out', () => {
     if (!/\.(js|html|txt|css)$/.test(f)) continue
     assert.ok(!TOKEN_LEAK.test(read(f)), `token survived in ${f}`)
   }
+})
+
+const runtimeOfPage = (html, assetsDir) =>
+  runtimePartsIn(chunkPathsIn(read(path.join(root, html))).map((chunk) => read(path.join(root, assetsDir, chunk))).join('\n'))
+
+await test('a page loads rich-text and ICU code only when one of its messages needs it', () => {
+  assert.deepEqual(runtimeOfPage('.next/server/app/en/plain.html', '.next'), [])
+  assert.deepEqual(runtimeOfPage('.next/server/app/en.html', '.next'), ['icu', 'rich'])
+  assert.deepEqual(runtimeOfPage('out/en/plain.html', 'out/_next'), ['urlTables'])
+  assert.deepEqual(runtimeOfPage('out/en.html', 'out/_next'), ['icu', 'rich', 'urlTables'])
+})
+
+await test('cookie-mode builds ship no URL-table runtime in any client file', () => {
+  const clientRuntime = (dir) => runtimePartsIn(scriptsIn(dir).map(read).join('\n'))
+  assert.ok(clientRuntime('out/_next').includes('urlTables'))
+  for (const dir of ['.next/static', '.next-standalone/static']) assert.ok(!clientRuntime(dir).includes('urlTables'), dir)
 })
 
 // ---- static server -------------------------------------------------------
