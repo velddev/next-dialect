@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { trackNetwork } from '../../../shared/network.mjs'
 
 async function hydrated(locator) {
   await expect
@@ -315,10 +316,11 @@ for (const path of ['/en', '/en/notices', '/en/dynamic']) {
   test(`${path}: when no table ever loads, the server text stays and the console says why`, async ({ page }) => {
     const requested = await failTables(page)
     const errors = trackConsole(page)
+    const network = trackNetwork(page)
     await page.goto(base + path)
     const rendered = await page.locator('main').innerText()
     await expect.poll(() => errors.some((e) => FAILED_TABLE.test(e))).toBe(true)
-    await page.waitForLoadState('networkidle')
+    await network.untilQuietAfterLoad()
     await expect(page.getByTestId('greeting')).toHaveText('Hello, Ada!')
     expect(await page.locator('main').innerText()).toBe(rendered)
     await expect(page.getByTestId('dialect-error')).toHaveCount(0)
@@ -331,9 +333,10 @@ for (const [locale, text] of [['en', 'Back home'], ['nl', 'Terug naar home']]) {
     const errors = trackConsole(page)
     let arrive
     const arrived = new Promise((resolve) => (arrive = resolve))
+    const network = trackNetwork(page)
     await page.goto(`${base}/${locale}/notices`)
     const button = await hydrated(page.getByTestId('notify'))
-    await page.waitForLoadState('networkidle')
+    await network.untilQuietAfterLoad()
     const held = []
     await page.route(isTable, async (route) => {
       held.push(route.request().url())
@@ -399,9 +402,10 @@ for (const [target, link] of [['a page', 'shop-link'], ['another locale', 'soft-
 test('en: a page with a loading state keeps its server text when opened directly and its table never loads', async ({ page }) => {
   await failTables(page)
   const errors = trackConsole(page)
+  const network = trackNetwork(page)
   await page.goto(base + '/en/waiting')
   await expect.poll(() => errors.some((e) => FAILED_TABLE.test(e))).toBe(true)
-  await page.waitForLoadState('networkidle')
+  await network.untilQuietAfterLoad()
   await expect(page.getByTestId('waiting-title')).toBeVisible()
   await expect(page.getByTestId('shop-heading')).toBeVisible()
   await expect(page.getByTestId('shop-heading')).toHaveText('Shop counter')
@@ -505,12 +509,13 @@ for (const locale of ['en', 'nl']) {
   test(`${locale}: pages, lazy chunks and navigation use hashed tables only, each fetched once`, async ({ page }) => {
     const requested = []
     page.on('request', (r) => isTable(new URL(r.url())) && requested.push(new URL(r.url()).pathname))
+    const network = trackNetwork(page)
     await page.goto(`${base}/${locale}`)
     await (await hydrated(page.getByRole('button', { name: locale === 'nl' ? 'Laad lazy paneel' : 'Load lazy panel' }))).click()
     await expect(page.getByTestId('lazy-panel')).toBeVisible()
     await (await hydrated(page.getByTestId('shop-link'))).click()
     await expect(page.getByTestId('shop-title')).toBeVisible()
-    await page.waitForLoadState('networkidle')
+    await network.untilQuietAfterLoad()
     expect(requested.length).toBeGreaterThanOrEqual(3)
     expect(requested.filter((url) => FALLBACK_TABLE.test(url))).toEqual([])
     expect(new Set(requested).size).toBe(requested.length)
@@ -584,11 +589,12 @@ test('nl: what the browser really downloads is what the build wrote', async ({ p
     )
   }
   page.on('requestfinished', record)
+  const network = trackNetwork(page)
   await page.goto(base + '/nl')
   await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
   await (await hydrated(page.getByRole('button', { name: 'Laad lazy paneel' }))).click()
   await expect(page.getByTestId('lazy-panel')).toContainText('Lazy geladen')
-  await page.waitForLoadState('networkidle')
+  await network.untilQuietAfterLoad()
   page.off('requestfinished', record)
   const seen = await Promise.all(reads)
   expect(seen.filter((s) => HOME_TABLE.test(s.pathname)).length).toBeGreaterThanOrEqual(2)
@@ -611,6 +617,7 @@ for (const [path, title, body, retry, searched] of [
   test(`${path} renders the app's not-found page with working strings`, async ({ page }) => {
     const pageErrors = []
     page.on('pageerror', (error) => pageErrors.push(error.message))
+    const network = trackNetwork(page)
     const response = await page.goto(base + path)
     expect(response.status()).toBe(404)
     await expect(page.getByTestId('not-found')).toHaveText(title)
@@ -620,7 +627,7 @@ for (const [path, title, body, retry, searched] of [
     await page.getByTestId('search-again').click()
     await expect(page.getByTestId('search-again')).toHaveText(searched)
     if (!path.startsWith('/nl/')) {
-      await page.waitForLoadState('networkidle')
+      await network.untilQuietAfterLoad()
       expect(await page.title()).toBe(`${title} | next-dialect`)
     }
     expect(pageErrors).toEqual([])
