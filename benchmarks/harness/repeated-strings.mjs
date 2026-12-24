@@ -60,12 +60,12 @@ const CALCULATED = 'calculated from built files'
 const plan = isMainThread ? generate() : workerData.plan
 const snapshotDir = (bundler, target) => path.join(snapshots, `${bundler}-${target}`)
 
-function buildAndKeep(bundler, target) {
+async function buildAndKeep(bundler, target) {
   const dir = path.join(app, target)
   fs.rmSync(path.join(dir, '.next'), { recursive: true, force: true })
   console.log(`${target}: building with ${bundler}`)
   const next = path.join(repo, 'node_modules', 'next', 'dist', 'bin', 'next')
-  const built = run(process.execPath, [next, 'build', `--${bundler}`], dir)
+  const built = await run(process.execPath, [next, 'build', `--${bundler}`], dir)
   assert.ok(built.ok, `${target} build failed\n${built.out.slice(-2000)}`)
   const kept = snapshotDir(bundler, target)
   fs.rmSync(kept, { recursive: true, force: true })
@@ -75,7 +75,7 @@ function buildAndKeep(bundler, target) {
 
 if (isMainThread) for (const bundler of BUNDLERS) {
   for (const target of TARGETS) {
-    if (!skipBuild) buildAndKeep(bundler, target)
+    if (!skipBuild) await buildAndKeep(bundler, target)
     assert.ok(fs.existsSync(snapshotDir(bundler, target)), `no kept ${bundler} build of ${target}; run without --skip-build`)
   }
 }

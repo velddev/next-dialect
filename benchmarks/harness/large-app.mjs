@@ -5,6 +5,7 @@ import zlib from 'node:zlib'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { trackNetwork } from '../../examples/shared/network.mjs'
 import { startTimer } from './timing.mjs'
 import { allocatePort, recordTransfer, run, startServer, uncompressedResponses, waitReady } from './transfer.mjs'
 
@@ -151,9 +152,10 @@ async function openSession(browser) {
   const context = await browser.newContext()
   const page = await context.newPage()
   const recorder = await recordTransfer(context, page)
+  const network = trackNetwork(page)
   const pageErrors = []
   page.on('pageerror', (e) => pageErrors.push(e.message))
-  return { context, page, recorder, pageErrors }
+  return { context, page, recorder, network, pageErrors }
 }
 
 const countBy = (list, keyOf) => list.reduce((acc, item) => ({ ...acc, [keyOf(item)]: (acc[keyOf(item)] || 0) + 1 }), {})
@@ -161,6 +163,7 @@ const countBy = (list, keyOf) => list.reduce((acc, item) => ({ ...acc, [keyOf(it
 async function step(session, label, navigate, { readBodies = false, collectPageErrors = false } = {}) {
   session.recorder.reset()
   const response = await navigate(session.page)
+  await session.network.untilQuietAfterLoad()
   assert.equal(response?.status(), 200, label)
   await session.page.waitForTimeout(300)
   const transfer = session.recorder.snapshot()
@@ -263,7 +266,7 @@ for (const t of builds) {
     console.log(`  ${t.name}: building${measured ? '' : ' (artifacts only)'}…`)
     fs.rmSync(path.join(dir, '.next'), { recursive: true, force: true })
     const buildTimer = startTimer()
-    const b = run(process.execPath, [NEXT_BIN, 'build'], dir)
+    const b = await run(process.execPath, [NEXT_BIN, 'build'], dir)
     entry.buildMs = buildTimer()
     assert.ok(b.ok, `${t.name} build failed\n${b.out.slice(-2000)}`)
   }
@@ -350,8 +353,8 @@ const describe = (t, page, locale, x) =>
   `- ${t.name.padEnd(15)} ${page.name.padEnd(9)} ${locale.padEnd(6)} ${x.transfer.total} B on the wire (doc ${x.transfer.doc}, js ${x.transfer.js}${x.transfer.tables ? ', tables ' + x.transfer.tables : ''}, ${x.transfer.fromCache} from cache)`
 
 const browser = await chromium.launch()
-results.environment.chromium = browser.version()
 try {
+  results.environment.chromium = browser.version()
   for (const t of TARGETS) {
     const entry = results.targets[t.name]
     const port = await allocatePort()
@@ -366,7 +369,7 @@ try {
       for (const page of plan.pages) {
         const visits = (entry.pages[page.name] = { first: {} })
         const label = (what) => `${t.name} ${page.name} ${what}`
-        const goto = (locale) => (p) => p.goto(urlOf(locale, page), { waitUntil: 'networkidle' })
+        const goto = (locale) => (p) => p.goto(urlOf(locale, page))
 
         const session = await openSession(browser)
         try {
@@ -374,7 +377,7 @@ try {
           visits.first[PRIMARY_LOCALE] = firstVisitRecord(t, page, PRIMARY_LOCALE, first)
           console.log(describe(t, page, PRIMARY_LOCALE, first))
 
-          const warm = await step(session, label(`reload ${PRIMARY_LOCALE}`), (p) => p.reload({ waitUntil: 'networkidle' }))
+          const warm = await step(session, label(`reload ${PRIMARY_LOCALE}`), (p) => p.reload())
           visits.warmReload = { locale: PRIMARY_LOCALE, transfer: warm.transfer }
           console.log(describe(t, page, 'reload', warm))
 
