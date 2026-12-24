@@ -46,13 +46,29 @@ function compileAll(raw, locale) {
   return Object.fromEntries(Object.entries(raw).map(([key, msg]) => [key, runtimeEntry(icu.analyze(msg, locale))]))
 }
 
-function compileOnFirstUse(raw, locale) {
+const messageTrees = new Map()
+
+function messageTree(dir, locale) {
+  const file = catalogs_.localeFile(dir, locale)
+  if (!messageTrees.has(file)) messageTrees.set(file, catalogs_.readMessageTree(dir, locale))
+  return messageTrees.get(file)
+}
+
+const MAY_USE_ICU_SYNTAX = /[{}<]|'[>']/
+
+const compileForServer = (msg, locale) =>
+  MAY_USE_ICU_SYNTAX.test(msg) ? runtimeEntry(icu.compileMessage(msg, locale)) : msg
+
+function compileOnFirstUse(dir, locale, fallbackLocale) {
+  const own = messageTree(dir, locale)
   const compiled = new Map()
-  return new Proxy(raw, {
-    get(target, key) {
+  return new Proxy(Object.create(null), {
+    get(_, key) {
       if (compiled.has(key)) return compiled.get(key)
-      if (!Object.hasOwn(target, key)) return undefined
-      const entry = runtimeEntry(icu.compileMessage(target[key], locale))
+      if (typeof key !== 'string') return undefined
+      const msg = catalogs_.findMessage(own, key) ?? catalogs_.findMessage(messageTree(dir, fallbackLocale), key)
+      if (msg === undefined) return undefined
+      const entry = compileForServer(msg, locale)
       compiled.set(key, entry)
       return entry
     },
@@ -63,8 +79,10 @@ export function __compiled(locale) {
   const version = catalogVersion(locale)
   const cached = catalogs.get(locale)
   if (cached && cached.version === version) return cached.messages
-  const raw = catalogs_.loadResolved(messagesDir(), locale, defaultLocale())
-  const messages = process.env.NODE_ENV === 'development' ? compileAll(raw, locale) : compileOnFirstUse(raw, locale)
+  const messages =
+    process.env.NODE_ENV === 'development'
+      ? compileAll(catalogs_.loadResolved(messagesDir(), locale, defaultLocale()), locale)
+      : compileOnFirstUse(messagesDir(), locale, defaultLocale())
   catalogs.set(locale, { version, messages })
   reportBrokenInDev(locale)
   return messages

@@ -16,7 +16,7 @@
     "serve": "npm run serve -w example-app",
     "dev": "npm run dev -w example-app",
     "test": "npm run test:unit && npm run test:example && npm run test:website",
-    "test:unit": "npm test -w next-dialect && node --test examples/shared/servers.test.mjs examples/shared/steps.test.mjs examples/shared/webpack-code.test.mjs",
+    "test:unit": "npm test -w next-dialect && node --test examples/shared/servers.test.mjs examples/shared/steps.test.mjs examples/shared/webpack-code.test.mjs benchmarks/harness/string-layouts.test.mjs",
     "test:example": "npm test --silent -w example-app && npm test --silent -w example-next16-url && npm test --silent -w example-static-export",
     "test:website": "npm run build -w website",
     "website": "npm run dev -w website",
