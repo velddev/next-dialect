@@ -6,7 +6,7 @@
 // browser the locale is invariant per document, so t needs no hooks and works
 // in event handlers and plain functions.
 import { createContext, useContext } from 'react'
-import { __fmt, __icu, reportMissingKey } from './format.js'
+import { __fmt, __icu, isBuiltIn, reportMissingKey } from './format.js'
 import { __icuRich } from './rich.js'
 
 export const __Ctx = createContext({ locale: '', messages: null })
@@ -33,7 +33,7 @@ function env() {
 
 function lookup(key, prefix = '') {
   const { locale, messages } = env()
-  const entry = messages && String(key).startsWith(prefix) ? messages[key] : undefined
+  const entry = messages && String(key).startsWith(prefix) && !isBuiltIn(messages, key) ? messages[key] : undefined
   if (typeof window === 'undefined' || process.env.NODE_ENV === 'development') {
     if (messages && entry == null) reportMissingKey(key, locale)
   }
