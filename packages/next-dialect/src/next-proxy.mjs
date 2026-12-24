@@ -18,7 +18,7 @@ import { createUrlLocaleProxy } from './url-proxy.mjs'
 import { decodePath } from './asset-path.mjs'
 import catalogs from './compiler/catalog.cjs'
 import tokens from './compiler/tokens.cjs'
-import { COOKIE_VARIANT_CACHE_CONTROL, cookieVariantEtag, matchesEtag } from './cookie-variant.mjs'
+import { CHUNK_LOCALE_PARAM, COOKIE_VARIANT_CACHE_CONTROL, cookieVariantEtag, declareChunkLocale, matchesEtag } from './cookie-variant.mjs'
 
 const { hasTokens, replaceTokens, jsEscape } = tokens
 
@@ -116,15 +116,36 @@ export function createDialectProxy(options = {}) {
       escape: jsEscape,
     })
     if (errors.length) console.error(`[next-dialect] ${rel} (${locale}): ${errors.join('; ')}`)
-    const body = Buffer.from(out)
+    const body = Buffer.from(rel.endsWith('.js') ? declareChunkLocale(out, locale) : out)
     const entry = { body, etag: cookieVariantEtag(locale, body) }
     rendered.set(key, entry)
     return entry
   }
 
-  function cookieLocale(request) {
-    const value = request.cookies.get(cookieName)?.value
-    return value && locales.includes(value) ? value : defaultLocale
+  const knownLocale = (value) => (locales.includes(value) ? value : null)
+
+  function localeOfPath(pathname) {
+    return knownLocale(pathname.split('/').filter(Boolean)[0])
+  }
+
+  function refererLocale(request) {
+    const referer = request.headers.get('referer')
+    if (!referer || !URL.canParse(referer)) return null
+    const { basePath } = request.nextUrl
+    const { pathname } = new URL(referer)
+    if (!pathname.startsWith(basePath + '/')) return null
+    const page = pathname.slice(basePath.length)
+    const isUnprefixedPage = prefixMode === 'as-needed' && page !== '/'
+    return localeOfPath(page) || (isUnprefixedPage ? defaultLocale : null)
+  }
+
+  function chunkLocale(request) {
+    return (
+      knownLocale(request.nextUrl.searchParams.get(CHUNK_LOCALE_PARAM)) ||
+      refererLocale(request) ||
+      knownLocale(request.cookies.get(cookieName)?.value) ||
+      defaultLocale
+    )
   }
 
   function negotiate(request) {
@@ -162,7 +183,7 @@ export function createDialectProxy(options = {}) {
       // A chunk with no messages in it is the same file for every locale;
       // let Next serve it, with one cache entry for all of them.
       if (!getLocalized().has(rel)) return
-      const entry = render(cookieLocale(request), rel)
+      const entry = render(chunkLocale(request), rel)
       if (!entry) return
 
       const headers = {
@@ -178,8 +199,7 @@ export function createDialectProxy(options = {}) {
     }
 
     // ---- pages ------------------------------------------------------------
-    const segments = pathname.split('/').filter(Boolean)
-    const prefixed = locales.includes(segments[0]) ? segments[0] : null
+    const prefixed = localeOfPath(pathname)
 
     if (!prefixed) {
       const locale = negotiate(request)
@@ -196,7 +216,7 @@ export function createDialectProxy(options = {}) {
     }
 
     if (prefixMode === 'as-needed' && prefixed === defaultLocale) {
-      const rest = '/' + segments.slice(1).join('/')
+      const rest = '/' + pathname.split('/').filter(Boolean).slice(1).join('/')
       const url = request.nextUrl.clone()
       url.pathname = rest === '/' ? '/' : rest
       return remember(NextResponse.redirect(url, 308), prefixed)

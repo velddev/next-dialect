@@ -89,6 +89,14 @@ try {
     assert.ok(switched.body.toString().includes('Hello, {name}!'))
   })
 
+  await test('under next start, a chunk follows the page that asks for it, not a cookie another tab changed', async () => {
+    const greets = async (urlPath, headers) => (await get(urlPath, headers)).body.toString().match(/H[ea]llo, \{name\}!/)[0]
+    const cookie = 'DIALECT_LOCALE=nl'
+    assert.equal(await greets(chunkUrl, { cookie, referer: `${server.url}/en/plain` }), 'Hello, {name}!')
+    assert.equal(await greets(chunkUrl, { cookie, referer: `${server.url}/` }), 'Hallo, {name}!')
+    assert.equal(await greets(`${chunkUrl}?dialect=en`, { cookie }), 'Hello, {name}!')
+  })
+
   await test('under next start, malformed and escaping asset URLs are 4xx and the server keeps running', async () => {
     const buildId = fs.readFileSync(path.join(root, '.next', 'BUILD_ID'), 'utf8')
     for (const url of ['%', '%zz.js', '..%2fBUILD_ID', '..%5cBUILD_ID', '..%252fBUILD_ID', '..%2fBUILD_ID%00']) {
