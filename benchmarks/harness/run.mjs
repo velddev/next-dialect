@@ -9,13 +9,16 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { trackNetwork } from '../../examples/shared/network.mjs'
 import { allocatePort, recordTransfer, run, startServer, waitReady } from './transfer.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.join(here, '..')
-const targets = JSON.parse(fs.readFileSync(path.join(here, 'targets.json'), 'utf8'))
 
 const argv = process.argv.slice(2)
+const flag = (name, fallback) => (argv.includes(name) ? path.resolve(argv[argv.indexOf(name) + 1]) : fallback)
+const targets = JSON.parse(fs.readFileSync(flag('--targets', path.join(here, 'targets.json')), 'utf8'))
+const out = flag('--out', path.join(here, 'results.json'))
 const only = argv.includes('--only') ? argv[argv.indexOf('--only') + 1].split(',') : null
 const skipBuild = argv.includes('--skip-build')
 
@@ -83,13 +86,23 @@ async function measureServer(base, port) {
 
 async function measure(base) {
   const browser = await chromium.launch()
+  try {
+    return await measureVisits(browser, base)
+  } finally {
+    await browser.close()
+  }
+}
+
+async function measureVisits(browser, base) {
   const context = await browser.newContext()
   const page = await context.newPage()
+  const network = trackNetwork(page)
   const { cdp, reset, snapshot } = await recordTransfer(context, page)
 
   // 1. cold first visit
   reset()
-  await page.goto(base + '/en', { waitUntil: 'networkidle' })
+  await page.goto(base + '/en')
+  await network.untilQuietAfterLoad()
   const first = snapshot()
 
   // Client-side cost of that load: how much JS actually ran, and how much
@@ -116,18 +129,24 @@ async function measure(base) {
 
   // 3. switch locale with warm caches
   reset()
-  await page.goto(base + '/nl', { waitUntil: 'networkidle' })
+  await page.goto(base + '/nl')
+  await network.untilQuietAfterLoad()
   const localeSwitch = snapshot()
 
   const text = await page.evaluate(() => document.body.innerText.length)
-  await browser.close()
   return { first, lazy, localeSwitch, client, textLen: text }
 }
 
 const results = []
+function recordFailure(target, reason, detail) {
+  process.exitCode = 1
+  results.push({ ...target, skipped: reason })
+  console.error(`- ${target.name}: ${reason}${detail ? `\n${detail}` : ''}`)
+}
+
 for (const t of targets) {
   if (only && !only.includes(t.name)) continue
-  const dir = path.join(root, t.dir)
+  const dir = path.resolve(root, t.dir)
   if (!fs.existsSync(path.join(dir, 'package.json'))) {
     results.push({ ...t, skipped: 'not implemented' })
     console.log(`- ${t.name}: skipped (no package.json in benchmarks/${t.dir})`)
@@ -136,10 +155,9 @@ for (const t of targets) {
 
   if (!fs.existsSync(path.join(dir, 'node_modules'))) {
     console.log(`  ${t.name}: installing…`)
-    const i = run('npm', ['install', '--no-audit', '--no-fund'], dir)
+    const i = await run('npm', ['install', '--no-audit', '--no-fund'], dir)
     if (!i.ok) {
-      results.push({ ...t, skipped: 'install failed' })
-      console.log(`- ${t.name}: install failed\n${i.out.slice(-600)}`)
+      recordFailure(t, 'install failed', i.out.slice(-600))
       continue
     }
   }
@@ -149,12 +167,11 @@ for (const t of targets) {
   if (!skipBuild) {
     console.log(`  ${t.name}: building…`)
     const started = Date.now()
-    const b = run('npm', ['run', t.build || 'build'], dir)
+    const b = await run('npm', ['run', t.build || 'build'], dir)
     buildMs = Date.now() - started
     if (!b.ok) {
       const why = b.timedOut ? `build timed out after ${(buildMs / 1000).toFixed(0)}s` : 'build failed'
-      results.push({ ...t, next, skipped: why, buildMs })
-      console.log(`- ${t.name}: ${why}\n${b.out.slice(-800)}`)
+      recordFailure({ ...t, next, buildMs }, why, b.out.slice(-800))
       continue
     }
   }
@@ -169,16 +186,14 @@ for (const t of targets) {
     shell: true,
   })
   const base = `http://localhost:${port}`
-  const up = await waitReady(base + '/en')
-  const bootMs = Date.now() - bootStart
-  if (!up) {
-    await server.stop()
-    results.push({ ...t, next, skipped: 'server did not start' })
-    console.log(`- ${t.name}: server did not start`)
-    continue
-  }
-
   try {
+    const up = await waitReady(base + '/en')
+    const bootMs = Date.now() - bootStart
+    if (!up) {
+      recordFailure({ ...t, next }, 'server did not start')
+      continue
+    }
+
     // Server-side first: the chunk fetch must be cold for the proxy.
     const s = await measureServer(base, port)
     const m = await measure(base)
@@ -191,8 +206,7 @@ for (const t of targets) {
         `rss ${s.rss == null ? '—' : (s.rss / 1048576).toFixed(0) + 'MB'}`
     )
   } catch (e) {
-    results.push({ ...t, next, skipped: 'measure failed: ' + e.message })
-    console.log(`- ${t.name}: measure failed: ${e.message}`)
+    recordFailure({ ...t, next }, `measure failed: ${e.message}`, e.stack)
   } finally {
     await server.stop()
   }
@@ -288,7 +302,7 @@ console.log('boot = spawn to first response. chunk cold/warm = same asset, first
 console.log('(next-dialect rewrites on the cold one). script = JS executed on first load.')
 
 fs.writeFileSync(
-  path.join(here, 'results.json'),
+  out,
   JSON.stringify({ measuredAt: new Date().toISOString(), results }, null, 2)
 )
-console.log('\nwrote benchmarks/harness/results.json')
+console.log(`\nwrote ${path.relative(path.join(root, '..'), out)}`)

@@ -16,21 +16,90 @@ export async function waitReady(url, tries = 120) {
   return false
 }
 
-export function run(cmd, args, cwd, { timeoutMs = 12 * 60 * 1000, env } = {}) {
-  const r = spawnSync(cmd, args, {
+const ownGroup = process.platform !== 'win32'
+const STOP_GRACE_MS = 5000
+const KILL_GRACE_MS = 30_000
+const liveGroups = new Set()
+
+function spawnGroup(cmd, args, options) {
+  const child = spawn(cmd, args, { ...options, detached: ownGroup })
+  const ended = new Promise((resolve) => {
+    child.once('close', resolve)
+    child.once('error', resolve)
+  })
+  const exited = new Promise((resolve) => {
+    child.once('exit', (code) => resolve({ code }))
+    child.once('error', (error) => resolve({ code: null, error }))
+  })
+  const leaderRunning = () => child.pid !== undefined && child.exitCode === null && child.signalCode === null
+  const signal = (name) => {
+    if (child.pid === undefined) return false
+    if (!ownGroup) {
+      if (name !== 0 && leaderRunning()) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+      return leaderRunning()
+    }
+    try {
+      return process.kill(-child.pid, name)
+    } catch (e) {
+      if (e.code === 'ESRCH' || e.code === 'EPERM') return false
+      throw e
+    }
+  }
+  const goneWithin = async (ms) => {
+    const deadline = Date.now() + ms
+    while (signal(0)) {
+      if (Date.now() > deadline) return false
+      await sleep(20)
+    }
+    return true
+  }
+  const group = {
+    child,
+    exited,
+    signal,
+    async stop() {
+      signal('SIGTERM')
+      if (!(await goneWithin(STOP_GRACE_MS))) {
+        signal('SIGKILL')
+        if (!(await goneWithin(KILL_GRACE_MS))) throw new Error(`process group ${child.pid} (${cmd}) survived SIGKILL`)
+      }
+      liveGroups.delete(group)
+      await ended
+    },
+  }
+  liveGroups.add(group)
+  return group
+}
+
+for (const name of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.once(name, () => {
+    for (const group of liveGroups) group.signal('SIGTERM')
+    process.kill(process.pid, name)
+  })
+}
+
+export async function run(cmd, args, cwd, { timeoutMs = 12 * 60 * 1000, env } = {}) {
+  const group = spawnGroup(cmd, args, {
     cwd,
     env: env ? { ...process.env, ...env } : process.env,
-    stdio: 'pipe',
+    stdio: ['ignore', 'pipe', 'pipe'],
     shell: true,
-    encoding: 'utf8',
-    timeout: timeoutMs,
-    maxBuffer: 64 * 1024 * 1024,
   })
-  const timedOut = r.error && r.error.code === 'ETIMEDOUT'
+  const output = { stdout: '', stderr: '' }
+  for (const name of ['stdout', 'stderr']) {
+    group.child[name].setEncoding('utf8').on('data', (chunk) => (output[name] += chunk))
+  }
+  let timer
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => resolve({ code: null, timedOut: true }), timeoutMs)
+  })
+  const { code, error, timedOut = false } = await Promise.race([group.exited, timeout])
+  clearTimeout(timer)
+  await group.stop()
   return {
-    ok: r.status === 0 && !timedOut,
+    ok: code === 0,
     timedOut,
-    out: (r.stdout || '') + (r.stderr || '') + (timedOut ? '\n[harness] build exceeded timeout' : ''),
+    out: output.stdout + output.stderr + (error ? `\n[harness] ${error.message}` : '') + (timedOut ? '\n[harness] build exceeded timeout' : ''),
   }
 }
 
@@ -46,37 +115,16 @@ export function allocatePort() {
   })
 }
 
-const ownGroup = process.platform !== 'win32'
-
 export function startServer(cmd, args, { cwd, env, shell = false, stdio = ['ignore', 'pipe', 'pipe'] } = {}) {
-  const child = spawn(cmd, args, { cwd, env, shell, stdio, detached: ownGroup })
+  const { child, stop } = spawnGroup(cmd, args, { cwd, env, shell, stdio })
   let tail = ''
   const keep = (chunk) => {
     tail = (tail + chunk).slice(-4000)
   }
   child.stdout?.on('data', keep)
   child.stderr?.on('data', keep)
-  const exited = new Promise((resolve) => child.once('exit', resolve))
-  const signal = (name) => {
-    try {
-      if (ownGroup) process.kill(-child.pid, name)
-      else spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
-    } catch (e) {
-      if (e.code !== 'ESRCH') throw e
-    }
-  }
-  return {
-    pid: child.pid,
-    output: () => tail,
-    async stop() {
-      if (child.exitCode !== null || child.signalCode !== null) return
-      signal('SIGTERM')
-      if ((await Promise.race([exited, sleep(5000).then(() => 'timeout')])) === 'timeout') {
-        signal('SIGKILL')
-        await exited
-      }
-    },
-  }
+  child.once('error', (error) => keep(error.message))
+  return { pid: child.pid, output: () => tail, stop }
 }
 
 export const COMPRESSED_ENCODINGS = ['gzip', 'br', 'zstd', 'deflate']
