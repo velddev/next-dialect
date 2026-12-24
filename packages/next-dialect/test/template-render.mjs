@@ -75,6 +75,14 @@ const reportedKeys = []
 const realConsoleError = console.error
 console.error = (line) => reportedKeys.push(line)
 const dynamicWithPrefix = await render(createElement(prefixed.default, { key: 'page', ...paramsOf('nl') }))
+const builtInKeys = await entry('page', `import { t } from 'next-dialect'\nexport default function Page() { return ['template: ', ...['constructor', 'toString', '__proto__'].map((key) => t.dynamic(key, { n: 1 }))].join('|') }\n`)
+const builtInKeysIn = {}
+for (const mode of ['production', 'development']) {
+  delete globalThis.__DIALECT_MISSING__
+  process.env.NODE_ENV = mode
+  builtInKeysIn[mode] = { ...(await render(createElement(builtInKeys.default, { key: 'page', ...paramsOf('nl') }))), reported: reportedKeys.splice(1).length }
+}
+process.env.NODE_ENV = 'production'
 console.error = realConsoleError
 
 const waits = []
@@ -85,4 +93,4 @@ globalThis.setTimeout = (run, ms, ...args) => {
 }
 const unbound = await render(templateElement('a'))
 
-console.log(JSON.stringify({ navigations, prefetches, dynamicWithPrefix, reportedKeys, unbound, waits }))
+console.log(JSON.stringify({ navigations, prefetches, dynamicWithPrefix, builtInKeysIn, reportedKeys, unbound, waits }))
