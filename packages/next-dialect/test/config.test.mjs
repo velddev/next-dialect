@@ -238,9 +238,14 @@ test('compiled settings: the server bundle gets every published setting, with no
 
 test('the URL-table runtime is compiled into URL-mode and static-export bundles only', () => {
   const compiledFor = (nextConfig, custom) => withDialect(nextConfig, { ...dialect, ...custom }).compiler.define['process.env.DIALECT_URL_TABLES']
-  assert.equal(compiledFor({}, {}), false)
-  assert.equal(compiledFor({}, { localeSource: 'url' }), true)
-  assert.equal(compiledFor({ output: 'export' }, {}), true)
+  assert.equal(compiledFor({}, {}), '')
+  assert.equal(compiledFor({}, { localeSource: 'url' }), '1')
+  assert.equal(compiledFor({ output: 'export' }, {}), '1')
+})
+
+test('client defines are strings, the only values every supported Next version accepts', () => {
+  const { define } = withDialect({}, dialect).compiler
+  for (const [name, value] of Object.entries(define)) assert.equal(typeof value, 'string', name)
 })
 
 test('compiled settings: a catalog above the app stays relative to it, and defines of the app are kept', () => {
