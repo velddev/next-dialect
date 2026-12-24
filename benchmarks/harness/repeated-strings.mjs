@@ -93,7 +93,20 @@ function routesOf(groups, pageEntries, htmlOf) {
 
 const isPage = (entry) => /\[locale\]\/(.*\/)?page$/.test(entry)
 
+function pageReader(distDir) {
+  const staticDir = path.join(distDir, 'static')
+  const [buildId, ...others] = fs.readdirSync(staticDir).filter((name) => fs.existsSync(path.join(staticDir, name, '_buildManifest.js')))
+  assert.ok(buildId && !others.length, 'one random build id per build')
+  const sameIdInEveryBuild = 'build-id'.padEnd(buildId.length, '-')
+  return (locale, page) => {
+    const html = fs.readFileSync(path.join(distDir, 'server', 'app', `${locale}${page.path ? '/' + page.path : ''}.html`), 'utf8')
+    assert.ok(html.includes(buildId), `${page.name} names its build id`)
+    return html.replaceAll(buildId, sameIdInEveryBuild)
+  }
+}
+
 function readUrlBuild(distDir) {
+  const readPage = pageReader(distDir)
   const manifest = JSON.parse(fs.readFileSync(manifestPath(distDir), 'utf8'))
   const staticFile = (rel) => fs.readFileSync(path.join(distDir, 'static', rel), 'utf8')
   const bodyAt = (address) => staticFile(address.replace(/#.*$/, '').replace('/_next/static/', ''))
@@ -113,10 +126,7 @@ function readUrlBuild(distDir) {
       return [locale, own]
     })
   )
-  const htmlOf = (page) =>
-    Object.fromEntries(
-      MEASURED_LOCALES.map((locale) => [locale, fs.readFileSync(path.join(distDir, 'server', 'app', `${locale}${page.path ? '/' + page.path : ''}.html`), 'utf8')])
-    )
+  const htmlOf = (page) => Object.fromEntries(MEASURED_LOCALES.map((locale) => [locale, readPage(locale, page)]))
   const build = { chunkKeys, code, groups: manifest.groups, routes: routesOf(manifest.groups, Object.keys(manifest.groups).filter(isPage), htmlOf) }
 
   for (const locale of MEASURED_LOCALES) {
@@ -365,7 +375,8 @@ async function measureAndReport() {
       gain: 'bytes saved against noChange over tables, code chunks that hold strings and page HTML; negative is a loss',
       repeatCost: 'compressed size of the files minus their size with the repeated strings left out; the upper limit of what deduplication can save',
       causeOrder: 'a repeated string counts once, under the first cause that applies in the listed order',
-      notCounted: 'extra runtime code a value pool would need, and response headers of extra requests; shared tables run on the runtime as it is',
+      buildId: 'the random build id in each page is replaced by a fixed one of the same length, so that every build gives the same figures',
+    notCounted: 'extra runtime code a value pool would need, and response headers of extra requests; shared tables run on the runtime as it is',
       commonTexts: 'the named share of plain messages is replaced by one of 55 generated texts in every locale',
     },
     bundlers: {},
