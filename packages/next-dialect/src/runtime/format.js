@@ -60,7 +60,7 @@ export function formatter(intl, locale, options) {
 // against the offset-adjusted value).
 export function selectChoice(node, params) {
   const v = params ? params[node.value] : undefined
-  return node.options[String(v)] || node.options.other
+  return Object.hasOwn(node.options, v) ? node.options[v] : node.options.other
 }
 
 export function pluralChoice(node, params, locale) {

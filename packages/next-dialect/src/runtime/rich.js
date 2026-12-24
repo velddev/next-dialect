@@ -14,7 +14,7 @@ function evalRich(nodes, params, locale, pound, out) {
       case 8: {
         const kids = []
         evalRich(n.children || [], params, locale, pound, kids)
-        const fn = params ? params[n.value] : undefined
+        const fn = params && Object.hasOwn(params, n.value) ? params[n.value] : undefined
         out.push(
           typeof fn === 'function' ? fn(kids.length === 1 ? kids[0] : kids) : kids
         )

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createElement, isValidElement } from 'react'
+import icu from '../src/compiler/icu.cjs'
 import { __icuRich } from '../src/runtime/rich.js'
 
 test('t.rich keeps element params in simple messages instead of stringifying them', () => {
@@ -16,3 +17,11 @@ test('t.rich keeps element params in simple messages instead of stringifying the
 test('t.rich returns plain text for simple messages without params', () => {
   assert.equal(__icuRich('Just text', undefined, 'en').props.children, 'Just text')
 })
+
+for (const name of ['constructor', 'toString']) {
+  test(`t.rich shows the text of a <${name}> tag without a handler, and calls a handler of that name`, () => {
+    const ast = JSON.stringify(icu.analyze(`<${name}>text</${name}>`, 'en').ast)
+    for (const params of [undefined, {}]) assert.deepEqual(__icuRich(ast, params, 'en').props.children, ['text'])
+    assert.equal(__icuRich(ast, { [name]: (kids) => `[${kids}]` }, 'en').props.children, '[text]')
+  })
+}
