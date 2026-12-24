@@ -7,6 +7,7 @@ import path from 'node:path'
 import catalogs_ from '../compiler/catalog.cjs'
 import icu from '../compiler/icu.cjs'
 import brokenMessages from '../compiler/broken-messages.cjs'
+import { isBuiltIn } from './fill.js'
 import { __fmt, __icu, reportMissingKey } from './format.js'
 import { __icuRich } from './rich.js'
 
@@ -163,9 +164,14 @@ function currentLocale() {
   return locale
 }
 
+function messageFor(locale, key) {
+  const messages = __compiled(locale)
+  return isBuiltIn(messages, key) ? undefined : messages[key]
+}
+
 export function t(key, params) {
   const locale = currentLocale()
-  const entry = __compiled(locale)[key]
+  const entry = messageFor(locale, key)
   if (entry == null) {
     reportMissingKey(key, locale)
     return key
@@ -175,7 +181,7 @@ export function t(key, params) {
 
 t.rich = (key, params) => {
   const locale = currentLocale()
-  const entry = __compiled(locale)[key]
+  const entry = messageFor(locale, key)
   if (entry == null) {
     reportMissingKey(key, locale)
     return key

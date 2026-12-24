@@ -7,6 +7,7 @@
 // in event handlers and plain functions.
 import { useContext } from 'react'
 import { __Ctx, clientState } from './client-state.js'
+import { isBuiltIn } from './fill.js'
 import { __fmt, __icu, reportMissingKey } from './format.js'
 import { __icuRich } from './rich.js'
 
@@ -27,7 +28,7 @@ function env() {
 
 function lookup(key, prefix = '') {
   const { locale, messages } = env()
-  const entry = messages && String(key).startsWith(prefix) ? messages[key] : undefined
+  const entry = messages && String(key).startsWith(prefix) && !isBuiltIn(messages, key) ? messages[key] : undefined
   if (typeof window === 'undefined' || process.env.NODE_ENV === 'development') {
     if (messages && entry == null) reportMissingKey(key, locale)
   }

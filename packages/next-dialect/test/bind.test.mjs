@@ -298,6 +298,31 @@ for (const { timeZone, locales } of [{ locales: ['ar', 'de'] }, { timeZone: 'Asi
   })
 }
 
+const BUILT_IN_NAMES = ['constructor', 'toString', '__proto__']
+
+for (const [i, name] of BUILT_IN_NAMES.entries()) {
+  test(`select given "${name}" picks other, unless the message declares that option`, (t) => {
+    const undeclared = '{kind, select, a {A} other {Other}}'
+    const declared = `{kind, select, a {A} ${name} {Declared} other {Other}}`
+    const ordinal = '{kind, selectordinal, one {#st} other {Other}}'
+    const locale = `xs-${i}`
+    useMessages(t, { 'xa.json': {}, [`${locale}.json`]: { undeclared, declared, ordinal } })
+    const onServer = __compiled(locale)
+    const text = (entry, kind) => {
+      const plain = __icu(entry, { kind }, 'en')
+      assert.deepEqual([__icuRich(entry, { kind }, 'en').props.children].flat().join(''), plain)
+      return plain
+    }
+    for (const compiled of [(key, message) => JSON.stringify(icu.analyze(message, 'en').ast), (key) => onServer[key]]) {
+      assert.equal(text(compiled('undeclared', undeclared), name), 'Other')
+      assert.equal(text(compiled('undeclared', undeclared), 'a'), 'A')
+      assert.equal(text(compiled('declared', declared), name), 'Declared')
+      assert.equal(text(compiled('declared', declared), 'b'), 'Other')
+      assert.equal(text(compiled('ordinal', ordinal), name), 'Other')
+    }
+  })
+}
+
 function textsInMemoryEndingWith(marker) {
   const file = path.join(process.env.DIALECT_MESSAGES, 'memory.heapsnapshot')
   v8.writeHeapSnapshot(file)

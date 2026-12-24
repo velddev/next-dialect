@@ -2,7 +2,7 @@
 // this file. Parameterized messages use __fmt. ICU messages arrive as
 // precompiled ASTs — the evaluator below walks them with native Intl, so no
 // ICU parser ever ships to a browser.
-import { __fmt } from './fill.js'
+import { __fmt, isBuiltIn } from './fill.js'
 
 export { __fmt, __lookup } from './fill.js'
 
@@ -54,7 +54,7 @@ export function formatter(intl, locale, options) {
 // against the offset-adjusted value).
 export function selectChoice(node, params) {
   const v = params ? params[node.value] : undefined
-  return node.options[String(v)] || node.options.other
+  return Object.hasOwn(node.options, v) ? node.options[v] : node.options.other
 }
 
 export function pluralChoice(node, params, locale) {
@@ -77,7 +77,7 @@ export function evalNodes(nodes, params, locale, pound) {
         out += n.value
         break
       case 1: {
-        const v = params ? params[n.value] : undefined
+        const v = params && !isBuiltIn(params, n.value) ? params[n.value] : undefined
         out += v == null ? '' : String(v)
         break
       }

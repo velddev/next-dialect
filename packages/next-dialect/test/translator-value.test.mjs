@@ -233,6 +233,16 @@ test('development browser: a missing key renders the key and is reported once pe
   assert.match(lines()[0], /MISSING_MESSAGE.*"home\.gone".*"en"/)
 })
 
+test('development browser: t.dynamic shows and reports keys named like built-in object properties as missing', async (t) => {
+  const { translate, lines } = await browserRuntime(t, 'development')
+  const keys = ['constructor', 'toString', '__proto__']
+  for (const key of keys) {
+    for (const params of [undefined, { n: 1 }]) assert.equal(translate.dynamic(key, params), key)
+  }
+  assert.equal(lines().length, keys.length)
+  keys.forEach((key, i) => assert.ok(lines()[i].includes(`MISSING_MESSAGE: no message for key "${key}"`)))
+})
+
 test('t.dynamic outside its prefix renders the key, as the compiled browser code does', async (t) => {
   const { translate } = await browserRuntime(t, 'development')
   assert.equal(translate.dynamic('other.key', undefined, 'other.'), 'Other')
