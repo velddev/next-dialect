@@ -43,7 +43,10 @@ function intersect(a, b) {
 }
 
 function messageSignature(message) {
-  const { ast } = analyze(message)
+  return signatureFromAst(analyze(message).ast)
+}
+
+function signatureFromAst(ast) {
   const params = new Map()
   const tags = new Set()
   ;(function walk(nodes) {
@@ -75,12 +78,33 @@ function renderSignature({ params, tags }) {
   return `{ params: ${paramType}; tags: ${tagType} }`
 }
 
+const renderedSignatures = new WeakMap()
+
+function signatureFor(message) {
+  const analysis = analyze(message)
+  if (!renderedSignatures.has(analysis)) {
+    renderedSignatures.set(analysis, renderSignature(signatureFromAst(analysis.ast)))
+  }
+  return renderedSignatures.get(analysis)
+}
+
 function renderDeclarations(catalog) {
   const keys = Object.keys(catalog).sort()
-  const messages = keys.map((key) => `    ${quote(key)}: ${renderSignature(messageSignature(catalog[key]))};`)
+  const aliases = new Map()
+  const signatures = keys.map((key) => signatureFor(catalog[key]))
+  const seen = new Set()
+  for (const signature of signatures) {
+    if (seen.has(signature) && !aliases.has(signature)) aliases.set(signature, `MessageSignature${aliases.size}`)
+    seen.add(signature)
+  }
+  const messages = keys.map((key, index) => {
+    const signature = signatures[index]
+    return `    ${quote(key)}: ${aliases.get(signature) || signature};`
+  })
   return [
     "import 'next-dialect'",
     '',
+    ...Array.from(aliases, ([signature, alias]) => `type ${alias} = ${signature}`),
     "declare module 'next-dialect' {",
     '  interface DialectMessages {',
     ...messages,

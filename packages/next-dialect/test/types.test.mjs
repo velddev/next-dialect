@@ -19,7 +19,7 @@ after(() => fs.rmSync(SCRATCH, { recursive: true, force: true }))
 const TYPE_CHECK_BUDGETS = [
   { keys: 500, compilerCalls: 17_000_000 },
   { keys: 1000, compilerCalls: 38_000_000 },
-  { keys: 5000, types: 220_000, instantiations: 2_200_000 },
+  { keys: 5000, types: 150_000, instantiations: 1_200_000 },
 ]
 
 process.env.DIALECT_MESSAGES_PATTERN = '{locale}/messages.json'
@@ -89,13 +89,24 @@ test('declarations list every key with its params and tags', () => {
   })
   assert.match(out, /^import 'next-dialect'\n/)
   assert.ok(out.includes(`declare module 'next-dialect' {`))
-  assert.ok(out.includes(`"home.title": { params: {}; tags: never };`))
+  assert.ok(out.includes(`type MessageSignature0 = { params: {}; tags: never }`))
+  assert.ok(out.includes(`"home.title": MessageSignature0;`))
   assert.ok(out.includes(`"home.cart.items": { params: { "count": number }; tags: never };`))
   assert.ok(out.includes(`"plan.current": { params: { "tier": "pro" | (string & {}) }; tags: never };`))
   assert.ok(out.includes(`"legal.terms": { params: { "name": string | number }; tags: "link" };`))
-  assert.ok(out.includes(`"root": { params: {}; tags: never };`))
+  assert.ok(out.includes(`"root": MessageSignature0;`))
   assert.ok(!out.includes('Namespaces'))
   assert.ok(!out.includes('next-intl'))
+})
+
+test('equal signatures share one declaration regardless of message text or key order', () => {
+  const catalog = { b: 'Hi {name}', a: 'Welcome {name}', c: '<b>{name}</b>' }
+  const out = typegen.renderDeclarations(catalog)
+  assert.equal(out, typegen.renderDeclarations({ a: catalog.a, c: catalog.c, b: catalog.b }))
+  assert.match(out, /type MessageSignature0 = { params: { "name": string \| number }; tags: never }/)
+  assert.match(out, /"a": MessageSignature0;/)
+  assert.match(out, /"b": MessageSignature0;/)
+  assert.match(out, /"c": { params: { "name": string \| number }; tags: "b" };/)
 })
 
 test('the committed type-test declarations match the fixture catalog', () => {
@@ -225,8 +236,17 @@ function largeNamespaceProgram(ts, keys) {
   for (let i = 0; i < keys; i++) {
     catalog[`big.k${i}`] = i % 2 ? `Hi {name}, {count, plural, one {# item} other {# items}} <b>${i}</b>` : `Plain ${i} {name} {count, number}`
   }
+  const calls = [TEMPLATE_USAGE]
+  if (keys === 5000) {
+    for (let i = 0; i < 40; i++) {
+      catalog[`group${i}.plain`] = 'Hi {name}'
+      catalog[`group${i}.rich`] = '<b>{count, number}</b>'
+      calls.push('t(`group' + i + '.${s}`, { name: 1 })')
+      calls.push('t.rich(`group' + i + '.${s}`, { name: 1, count: 2, b: (c) => c })')
+    }
+  }
   fs.writeFileSync(path.join(dir, 'dialect-messages.d.ts'), typegen.renderDeclarations(catalog))
-  fs.writeFileSync(path.join(dir, 'usage.ts'), TEMPLATE_USAGE)
+  fs.writeFileSync(path.join(dir, 'usage.ts'), calls.join('\n'))
   const config = {
     extends: path.join(HERE, 'types', 'tsconfig.json'),
     compilerOptions: { paths: { 'next-dialect': [PACKAGE_TYPES] } },
