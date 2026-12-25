@@ -42,6 +42,8 @@ function dialectJest(config = {}, options = {}) {
       const wrapped = [resolveTransformer(name, rootDir), transformerConfig]
       return [pattern, [require.resolve('./jest-transformer.cjs'), { transformer: wrapped, settings }]]
     }
+    const transform = Object.fromEntries(Object.entries(jestConfig.transform || JEST_DEFAULT_TRANSFORM).map(compileFirst))
+    transform['^.+\\.[cm]?js$'] ??= [require.resolve('./jest-transformer.cjs'), { settings }]
     const wrapProject = (project) => (typeof project === 'string' ? project : dialectJest(project, options)())
     return {
       ...jestConfig,
@@ -49,7 +51,7 @@ function dialectJest(config = {}, options = {}) {
       moduleNameMapper: { ...jestConfig.moduleNameMapper, ...entryFiles },
       transform: {
         [`^${PACKAGE_SOURCE}.+\\.[cm]?js$`]: require.resolve('./jest-package-transformer.cjs'),
-        ...Object.fromEntries(Object.entries(jestConfig.transform || JEST_DEFAULT_TRANSFORM).map(compileFirst)),
+        ...transform,
       },
       transformIgnorePatterns: (jestConfig.transformIgnorePatterns || JEST_DEFAULT_IGNORED).map(
         (pattern) => `^(?!${PACKAGE_SOURCE}).*?(?:${pattern})`

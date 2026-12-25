@@ -5,6 +5,9 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { __setClientState } from '../src/runtime/client-state.js'
+import { t as runtime } from '../src/runtime/t.client.js'
+import { __compiled } from '../src/runtime/t.server.js'
 import { createTranslator } from '../src/testing/translator.js'
 import { scratchParent } from './scratch.mjs'
 
@@ -72,7 +75,7 @@ for (const [name, command] of Object.entries(RUNNERS)) {
 }
 
 test('inline projects compile messages, started from another folder with a relative messages path', async () => {
-  const command = [JEST, '--runInBand', '--config', path.join(APP, 'jest.projects.config.cjs')]
+  const command = [JEST, '--maxWorkers=2', '--config', path.join(APP, 'jest.projects.config.cjs')]
   await assertPasses(appRunner('projects', command, { cwd: SCRATCH, messagesSetting: './messages' }))
 })
 
@@ -104,6 +107,41 @@ test('t.dynamic keeps to its prefix as it does in server components', (t) => {
   assert.equal(reported.mock.callCount(), 1)
 })
 
+test('computed server keys use the same entries as the runtime and leave the caller’s time zone intact', (t) => {
+  const messages = path.join(SCRATCH, 'entries')
+  fs.mkdirSync(messages)
+  const catalog = {
+    literal: '[]',
+    count: '{count, plural, one {# appel} other {# appels}}',
+    time: '{when, time, short}',
+  }
+  fs.writeFileSync(path.join(messages, 'nl.json'), JSON.stringify(catalog))
+  const env = process.env
+  globalThis.window = {}
+  process.env = {
+    ...env,
+    DIALECT_MESSAGES: messages,
+    DIALECT_MESSAGES_PATTERN: '{locale}.json',
+    DIALECT_DEFAULT: 'nl',
+    DIALECT_TIME_ZONE: 'Asia/Tokyo',
+  }
+  t.after(() => {
+    process.env = env
+    delete globalThis.window
+    __setClientState('', null)
+  })
+  t.mock.method(console, 'error', () => {})
+  __setClientState('nl', __compiled('nl'))
+  const settings = { messages, messagesPattern: '{locale}.json', locales: ['nl'], defaultLocale: 'nl', timeZone: 'Asia/Tokyo' }
+  const translate = createTranslator(JSON.stringify(settings))
+  const params = { count: 2, when: 0 }
+  const keys = [...Object.keys(catalog), 'constructor']
+  const expected = keys.map((key) => runtime(key, params))
+  process.env.DIALECT_TIME_ZONE = 'UTC'
+  assert.deepEqual(keys.map((key) => translate(key, params)), expected)
+  assert.equal(process.env.DIALECT_TIME_ZONE, 'UTC')
+})
+
 test('a message the build rejects fails the test that renders it, listing every broken message as the build does', () => {
   const messages = path.join(SCRATCH, 'broken')
   const save = (locale, catalog) => {
@@ -115,12 +153,14 @@ test('a message the build rejects fails the test that renders it, listing every 
   const translate = translatorFor(messages, '{locale}/messages.json')
   assert.equal(translate('cost'), 'Gratis')
   assert.equal(translate('html'), 'Een<br>twee')
+  const zone = process.env.DIALECT_TIME_ZONE
   assert.throws(() => translate('bye'), ({ message }) => {
     assert.match(message, /2 message\(s\) are not valid ICU/)
     assert.match(message, /nl\/messages\.json \(nl\) "bye"/)
     assert.match(message, /en\/messages\.json \(en\) "cost"/)
     return true
   })
+  assert.equal(process.env.DIALECT_TIME_ZONE, zone)
 })
 
 test('nothing an app builds imports the testing entry', () => {
