@@ -207,6 +207,16 @@ const forAnyLocale = (chunk) => chunk.replace(LOCALE_IN_URL, '~locale')
 const runtimeOfPage = (html, assetsDir) =>
   runtimePartsIn(chunkPathsIn(read(path.join(root, html))).map((chunk) => read(path.join(root, assetsDir, forAnyLocale(chunk)))).join('\n'))
 
+await test('server and client components prerender localized dates, numbers and links', () => {
+  for (const [locale, month, number] of [['en', 'January', '1,234.5'], ['nl', 'januari', '1.234,5']]) {
+    const html = read(path.join(root, '.next/server/app', locale, 'locale.html'))
+    const href = `/${locale}/plain?from=locale#top`
+    assert.ok(html.includes(`<main lang="${locale}" data-href="${href}"><h1>${month}</h1>`))
+    assert.ok(html.includes(` href="${href}"`))
+    assert.ok(html.includes(`>${number}</a>`))
+  }
+})
+
 await test('a page loads rich-text and ICU code only when one of its messages needs it', () => {
   assert.deepEqual(runtimeOfPage('.next/server/app/en/plain.html', '.next'), [])
   assert.deepEqual(runtimeOfPage('.next/server/app/en.html', '.next'), ['icu', 'rich'])
