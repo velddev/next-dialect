@@ -333,6 +333,35 @@ test('loader: turbopack server option leaves t() for the server runtime', async 
   assert.match(code, /t\('plain'\)/)
 })
 
+test('loader: production server components outside route entries skip Babel and keep their catalog dependencies', async () => {
+  const getOptions = () => ({ ...LOADER_OPTIONS, target: 'server' })
+  const { code, dependencies } = await inNodeEnv('production', () => runLoader({ getOptions, rootContext: FIXTURES }, CLIENT_SOURCE))
+  assert.equal(code, CLIENT_SOURCE)
+  assert.deepEqual(dependencies, ['en', 'nl'].map((locale) => path.join(FIXTURES, locale + '.json')))
+})
+
+test('loader: client modules share a single read of each locale including the default', async (t) => {
+  fs.mkdirSync(SCRATCH, { recursive: true })
+  const messages = fs.mkdtempSync(path.join(SCRATCH, 'catalog-'))
+  t.after(() => fs.rmSync(messages, { recursive: true, force: true }))
+  const locales = ['en', 'nl', 'de']
+  const files = locales.map((locale) => path.join(messages, locale + '.json'))
+  fs.writeFileSync(files[0], '{"plain":"Plain"}')
+  fs.writeFileSync(files[1], '{}')
+  fs.writeFileSync(files[2], '{"plain":"Hallo {name}"}')
+  const read = t.mock.method(fs, 'readFileSync')
+  const getOptions = () => ({ ...LOADER_OPTIONS, messages, locales, target: 'client' })
+  await inNodeEnv('production', async () => {
+    for (const name of ['One', 'Two']) {
+      const resourcePath = path.join(messages, name + '.tsx')
+      const source = CLIENT_SOURCE.replace("t('plain')", "t('plain', { name: 'Sam' })")
+      const { code } = await runLoader({ getOptions, resourcePath, rootContext: messages }, source)
+      assert.match(code, /__fmt/)
+    }
+  })
+  assert.deepEqual(read.mock.calls.map((call) => call.arguments[0]).filter((file) => files.includes(file)), files)
+})
+
 test('loader: its options win over the environment, for the catalog, the locales and the segment', async () => {
   withDialect({}, dialect)
   const options = {

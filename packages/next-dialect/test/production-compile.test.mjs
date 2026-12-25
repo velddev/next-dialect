@@ -344,7 +344,9 @@ for (const output of [undefined, 'export']) {
 test('the time zone check parses only messages that can hold a date or time', async (t) => {
   const lines = warnings(t)
   const analyze = t.mock.method(icu, 'analyze')
+  const loadResolved = t.mock.method(catalogs, 'loadResolved')
   await runHook(t, withDialect({}, { ...dialect('cookie'), messages: datedMessages(t) }), compiledDist(t))
+  assert.equal(loadResolved.mock.callCount(), 0)
   assert.equal(lines().length, 1)
   const parsed = analyze.mock.calls.map((call) => call.arguments[0])
   assert.equal(parsed.length, 3)

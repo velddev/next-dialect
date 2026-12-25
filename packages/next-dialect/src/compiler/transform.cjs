@@ -19,7 +19,7 @@
 // force-dynamic).
 const fs = require('node:fs')
 const path = require('node:path')
-const { loadResolved, localeFile } = require('./catalog.cjs')
+const { assertNoSentinel, loadLocale, localeFile } = require('./catalog.cjs')
 const { analyze } = require('./icu.cjs')
 const { TOK, LOCALE_TOK } = require('./tokens.cjs')
 const createTranslatorRefs = require('./translator-refs.cjs')
@@ -63,7 +63,7 @@ function getCatalog(settings) {
   const cache = catalogsForVersion(settings)
   if (!cache.defaultCatalog) {
     const { messages, messagesPattern, defaultLocale } = settings
-    cache.defaultCatalog = loadResolved(messages, defaultLocale, defaultLocale, messagesPattern)
+    cache.defaultCatalog = assertNoSentinel(loadLocale(messages, defaultLocale, messagesPattern), defaultLocale)
   }
   return cache.defaultCatalog
 }
@@ -72,21 +72,22 @@ function getLocaleCatalogs(settings) {
   const cache = catalogsForVersion(settings)
   if (!cache.localeCatalogs) {
     const { messages, messagesPattern, defaultLocale } = settings
-    cache.localeCatalogs = Object.fromEntries(
-      catalogLocales(settings).map((locale) => [locale, loadResolved(messages, locale, defaultLocale, messagesPattern)])
-    )
+    cache.localeCatalogs = catalogLocales(settings)
+      .filter((locale) => locale !== defaultLocale)
+      .map((locale) => assertNoSentinel(loadLocale(messages, locale, messagesPattern), locale))
   }
   return cache.localeCatalogs
 }
 
-const KIND_RANK = { static: 0, params: 1, icu: 2 }
+const messageKind = (message) => (/[{<]/.test(message) ? analyze(message).kind : 'static')
 
 function kindInAnyLocale(key, defaultCatalog, settings) {
-  let kind = analyze(defaultCatalog[key]).kind
-  for (const catalog of Object.values(getLocaleCatalogs(settings))) {
-    if (catalog[key] === undefined) continue
-    const other = analyze(catalog[key]).kind
-    if (KIND_RANK[other] > KIND_RANK[kind]) kind = other
+  let kind = messageKind(defaultCatalog[key])
+  for (const catalog of getLocaleCatalogs(settings)) {
+    if (kind === 'icu') break
+    if (!Object.hasOwn(catalog, key)) continue
+    const other = messageKind(catalog[key])
+    if (other !== 'static') kind = other
   }
   return kind
 }
@@ -175,6 +176,8 @@ const isLocaleSegmentRoot = (file, param) => segmentId(file, param).split('/').a
 
 module.exports = createDialectTransform
 module.exports.isSegmentEntry = isSegmentEntry
+module.exports.isServerEntry = (file, settings) =>
+  segmentEntryRe(settings.localeParam, METADATA_ENTRIES).test(file.split('\\').join('/'))
 module.exports.segmentId = segmentId
 module.exports.catalogFiles = catalogFiles
 module.exports.catalogStamp = (settings) => catalogVersion(catalogFiles(settings))

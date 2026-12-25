@@ -19,11 +19,14 @@ function loadCheckedCatalogs({ messages, locales, defaultLocale }) {
   return checked
 }
 
-function warnAboutMachineTimeZone({ messages, locales, defaultLocale, timeZone }) {
+function warnAboutMachineTimeZone(checked, { locales, defaultLocale, timeZone }) {
   if (timeZone) return
   const dated = new Set()
+  const base = checked.get(defaultLocale)
   for (const locale of locales) {
-    for (const [key, message] of Object.entries(catalogs.loadResolved(messages, locale, defaultLocale))) {
+    const own = checked.get(locale)
+    const resolved = own === base ? base : { ...base, ...own }
+    for (const [key, message] of Object.entries(resolved)) {
       if (MAY_FORMAT_DATE.test(message) && icu.analyze(message, locale).formatsDates) dated.add(key)
     }
   }
@@ -71,7 +74,7 @@ export function productionCompileHook({ localeSource, standalone, runtimeDistDir
   return async function dialectAfterProductionCompile(metadata) {
     brokenMessages.assertNoBrokenMessages({ ...settings, locales: [settings.defaultLocale, ...settings.locales] })
     const checked = loadCheckedCatalogs(settings)
-    warnAboutMachineTimeZone(settings)
+    warnAboutMachineTimeZone(checked, settings)
     if (standalone) assertRunFromApp(metadata.projectDir)
     reportMissingKeys(checked, settings)
     if (localeSource === 'url') {

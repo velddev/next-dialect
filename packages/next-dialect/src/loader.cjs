@@ -74,6 +74,7 @@ async function compile(loaderContext, source) {
     if (!options.target || (await trackableByTurbopack(loaderContext, catalog))) loaderContext.addDependency(catalog)
   }
   if (options.trackOnly) return source + babelCacheStamp(options, catalogs)
+  if (isServer && !createDialectTransform.isServerEntry(file, settings)) return source
 
   const isTs = /\.[cm]?tsx?$/.test(file)
   const isJsx = /x$/.test(file) || /\.[cm]?jsx?$/.test(file)
