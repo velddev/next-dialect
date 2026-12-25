@@ -59,21 +59,21 @@ function babelCacheStamp(options, catalogs) {
 
 module.exports = function dialectLoader(source, inputSourceMap) {
   const callback = this.async()
-  compile(this, source).then((code) => callback(null, code, inputSourceMap), callback)
+  compile(this, source, inputSourceMap).then(({ code, map }) => callback(null, code, map), callback)
 }
 
-async function compile(loaderContext, source) {
+async function compile(loaderContext, source, inputSourceMap) {
   const options = (loaderContext.getOptions && loaderContext.getOptions()) || {}
   const settings = loaderSettings(options)
   const file = loaderContext.resourcePath || ''
-  if (!createDialectTransform.mayNeedTransform(source, file, settings)) return source
+  if (!createDialectTransform.mayNeedTransform(source, file, settings)) return { code: source, map: inputSourceMap }
 
   const isServer = bundleTarget(loaderContext, options) === 'server'
   const catalogs = createDialectTransform.catalogFiles(settings)
   for (const catalog of catalogs) {
     if (!options.target || (await trackableByTurbopack(loaderContext, catalog))) loaderContext.addDependency(catalog)
   }
-  if (options.trackOnly) return source + babelCacheStamp(options, catalogs)
+  if (options.trackOnly) return { code: source + babelCacheStamp(options, catalogs), map: inputSourceMap }
 
   const isTs = /\.[cm]?tsx?$/.test(file)
   const isJsx = /x$/.test(file) || /\.[cm]?jsx?$/.test(file)
@@ -87,7 +87,8 @@ async function compile(loaderContext, source) {
     configFile: false,
     babelrc: false,
     compact: false,
-    sourceMaps: false,
+    sourceMaps: Boolean(loaderContext.sourceMap || inputSourceMap),
+    inputSourceMap: typeof inputSourceMap === 'string' ? JSON.parse(inputSourceMap) : inputSourceMap || undefined,
     // No presets: syntax is preserved and handed to SWC afterwards; this
     // pass only rewrites t(...) call sites and wraps [locale] entries.
     parserOpts: { sourceType: 'module', plugins: parserPlugins },
@@ -98,6 +99,6 @@ async function compile(loaderContext, source) {
       },
     ],
   })
-  const code = result && result.code != null ? result.code : source
-  return code + devCatalogStamp(isServer, file, settings)
+  if (result?.code == null) return { code: source, map: inputSourceMap }
+  return { code: result.code + devCatalogStamp(isServer, file, settings), map: result.map }
 }

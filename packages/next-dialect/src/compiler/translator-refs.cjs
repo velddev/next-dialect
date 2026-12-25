@@ -248,5 +248,5 @@ module.exports = function createTranslatorRefs(t) {
     return passed
   }
 
-  return { normalize, literalArguments }
+  return { normalize, literalArguments, uncast }
 }
