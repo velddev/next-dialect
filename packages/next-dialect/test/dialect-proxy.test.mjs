@@ -158,11 +158,39 @@ test('the localized asset index includes regular files only', (t) => {
   assert.equal(proxyWith()(request('/_next/static/chunks/linked.js')), undefined)
 })
 
-test('negotiated redirects and rewrites are private', () => {
+test('a shared cache keeps negotiated visits to the same URL separate', () => {
   for (const localePrefix of ['always', 'as-needed']) {
-    const response = proxyWith({ localePrefix })(request('/about'))
-    assert.match(response.headers.get('cache-control') || '', /private/)
+    const proxy = proxyWith({ localePrefix, acceptLanguage: true })
+    const cache = new Map()
+    const visit = (headers) => {
+      const req = request('/about', headers)
+      const response = cache.get(req.url) || proxy(req)
+      if (!response.headers.get('cache-control')?.includes('private')) cache.set(req.url, response)
+      return response.headers
+    }
+    const first = visit({ 'accept-language': 'en' })
+    const second = visit({ 'accept-language': 'nl' })
+    const third = visit({ cookie: 'DIALECT_LOCALE=en', 'accept-language': 'nl' })
+    const destination = localePrefix === 'always' ? 'location' : 'x-middleware-rewrite'
+    assert.equal(new URL(first.get(destination)).pathname, '/en/about')
+    assert.equal(new URL(second.get('location')).pathname, '/nl/about')
+    assert.equal(new URL(third.get(destination)).pathname, '/en/about')
+    assert.equal(cache.size, 0)
   }
+})
+
+test('long asset names and validator lists preserve locale selection', () => {
+  const proxy = proxyWith()
+  const suffix = '~nl.j'.repeat(2048)
+  assert.equal(proxy(request(LOCALIZED + suffix)), undefined)
+  const cookie = 'DIALECT_LOCALE=nl'
+  const etag = proxy(request(LOCALIZED, { cookie })).headers.get('etag')
+  const validators = 'W/"other", '.repeat(512) + 'W/' + etag
+  const response = proxy(request(LOCALIZED, { cookie, 'if-none-match': validators }))
+  assert.equal(response.status, 304)
+  assert.equal(response.headers.get('cache-control'), 'private, no-cache')
+  assert.equal(response.headers.get('vary'), 'Accept-Encoding, Cookie')
+  assert.equal(proxy(request(LOCALIZED, { 'if-none-match': validators })).status, 200)
 })
 
 test('only configured locales participate in negotiation', () => {
