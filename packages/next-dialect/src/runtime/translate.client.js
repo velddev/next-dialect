@@ -5,7 +5,7 @@
 // (locale via context, catalog via the server-populated registry). In the
 // browser the locale is invariant per document, so t needs no hooks and works
 // in event handlers and plain functions.
-import { getLocale, localeState } from './locale.client.js'
+import { currentLocale, localeState } from './locale.client.js'
 import { isBuiltIn } from './fill.js'
 import { __fmt, __icu, reportMissingKey } from './format.js'
 import { __icuRich } from './rich.js'
@@ -41,4 +41,4 @@ t.rich = (key, params) => {
 // is at build time, where the compiler inlines the bounded catalog.
 t.dynamic = (key, params, prefix) => format(lookup(key, prefix), key, params)
 
-Object.defineProperty(t, 'locale', { get: getLocale })
+Object.defineProperty(t, 'locale', { get: currentLocale })

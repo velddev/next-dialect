@@ -3,13 +3,13 @@ import assert from 'node:assert/strict'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { withDialect } from 'next-dialect/config'
-import { getLocale, localeHref } from 'next-dialect'
+import { localeHref, t as translate } from 'next-dialect'
 import { localeHref as serverHref } from '../src/runtime/t.server.js'
 import DialectProvider from '../src/runtime/provider.js'
 import { __setClientState } from '../src/runtime/client-state.js'
 
-function configure(localePrefix) {
-  const { define } = withDialect({}, { locales: ['en', 'nl', 'pt-BR'], localePrefix, types: false }).compiler
+function configure(localePrefix, localeSource = 'cookie') {
+  const { define } = withDialect({}, { locales: ['en', 'nl', 'pt-BR'], localePrefix, localeSource, types: false }).compiler
   for (const [key, value] of Object.entries(define)) process.env[key.slice('process.env.'.length)] = value
 }
 
@@ -29,8 +29,17 @@ test('localized paths replace only a complete leading locale and preserve the su
   }
 })
 
-test('as-needed omits the default locale even when switching back to it', () => {
+test('as-needed keeps an explicit switch to the default visible to the cookie proxy', () => {
   configure('as-needed')
+  const links = () => [localeHref('/news'), localeHref('/nl/news?x#y', 'en')].join(' ')
+  const render = (locale) => renderToStaticMarkup(createElement(DialectProvider, { locale }, createElement(links)))
+  assert.equal(render('en'), '/news /en/news?x#y')
+  assert.equal(render('nl'), '/nl/news /en/news?x#y')
+  assert.equal(serverHref('/nl', 'en'), '/en')
+})
+
+test('as-needed in URL mode omits the default prefix without cookie negotiation', () => {
+  configure('as-needed', 'url')
   assert.equal(localeHref('/news', 'en'), '/news')
   assert.equal(localeHref('/en/news', 'en'), '/news')
   assert.equal(localeHref('/nl/news?x#y', 'en'), '/news?x#y')
@@ -52,7 +61,7 @@ test('non-path references and unconfigured paths pass through without needing a 
 })
 
 test('client render and browser read the same bound locale without messages', (t) => {
-  const example = () => [getLocale(), localeHref('/news'), localeHref('/en/news', 'nl')].join(' ')
+  const example = () => [translate.locale, localeHref('/news'), localeHref('/en/news', 'nl')].join(' ')
   const render = (locale) => renderToStaticMarkup(createElement(DialectProvider, { locale }, createElement(example)))
   const en = render('en')
   const nl = render('nl')

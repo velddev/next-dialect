@@ -1,10 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import { getLocale, localeHref } from 'next-dialect'
+import { localeHref, t } from 'next-dialect'
 
 export default function LocaleLink() {
-  const locale = getLocale()
+  const locale = t.locale
   return (
     <Link href={localeHref('/plain?from=locale#top')} lang={locale}>
       {new Intl.NumberFormat(locale).format(1234.5)}

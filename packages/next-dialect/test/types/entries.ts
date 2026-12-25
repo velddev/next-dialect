@@ -1,4 +1,4 @@
-import { getLocale, localeHref } from 'next-dialect'
+import { localeHref, t } from 'next-dialect'
 import type { NextConfig } from 'next'
 import { NextResponse, type NextRequest } from 'next/server'
 import {
@@ -82,7 +82,7 @@ dialectVitest({ locale: 'nl' })
 
 export { jestConfig, vitestPlugin }
 
-const locale: string = getLocale()
+const locale: string = t.locale
 const currentHref: string = localeHref('/shop')
 const otherHref: string = localeHref(currentHref, 'nl')
 export { locale, currentHref, otherHref }

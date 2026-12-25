@@ -16,10 +16,10 @@ export function localeState() {
   return { locale: lang, messages: null }
 }
 
-export function getLocale() {
+export function currentLocale() {
   return localeState().locale
 }
 
 export function localeHref(href, locale) {
-  return hrefForLocale(href, locale, getLocale)
+  return hrefForLocale(href, locale, currentLocale)
 }

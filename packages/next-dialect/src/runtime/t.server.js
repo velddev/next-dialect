@@ -165,8 +165,6 @@ function currentLocale() {
   return locale
 }
 
-export { currentLocale as getLocale }
-
 export function localeHref(href, locale) {
   return hrefForLocale(href, locale, currentLocale)
 }
