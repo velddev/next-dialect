@@ -14,7 +14,7 @@ const { getBabel } = require('./compiler/babel.cjs')
 const createDialectTransform = require('./compiler/transform.cjs')
 const { babelStamp } = require('./compiler/babel-stamp.cjs')
 
-const COMPUTED_LOAD = /\b(?:import|require)\s*(?:\?\.)?\s*\((?!\s*(?:'[^']*'|"[^"]*")\s*\))/
+const COMPUTED_LOAD = /(?<!\.)\b(?:import|require)\s*(?:\?\.)?\s*\((?!\s*(?:'[^']*'|"[^"]*")\s*\))/
 const BROWSER_LAYERS = new Set(['app-pages-browser', 'client', 'pages-dir-browser'])
 
 function loaderSettings({ target, trackOnly, compilerFingerprint, messages, ...settings }) {
@@ -86,14 +86,15 @@ async function compile(loaderContext, source, inputSourceMap) {
   if (isTs) parserPlugins.push('typescript')
   if (isJsx || /\.tsx$/.test(file)) parserPlugins.push('jsx')
 
-  const result = getBabel().transformSync(source, {
+  const priorMap = checkOnly ? false : inputSourceMap || undefined
+  const transformOptions = {
     filename: file,
     configFile: false,
     babelrc: false,
     compact: false,
     code: !checkOnly,
-    sourceMaps: Boolean(loaderContext.sourceMap || inputSourceMap),
-    inputSourceMap: typeof inputSourceMap === 'string' ? JSON.parse(inputSourceMap) : inputSourceMap || undefined,
+    sourceMaps: !checkOnly && Boolean(loaderContext.sourceMap || inputSourceMap),
+    inputSourceMap: typeof priorMap === 'string' ? JSON.parse(priorMap) : priorMap,
     // No presets: syntax is preserved and handed to SWC afterwards; this
     // pass only rewrites t(...) call sites and wraps [locale] entries.
     parserOpts: { sourceType: 'module', plugins: parserPlugins },
@@ -103,7 +104,14 @@ async function compile(loaderContext, source, inputSourceMap) {
         return createDialectTransform(api, { isServer, filename: file, settings })
       },
     ],
-  })
+  }
+  let result
+  try {
+    result = getBabel().transformSync(source, transformOptions)
+  } catch (error) {
+    if (!checkOnly || error.code === 'NEXT_DIALECT_MODULE_LOAD') throw error
+    return { code: source, map: inputSourceMap }
+  }
   if (result?.code == null) return { code: source, map: inputSourceMap }
   return { code: result.code + devCatalogStamp(isServer, file, settings), map: result.map }
 }

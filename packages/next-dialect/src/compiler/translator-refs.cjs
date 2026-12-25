@@ -243,7 +243,7 @@ module.exports = function createTranslatorRefs(t) {
   }
 
   function literalArguments(identifierPath) {
-    const passed = argumentsPassedTo(identifierPath.scope.getBinding(identifierPath.node.name))
+    const passed = argumentsPassedTo(identifierPath.scope.getBinding(identifierPath.node.name))?.map(uncast)
     if (!passed || !passed.every((arg) => arg.isStringLiteral())) return null
     return passed
   }

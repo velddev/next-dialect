@@ -342,13 +342,31 @@ test('loader: computed browser imports cannot bypass compilation by splitting th
   assert.deepEqual(dependencies, [])
 })
 
+test('loader: unrelated computed loads preserve incompatible syntax and input maps', async () => {
+  process.env.NODE_ENV = 'production'
+  const context = {
+    resourcePath: '/app/widget.cjs',
+    sourceMap: true,
+    getOptions: () => ({ ...LOADER_OPTIONS, target: 'client' }),
+  }
+  for (const [source, input] of [
+    ['if (enabled) return require(name)', undefined],
+    ['module.exports = require(name)', 'opaque map'],
+  ]) {
+    const { code, map, dependencies } = await runLoader(context, source, input)
+    assert.equal(code, source)
+    assert.equal(map, input)
+    assert.deepEqual(dependencies, [])
+  }
+})
+
 test('loader: a translated call maps through formatting and an earlier transform', async () => {
   const { SourceMap } = await import('node:module')
   process.env.NODE_ENV = 'production'
   const context = { sourceMap: true, getOptions: () => ({ ...dialect, defaultLocale: 'en', localeParam: 'locale', target: 'client' }) }
   const source = CLIENT_SOURCE.replace("t('plain')", "[\n  t('plain')\n]")
   const input = { version: 3, sources: ['Widget.tsx'], names: [], mappings: 'AAAA;AACA;AACA;AACA;AAKA' }
-  for (const [prior, expectedLine] of [[undefined, 5], [input, 9]]) {
+  for (const [prior, expectedLine] of [[undefined, 5], ['', 5], [input, 9]]) {
     const { code, map } = await runLoader(context, source, prior)
     const lines = code.split('\n')
     const line = lines.findIndex((text) => text.includes('plain'))

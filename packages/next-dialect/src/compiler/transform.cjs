@@ -437,14 +437,17 @@ function createDialectTransform(api, options = {}) {
     const specifier = translatorRefs.uncast(source)
     const { confident, value } = specifier.evaluate()
     if (confident && value === PKG) {
-      throw source.buildCodeFrameError(
+      const error = source.buildCodeFrameError(
         "[next-dialect] Use a static import from 'next-dialect' in browser code so translations can be compiled."
       )
+      error.code = 'NEXT_DIALECT_MODULE_LOAD'
+      throw error
     }
   }
 
   // Resolves the key argument to { expr, kinds } or throws with guidance.
-  function resolveKey(callPath, state, keyArg, catalog, calleeLabel) {
+  function resolveKey(callPath, state, keyPath, catalog, calleeLabel) {
+    let keyArg = keyPath.node
     const assertKnown = (path, key) => {
       if (catalog[key] !== undefined) return
       throw path.buildCodeFrameError(
@@ -494,7 +497,7 @@ function createDialectTransform(api, options = {}) {
       }
     }
 
-    const passedKeys = t.isIdentifier(keyArg) && translatorRefs.literalArguments(callPath.get('arguments.0'))
+    const passedKeys = t.isIdentifier(keyArg) && translatorRefs.literalArguments(keyPath)
     if (passedKeys) {
       for (const arg of passedKeys) assertKnown(arg, arg.node.value)
       const entries = [...new Set(passedKeys.map((arg) => arg.node.value))]
@@ -571,14 +574,14 @@ function createDialectTransform(api, options = {}) {
             `[next-dialect] ${mode === 'plain' ? 't' : 't.' + mode} expects a key and optional params${mode === 'dynamic' ? ' and prefix' : ''}. Pass arguments without spreads.`
           )
         }
-        const keyArg = translatorRefs.uncast(callPath.get('arguments.0')).node
+        const keyPath = translatorRefs.uncast(callPath.get('arguments.0'))
         const paramsArg = node.arguments[1]
         const params = paramsArg || t.unaryExpression('void', t.numericLiteral(0))
 
         // t.rich: always routed through the rich evaluator, which returns
         // React children so tag callbacks can wrap them.
         if (mode === 'rich') {
-          const { expr } = resolveKey(callPath, state, keyArg, catalog, 't.rich')
+          const { expr } = resolveKey(callPath, state, keyPath, catalog, 't.rich')
           const rich = ensureImport(callPath, state, '__icuRich', '__dialect_rich', PKG + '/rich')
           replaceExpression(
             callPath,
@@ -616,13 +619,13 @@ function createDialectTransform(api, options = {}) {
             callPath,
             prefixAtRuntime
               ? formatWithinPrefix(callPath, state, table, icu)
-              : t.callExpression(icu, [lookupOrKey(callPath, state, table, keyArg), params, t.stringLiteral(LOCALE_TOK)])
+              : t.callExpression(icu, [lookupOrKey(callPath, state, table, keyPath.node), params, t.stringLiteral(LOCALE_TOK)])
           )
           return
         }
 
         // plain t(): emit the cheapest runtime the message kinds allow.
-        const { expr, kinds } = resolveKey(callPath, state, keyArg, catalog, 't()')
+        const { expr, kinds } = resolveKey(callPath, state, keyPath, catalog, 't()')
         if (kinds.includes('icu')) {
           const icu = ensureImport(callPath, state, '__icu', '__dialect_icu', PKG + '/format')
           replaceExpression(

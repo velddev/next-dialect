@@ -134,6 +134,10 @@ const COMPILED = {
     "const label = (translate, key) => translate(key)\nexport const out = [label(t, 'home.title'), label(t, 'home.onlyEn')]",
     ['Welkom', 'English only'],
   ],
+  'a helper with assertions on its key and literal argument': [
+    "const label = (key: string) => t(key as any)\nexport const out = label('home.title' as const)",
+    'Welkom',
+  ],
   'a helper that closes over t, called with literal keys': [
     "const label = (key) => t(key)\nexport const out = [label('home.title'), label('home.onlyEn')]",
     ['Welkom', 'English only'],
