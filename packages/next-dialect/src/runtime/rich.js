@@ -5,20 +5,17 @@
 //   t.rich('legal.terms', { link: (c) => <a href="/terms">{c}</a> })
 //
 // Only pulled into a bundle when t.rich is actually used.
-import { createElement, Fragment } from 'react'
-import { isBuiltIn } from './fill.js'
+import { cloneElement, createElement, Fragment, isValidElement } from 'react'
+import { argument } from './fill.js'
 import { evalNodes, parseAst, pluralChoice, selectChoice } from './format.js'
 
-function evalRich(nodes, params, locale, pound, out) {
+function evalRich(nodes, params, locale, pound, out = []) {
   for (const n of nodes) {
     switch (n.type) {
       case 8: {
-        const kids = []
-        evalRich(n.children || [], params, locale, pound, kids)
-        const fn = params && !isBuiltIn(params, n.value) ? params[n.value] : undefined
-        out.push(
-          typeof fn === 'function' ? fn(kids.length === 1 ? kids[0] : kids) : kids
-        )
+        const kids = evalRich(n.children, params, locale, pound)
+        const fn = argument(params, n.value)
+        out.push(typeof fn === 'function' ? fn(kids.flat().reduce(mergeText, [])) : kids)
         break
       }
       case 5: {
@@ -33,8 +30,7 @@ function evalRich(nodes, params, locale, pound, out) {
       }
       case 1: {
         // A parameter may itself be a React node in rich messages.
-        const v = params && !isBuiltIn(params, n.value) ? params[n.value] : undefined
-        out.push(v == null ? '' : typeof v === 'object' ? v : String(v))
+        out.push(richArgument(params, n.value))
         break
       }
       default:
@@ -44,22 +40,30 @@ function evalRich(nodes, params, locale, pound, out) {
   return out
 }
 
+function mergeText(chunks, value) {
+  const last = chunks.length - 1
+  if (typeof value === 'string' && typeof chunks[last] === 'string') chunks[last] += value
+  else chunks.push(isValidElement(value) && value.key == null ? cloneElement(value, { key: chunks.length }) : value)
+  return chunks
+}
+
+function richArgument(params, name, missing) {
+  const v = argument(params, name, missing)
+  return typeof v === 'object' || v === true ? v : String(v)
+}
+
 function substituteSimple(pattern, params) {
   if (!params) return [pattern]
-  return pattern.split(/(\{\w+\})/).map((piece, i) => {
-    if (i % 2 === 0) return piece
-    const name = piece.slice(1, -1)
-    if (!(name in params) || isBuiltIn(params, name)) return piece
-    const v = params[name] ?? ''
-    return typeof v === 'object' ? v : String(v)
-  })
+  return pattern.split(/(\{\w+\})/).flatMap((piece, i) =>
+    i % 2 ? [richArgument(params, piece.slice(1, -1), piece)] : piece ? [piece] : []
+  )
 }
 
 export function __icuRich(serialized, params, locale) {
   if (serialized == null) return null
-  const ast = Array.isArray(serialized) ? serialized : parseAst(serialized)
-  if (!ast) return createElement(Fragment, null, ...substituteSimple(serialized, params))
-  const nodes = evalRich(ast, params, locale, undefined, [])
+  const ast = parseAst(serialized)
+  const nodes = ast ? evalRich(ast, params, locale) : substituteSimple(serialized, params)
+  if (nodes.length === 1 && nodes[0] === true) return 'true'
   // Spread as children args so React treats them as static children and
   // does not ask for keys.
   return createElement(Fragment, null, ...nodes)
