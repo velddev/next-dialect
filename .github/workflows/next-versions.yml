@@ -1,6 +1,10 @@
 name: Next.js compatibility
 
 on:
+  pull_request:
+    paths:
+      - .github/workflows/next-versions.yml
+      - examples/shared/next-versions.mjs
   workflow_dispatch:
   schedule:
     - cron: '23 5 * * 1'
@@ -11,6 +15,7 @@ permissions:
 jobs:
   versions:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       releases: ${{ steps.matrix.outputs.releases }}
     steps:
@@ -28,6 +33,7 @@ jobs:
   examples:
     needs: versions
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     name: Next ${{ matrix.release.version }} • ${{ matrix.bundler }}
     continue-on-error: ${{ matrix.release.canary }}
     strategy:

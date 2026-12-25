@@ -66,7 +66,7 @@ function prepare(dir, version) {
   }
   dependencies['next-dialect'] = 'file:packages/next-dialect'
   write('package.json', { private: true, dependencies })
-  execFileSync('npm', ['install', '--install-links', '--no-bin-links', '--legacy-peer-deps', '--ignore-scripts', '--no-audit', '--no-fund'], {
+  execFileSync('npm', ['install', '--include=optional', '--install-links', '--no-bin-links', '--legacy-peer-deps', '--ignore-scripts', '--no-audit', '--no-fund'], {
     cwd: dir, stdio: 'inherit',
   })
   assert.equal(read('node_modules/next/package.json').version, version)
@@ -80,12 +80,18 @@ async function check(version, bundler) {
   const dir = mkdtempSync(path.join(scratch, 'next-'))
   const cwd = process.cwd()
   try {
+    console.log(`Next ${version} ${bundler} all examples: prepare scratch copy and install dependencies`)
     prepare(dir, version)
     for (const [app, builds] of Object.entries(apps)) {
       process.chdir(path.join(dir, 'examples', app))
       const label = `Next ${version} ${bundler} ${app}`
-      console.log(label)
-      const result = await runSteps([...builds.map(build => build + ' -- --' + bundler), 'test:http'])
+      const steps = [...builds.map(build => build + ' -- --' + bundler), 'test:http']
+      let result = 0
+      for (const step of steps) {
+        console.log(label, step)
+        result = await runSteps([step])
+        if (result) break
+      }
       console.log(label, result ? 'FAIL' : 'PASS')
       if (result) process.exitCode = 1
     }
