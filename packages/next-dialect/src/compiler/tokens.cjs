@@ -39,7 +39,7 @@ function hasTokens(content) {
 // everything else is emitted as the message text.
 function resolveToken(key, { catalog, locale }) {
   if (key === LOCALE_KEY) return { value: locale }
-  const msg = catalog[key]
+  const msg = Object.hasOwn(catalog, key) ? catalog[key] : undefined
   if (msg === undefined) return { error: `unknown message key "${key}"` }
   const { kind, ast, text } = analyze(msg, locale)
   return { value: kind === 'icu' ? JSON.stringify(ast) : text }

@@ -325,3 +325,9 @@ test('production browser on webpack: the missing-key report is an unused export,
   assert.ok(usedExports.includes('__icu'))
   assert.ok(!usedExports.includes('reportMissingKey'))
 })
+
+test('unknown literal keys use the same diagnostic for built-in names', () => {
+  for (const key of ['constructor', 'toString', '__proto__']) {
+    assert.throws(() => compile(IMPORT + `t('${key}')`), /Unknown message key/)
+  }
+})

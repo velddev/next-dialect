@@ -424,7 +424,7 @@ function createDialectTransform(api, options = {}) {
   // Resolves the key argument to { expr, kinds } or throws with guidance.
   function resolveKey(callPath, state, keyArg, catalog, calleeLabel) {
     const assertKnown = (path, key) => {
-      if (catalog[key] !== undefined) return
+      if (Object.hasOwn(catalog, key)) return
       throw path.buildCodeFrameError(
         `[next-dialect] Unknown message key "${key}" (checked the default-locale catalog with fallbacks resolved).`
       )

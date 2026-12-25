@@ -96,7 +96,7 @@ function loadResolved(messagesDir, locale, defaultLocale, pattern) {
 // Keys that fell back to the default locale — surfaced as a build report so
 // build-time fallback resolution does not mean silent invisibility.
 function missingKeys(own, base) {
-  return Object.keys(base).filter((k) => own[k] === undefined)
+  return Object.keys(base).filter((k) => !Object.hasOwn(own, k) || own[k] === undefined)
 }
 
 module.exports = {

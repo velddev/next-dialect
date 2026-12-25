@@ -150,3 +150,48 @@ test('assets below a path assetPrefix are served like any other, never redirecte
     withDialect({}, { locales: ['en', 'nl'], messages: FIXTURES, types: false })
   }
 })
+
+test('the localized asset index includes regular files only', (t) => {
+  const link = path.join(dir, '.next/static/chunks/linked.js')
+  fs.symlinkSync(path.join(dir, 'package.json'), link)
+  t.after(() => fs.unlinkSync(link))
+  assert.equal(proxyWith()(request('/_next/static/chunks/linked.js')), undefined)
+})
+
+test('negotiated redirects and rewrites are private', () => {
+  for (const localePrefix of ['always', 'as-needed']) {
+    const response = proxyWith({ localePrefix })(request('/about'))
+    assert.match(response.headers.get('cache-control') || '', /private/)
+  }
+})
+
+test('only configured locales participate in negotiation', () => {
+  const proxy = proxyWith()
+  for (const name of ['__proto__', 'toString', 'constructor', 'x'.repeat(8192)]) {
+    const headers = { cookie: 'DIALECT_LOCALE=' + name, 'accept-language': name + ',nl' }
+    assert.equal(new URL(proxy(request('/about', headers)).headers.get('location')).pathname, '/nl/about')
+  }
+})
+
+test('a cached asset name still requires a regular file on first render', (t) => {
+  const file = path.join(dir, '.next/static/chunks/updated.js')
+  fs.writeFileSync(file, TOKEN)
+  t.after(() => fs.unlinkSync(file))
+  const proxy = proxyWith()
+  proxy(request(SHARED))
+  fs.unlinkSync(file)
+  fs.symlinkSync(path.join(dir, 'package.json'), file)
+  assert.equal(proxy(request('/_next/static/chunks/updated.js')), undefined)
+})
+
+test('indexed directories stay under the static root', (t) => {
+  const folder = path.join(dir, '.next/static/updated')
+  fs.mkdirSync(folder)
+  fs.writeFileSync(path.join(folder, 'file.js'), TOKEN)
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }))
+  const proxy = proxyWith()
+  proxy(request(SHARED))
+  fs.rmSync(folder, { recursive: true })
+  fs.symlinkSync(path.join(dir, '.next/static-sibling'), folder, 'dir')
+  assert.equal(proxy(request('/_next/static/updated/file.js')), undefined)
+})

@@ -235,3 +235,29 @@ test('catalog content containing the sentinel is rejected, not silently mangled'
   )
   assert.doesNotThrow(() => catalogs.assertNoSentinel({ ok: 'clean text' }, 'xx'))
 })
+
+test('unknown tokens use own catalog keys', () => {
+  for (const name of ['constructor', 'toString', '__proto__']) {
+    assert.equal(tokens.replaceTokens(TOK(name), { catalog: {}, locale: 'en' }).errors.length, 1)
+  }
+})
+
+test('script literals preserve separators, control characters and unpaired surrogates', () => {
+  const value = '\u2028\u2029\0\n\r\t\ud800x\udfff<!--</script>'
+  const escaped = tokens.jsEscape(value)
+  assert.ok(!escaped.includes('<'))
+  assert.equal(JSON.parse('"' + escaped + '"'), value)
+  for (const marker of ['\\x01', '\\u0001']) {
+    assert.throws(() => catalogs.assertNoSentinel({ text: marker + 'plain' + marker }, 'en'), /sentinel/)
+  }
+})
+
+test('deeply nested tags are analyzed or diagnosed without throwing', () => {
+  const result = icu.analyze('<b>'.repeat(10000) + 'text' + '</b>'.repeat(10000), 'en')
+  assert.ok(result.ast || result.problem)
+})
+
+test('fallback reporting counts only own messages', () => {
+  const base = { constructor: 'a', toString: 'b', ['__proto__']: 'c' }
+  assert.deepEqual(catalogs.missingKeys({}, base), Object.keys(base))
+})
