@@ -300,6 +300,14 @@ test('t.dynamic keeps to its prefix in compiled code, also when the prefix is on
   assert.equal(dynamic('home.title', 'undefined'), 'Welkom')
 })
 
+test('production browser: an uncompiled translator without a catalog cannot render raw keys', async (t) => {
+  const { translate } = await browserRuntime(t, 'production')
+  __setClientState('en', null)
+  for (const call of [translate, translate.rich, translate.dynamic]) {
+    assert.throws(() => call('home.title'), /Uncompiled browser translation.*static import/)
+  }
+})
+
 test('production browser: nothing is logged', async (t) => {
   const { translate, lines } = await browserRuntime(t, 'production')
   assert.equal(translate('home.gone'), 'home.gone')

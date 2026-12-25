@@ -329,6 +329,19 @@ test('loader: turbopack options pick the client bundle and keep TS syntax for SW
   assert.deepEqual(dependencies, [path.join(FIXTURES, 'en.json'), path.join(FIXTURES, 'nl.json')])
 })
 
+test('loader: computed browser imports cannot bypass compilation by splitting the package name', async () => {
+  process.env.NODE_ENV = 'production'
+  const context = { getOptions: () => ({ ...LOADER_OPTIONS, target: 'client' }) }
+  for (const load of ["require('next-' + 'dialect')", "import(`next-${part}`)", "require(name)"]) {
+    const source = `const part = 'dialect', name = 'next-' + part; const { t } = await ${load}`
+    await assert.rejects(runLoader(context, source), /Use a static import/)
+  }
+  const other = "const name = 'other'; const data = await import(name)"
+  const { code, dependencies } = await runLoader(context, other)
+  assert.equal(code, other)
+  assert.deepEqual(dependencies, [])
+})
+
 test('loader: a translated call maps through formatting and an earlier transform', async () => {
   const { SourceMap } = await import('node:module')
   process.env.NODE_ENV = 'production'

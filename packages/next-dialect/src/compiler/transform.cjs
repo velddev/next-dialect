@@ -434,11 +434,9 @@ function createDialectTransform(api, options = {}) {
 
   function checkModuleLoad(source) {
     if (!source.node) return
-    const specifier = translatorRefs.uncast(source).node
-    if (
-      t.isStringLiteral(specifier, { value: PKG }) ||
-      (t.isTemplateLiteral(specifier) && !specifier.expressions.length && specifier.quasis[0].value.cooked === PKG)
-    ) {
+    const specifier = translatorRefs.uncast(source)
+    const { confident, value } = specifier.evaluate()
+    if (confident && value === PKG) {
       throw source.buildCodeFrameError(
         "[next-dialect] Use a static import from 'next-dialect' in browser code so translations can be compiled."
       )

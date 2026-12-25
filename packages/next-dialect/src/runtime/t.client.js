@@ -28,6 +28,9 @@ function env() {
 
 function lookup(key, prefix = '') {
   const { locale, messages } = env()
+  if (process.env.NODE_ENV === 'production' && typeof window !== 'undefined' && !messages) {
+    throw new Error("[next-dialect] Uncompiled browser translation. Use a static import from 'next-dialect'.")
+  }
   const entry = messages && String(key).startsWith(prefix) && !isBuiltIn(messages, key) ? messages[key] : undefined
   if (typeof window === 'undefined' || process.env.NODE_ENV === 'development') {
     if (messages && entry == null) reportMissingKey(key, locale)

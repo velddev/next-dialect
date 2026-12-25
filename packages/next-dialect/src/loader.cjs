@@ -14,6 +14,7 @@ const { getBabel } = require('./compiler/babel.cjs')
 const createDialectTransform = require('./compiler/transform.cjs')
 const { babelStamp } = require('./compiler/babel-stamp.cjs')
 
+const COMPUTED_LOAD = /\b(?:import|require)\s*(?:\?\.)?\s*\((?!\s*(?:'[^']*'|"[^"]*")\s*\))/
 const BROWSER_LAYERS = new Set(['app-pages-browser', 'client', 'pages-dir-browser'])
 
 function loaderSettings({ target, trackOnly, compilerFingerprint, messages, ...settings }) {
@@ -66,14 +67,17 @@ async function compile(loaderContext, source, inputSourceMap) {
   const options = (loaderContext.getOptions && loaderContext.getOptions()) || {}
   const settings = loaderSettings(options)
   const file = loaderContext.resourcePath || ''
-  if (!createDialectTransform.mayNeedTransform(source, file, settings)) return { code: source, map: inputSourceMap }
-
   const isServer = bundleTarget(loaderContext, options) === 'server'
-  const catalogs = createDialectTransform.catalogFiles(settings)
+  const checkOnly = !createDialectTransform.mayNeedTransform(source, file, settings)
+  if (checkOnly && (isServer || process.env.NODE_ENV !== 'production' || !COMPUTED_LOAD.test(source))) {
+    return { code: source, map: inputSourceMap }
+  }
+
+  const catalogs = checkOnly ? [] : createDialectTransform.catalogFiles(settings)
   for (const catalog of catalogs) {
     if (!options.target || (await trackableByTurbopack(loaderContext, catalog))) loaderContext.addDependency(catalog)
   }
-  if (options.trackOnly) return { code: source + babelCacheStamp(options, catalogs), map: inputSourceMap }
+  if (!checkOnly && options.trackOnly) return { code: source + babelCacheStamp(options, catalogs), map: inputSourceMap }
 
   const isTs = /\.[cm]?tsx?$/.test(file)
   const isJsx = /x$/.test(file) || /\.[cm]?jsx?$/.test(file)
@@ -87,6 +91,7 @@ async function compile(loaderContext, source, inputSourceMap) {
     configFile: false,
     babelrc: false,
     compact: false,
+    code: !checkOnly,
     sourceMaps: Boolean(loaderContext.sourceMap || inputSourceMap),
     inputSourceMap: typeof inputSourceMap === 'string' ? JSON.parse(inputSourceMap) : inputSourceMap || undefined,
     // No presets: syntax is preserved and handed to SWC afterwards; this
