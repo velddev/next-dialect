@@ -160,7 +160,7 @@ const urlProxy = createUrlLocaleProxy(routing)
 const intlProxy = (options) => createMiddleware({ ...options, localeCookie: { name: 'DIALECT_LOCALE' } })
 const target = (response) => response.headers.get('location') ?? response.headers.get('x-middleware-rewrite')
 
-for (const localePrefix of ['always', 'as-needed', 'never']) {
+for (const localePrefix of ['always', 'as-needed']) {
   const options = { ...routing, localePrefix }
   const proxy = createDialectProxy(options)
   const intl = intlProxy(options)
@@ -180,15 +180,14 @@ for (const localePrefix of ['always', 'as-needed', 'never']) {
           headers: { cookie: 'DIALECT_LOCALE=nl', 'accept-language': 'en', 'x-forwarded-host': 'edge.example' },
         })
         assert.equal(target(proxy(root)), address('/nl'))
-        const intlRoot = localePrefix === 'never' && !basePath ? address('/nl').replace('/?', '?') : address('/nl')
-        assert.equal(target(intl(root)), intlRoot)
+        assert.equal(target(intl(root)), address('/nl'))
         const page = '/english/caf%C3%A9%2Ftea'
         for (const locale of ['en', 'pt-BR']) {
           const req = new NextRequest(address(page), {
             nextConfig: { basePath, trailingSlash },
             headers: { 'accept-language': locale },
           })
-          const rewrite = localePrefix === 'never' || (localePrefix === 'as-needed' && locale === 'en')
+          const rewrite = localePrefix === 'as-needed' && locale === 'en'
           const response = proxy(req)
           const upstream = intl(req)
           assert.equal(response.status, rewrite ? 200 : 307)
@@ -196,7 +195,7 @@ for (const localePrefix of ['always', 'as-needed', 'never']) {
           assert.equal(target(response), address('/' + locale + page))
           assert.equal(target(response), target(upstream))
           assert.equal(response.headers.get('vary'), 'Cookie, Accept-Language')
-          assert.equal(response.headers.get('cache-control'), 'private, no-store')
+          assert.equal(response.headers.get('cache-control'), null)
           assert.equal(response.cookies.get('DIALECT_LOCALE').value, locale)
           const before = [...upstream.headers]
           assert.equal(await urlProxy(req, Promise.resolve(upstream)), upstream)
@@ -244,11 +243,12 @@ for (const localePrefix of ['always', 'as-needed', 'never']) {
           method, headers: { cookie: 'DIALECT_LOCALE=stale', ...headers },
         })
         const response = proxy(req)
-        const strip = localePrefix === 'never' || (localePrefix === 'as-needed' && locale === 'en')
-        assert.equal(response.status, strip && localePrefix === 'as-needed' ? 308 : strip || prefix !== locale ? 307 : 200)
+        const strip = localePrefix === 'as-needed' && locale === 'en'
+        assert.equal(response.status, strip ? 308 : prefix !== locale ? 307 : 200)
         assert.equal(target(response), strip ? origin + rest : prefix !== locale ? origin + '/' + locale + rest : null)
         assert.equal(response.cookies.get('DIALECT_LOCALE').value, locale)
         assert.equal(response.headers.get('vary'), null)
+        assert.equal(response.headers.get('cache-control'), null)
         assert.equal(urlProxy(req).headers.get('content-language'), locale)
         const upstream = intl(req)
         assert.equal(upstream.cookies.get('DIALECT_LOCALE').value, locale)
@@ -265,20 +265,29 @@ for (const localePrefix of ['always', 'as-needed', 'never']) {
     }
   })
 
-  test(`${localePrefix} preserves data requests and skips non-page routes`, () => {
+  test(`${localePrefix} preserves data requests and skips API and Next internals`, () => {
     const nextConfig = { basePath: '/store' }
     const req = new NextRequest(origin + '/store/_next/data/id/shop.json?a=1', { nextConfig })
     const response = proxy(req)
     assert.equal(target(response), origin + '/store/_next/data/id/en/shop.json?a=1')
     assert.equal(target(intl(req)), origin + '/store/en/shop?a=1')
     assert.equal(urlProxy(req, response).headers.get('content-language'), localePrefix === 'always' ? null : 'en')
-    for (const path of ['/api', '/api/news', '/_next/image', '/robots.txt', '/sitemap.xml', '/images/logo.svg', '/favicon.ico']) {
-      const resource = new NextRequest(origin + '/store' + path, { nextConfig })
+    for (const path of ['/api', '/api/news', '/_next/webpack-hmr']) {
+      const resource = new NextRequest(origin + '/store' + path, {
+        nextConfig, method: path.startsWith('/api') ? 'POST' : 'GET',
+      })
       assert.equal(proxy(resource), undefined)
       assert.equal(urlProxy.localeOf(resource), null)
       assert.ok(target(intl(resource)))
     }
-    assert.ok(proxy(new NextRequest(origin + '/apiary/v1.2')))
+  })
+
+  test(`${localePrefix} localizes dotted paths that the app matcher sends through`, () => {
+    for (const path of ['/docs/next.js', '/blog/node.js', '/apiary/v1.2', '/robots.txt', '/sitemap.xml', '/images/logo.svg']) {
+      const req = new NextRequest(origin + path)
+      assert.equal(target(proxy(req)), origin + '/en' + path)
+      assert.equal(target(intl(req)), origin + '/en' + path)
+    }
   })
 }
 
@@ -327,5 +336,44 @@ test('language negotiation uses likely scripts and regions like next-intl regard
       assert.equal(target(intlProxy(options)(req)), address, language)
       assert.equal(target(createDialectProxy(options)(req)), address, language)
     }
+  }
+})
+
+test('URL proxy follows a next-intl never rewrite under the app base path', () => {
+  const req = new NextRequest(origin + '/store/docs/next.js?x=1', {
+    nextConfig: { basePath: '/store' },
+    headers: { 'accept-language': 'nl' },
+  })
+  const upstream = intlProxy({ ...routing, localePrefix: 'never' })(req)
+  assert.equal(target(upstream), origin + '/store/nl/docs/next.js?x=1')
+  assert.equal(urlProxy(req, upstream), upstream)
+  assert.equal(upstream.headers.get('content-language'), 'nl')
+})
+
+test('a static prefixed page keeps its cache headers when the proxy remembers the locale', (t) => {
+  const headers = { 'cache-control': 'public, s-maxage=3600', vary: 'RSC' }
+  const page = NextResponse.next({ headers })
+  t.mock.method(NextResponse, 'next', () => page)
+  const response = createDialectProxy(routing)(new NextRequest(origin + '/nl/docs/next.js'))
+  assert.equal(response, page)
+  assert.equal(response.cookies.get('DIALECT_LOCALE').value, 'nl')
+  assert.equal(response.headers.get('cache-control'), headers['cache-control'])
+  assert.equal(response.headers.get('vary'), headers.vary)
+})
+
+test('negotiated redirects and rewrites append to existing Vary and preserve cache policy', (t) => {
+  for (const method of ['redirect', 'rewrite']) {
+    const original = NextResponse[method]
+    t.mock.method(NextResponse, method, (...args) => {
+      const response = original(...args)
+      response.headers.set('vary', 'RSC, Accept-Encoding')
+      response.headers.set('cache-control', 'max-age=60')
+      return response
+    })
+  }
+  for (const localePrefix of ['always', 'as-needed']) {
+    const response = createDialectProxy({ ...routing, localePrefix })(new NextRequest(origin + '/news'))
+    assert.equal(response.headers.get('vary'), 'RSC, Accept-Encoding, Cookie, Accept-Language')
+    assert.equal(response.headers.get('cache-control'), 'max-age=60')
   }
 })

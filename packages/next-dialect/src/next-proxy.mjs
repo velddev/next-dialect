@@ -183,8 +183,7 @@ export function createDialectProxy(options = {}) {
   }
 
   function remember(request, response, locale, negotiated = false) {
-    if (negotiated) response.headers.set('vary', acceptLanguage ? 'Cookie, Accept-Language' : 'Cookie')
-    response.headers.set('cache-control', 'private, no-store')
+    if (negotiated) response.headers.append('vary', acceptLanguage ? 'Cookie, Accept-Language' : 'Cookie')
     if (
       request.headers.has('next-router-prefetch') ||
       request.headers.get('purpose') === 'prefetch' ||
@@ -238,14 +237,13 @@ export function createDialectProxy(options = {}) {
 
     // ---- pages ------------------------------------------------------------
     if (/^\/(?:api|_next)(?:\/|$)/.test(pathname)) return
-    if (/\.(?:avif|css|gif|ico|jpe?g|js|json|map|mjs|mp[34]|pdf|png|svg|txt|webmanifest|webp|woff2?|xml)$/i.test(pathname)) return
     const prefixed = urlLocale.localeOf(request)
 
     if (!prefixed) {
       const locale = negotiate(request)
       const url = request.nextUrl.clone()
       url.pathname = '/' + locale + (pathname === '/' ? '' : pathname)
-      if (prefixMode === 'never' || (prefixMode === 'as-needed' && locale === defaultLocale)) {
+      if (prefixMode === 'as-needed' && locale === defaultLocale) {
         // The default locale is canonical at un-prefixed URLs; rewrite rather
         // than redirect so the address bar keeps the short form.
         return remember(request, NextResponse.rewrite(url), locale, true)
@@ -254,10 +252,10 @@ export function createDialectProxy(options = {}) {
     }
 
     const segments = pathname.split('/').filter(Boolean)
-    if (prefixMode === 'never' || (prefixMode === 'as-needed' && prefixed === defaultLocale)) {
+    if (prefixMode === 'as-needed' && prefixed === defaultLocale) {
       const url = request.nextUrl.clone()
       url.pathname = '/' + segments.slice(1).join('/')
-      return remember(request, NextResponse.redirect(url, prefixMode === 'never' ? 307 : 308), prefixed)
+      return remember(request, NextResponse.redirect(url, 308), prefixed)
     }
     if (segments[0] !== prefixed) {
       const url = request.nextUrl.clone()
