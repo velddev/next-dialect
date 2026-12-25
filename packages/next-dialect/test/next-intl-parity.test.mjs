@@ -74,6 +74,7 @@ const WITH_VALUES = [
   '{on}',
   '{tier, select, pro {[{off}]} other {}}',
   '{off, plural, =0 {exact} other {#}}',
+  '{count, plural, =0 {{missing}} other {#}}',
   '{empty, plural, =0 {exact} other {#}}',
   '{padded, selectordinal, offset:1 =1 {exact} other {#}}',
   '{zero, plural, offset:1 =0 {exact #} other {#}}',
@@ -113,6 +114,7 @@ const RICH = [
   '{on}',
   '[{on}][{off}]',
   '<b>{on} {off} {zero}</b>',
+  '{tier, select, pro {<b>{name}</b>} other {<unused>{missing}</unused>}}',
   '<join>one</join><join>Hello <pass>{name}</pass>!</join>',
   '<b>שלום\u00a0<i>{name}</i> 👋</b>\n<b>مرحبا</b>',
   '{count, plural, offset:1 other {<b># <i>{n, plural, other {#}}</i> #</b>}}',
@@ -266,7 +268,12 @@ test('missing arguments keep the simple placeholder or omit the ICU argument', (
   assert.equal(t('nested', values), 'nested')
   assert.deepEqual(errors, ['FORMATTING_ERROR', 'FORMATTING_ERROR'])
   assert.equal(__fmt(messages.simple, values), 'Hi {name}')
-  assert.equal(__icu(analyze(messages.nested, 'en').ast, values, 'en'), 'Hi ')
+  assert.equal(html(__icuRich(messages.simple, values, 'en')), html('Hi {name}'))
+  const { ast } = analyze(messages.nested, 'en')
+  for (const entry of [ast, JSON.stringify(ast)]) {
+    assert.equal(__icu(entry, values, 'en'), 'Hi ')
+    assert.equal(html(__icuRich(entry, values, 'en')), html('Hi '))
+  }
 })
 
 test('a true value in surrounding text requires rich translation in next-intl', () => {
@@ -286,11 +293,25 @@ test('both formatters reject a fractional scale for a BigInt', () => {
   assert.throws(() => __icu(analyze(messages.scale, 'en').ast, VALUES, 'en'), /BigInt/)
 })
 
-test('unsupported integer width skeletons name the file, key and problem before build', (t) => {
+test('messages rejected by next-intl name the file, key and ICU problem before build', (t) => {
   const { assertNoBrokenMessages } = require_('../src/compiler/broken-messages.cjs')
   fs.mkdirSync(SCRATCH, { recursive: true })
   const messages = fs.mkdtempSync(path.join(SCRATCH, 'skeleton-'))
   t.after(() => fs.rmSync(messages, { recursive: true, force: true }))
-  fs.writeFileSync(path.join(messages, 'en.json'), JSON.stringify({ width: '{n, number, ::integer-width/+000}' }))
-  assert.throws(() => assertNoBrokenMessages({ messages, locales: ['en'] }), /en\.json \(en\) "width": .*exact integer digits/)
+  const catalog = {
+    width: '{n, number, ::integer-width/+000}',
+    quote: "{n, plural, other {'#}}",
+    tag: '<b>hi {name}',
+  }
+  const translate = createTranslator({ locale: 'en', messages: catalog, onError(error) { throw error } })
+  for (const key of Object.keys(catalog)) {
+    assert.throws(() => translate.rich(key, { ...VALUES, ...TAGS }), { code: 'INVALID_MESSAGE' })
+  }
+  fs.writeFileSync(path.join(messages, 'en.json'), JSON.stringify(catalog))
+  assert.throws(() => assertNoBrokenMessages({ messages, locales: ['en'] }), (error) => {
+    assert.match(error.message, /en\.json \(en\) "width": .*exact integer digits/)
+    assert.match(error.message, /en\.json \(en\) "quote": .*no matching "}" at character 19/)
+    assert.match(error.message, /en\.json \(en\) "tag": a tag is never closed at character 1/)
+    return true
+  })
 })
