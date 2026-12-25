@@ -150,3 +150,164 @@ test('assets below a path assetPrefix are served like any other, never redirecte
     withDialect({}, { locales: ['en', 'nl'], messages: FIXTURES, types: false })
   }
 })
+
+const { default: createMiddleware } = await import('next-intl/middleware')
+const { createUrlLocaleProxy } = await import('../src/url-proxy.mjs')
+const { NextResponse } = await import('next/server')
+const routing = { locales: ['en', 'nl', 'pt-BR'], defaultLocale: 'en' }
+const origin = 'https://pages.example'
+const urlProxy = createUrlLocaleProxy(routing)
+const intlProxy = (options) => createMiddleware({ ...options, localeCookie: { name: 'DIALECT_LOCALE' } })
+const target = (response) => response.headers.get('location') ?? response.headers.get('x-middleware-rewrite')
+
+for (const localePrefix of ['always', 'as-needed', 'never']) {
+  const options = { ...routing, localePrefix }
+  const proxy = createDialectProxy(options)
+  const intl = intlProxy(options)
+
+  for (const basePath of ['', '/store']) {
+    for (const trailingSlash of [false, true]) {
+      test(`${localePrefix} basePath="${basePath}" trailingSlash=${trailingSlash} preserves the address and composes with next-intl`, async (t) => {
+        const previous = process.env._next_intl_trailing_slash
+        process.env._next_intl_trailing_slash = String(trailingSlash)
+        t.after(() => {
+          if (previous === undefined) delete process.env._next_intl_trailing_slash
+          else process.env._next_intl_trailing_slash = previous
+        })
+        const address = (path) => origin + basePath + path + (trailingSlash ? '/' : '') + '?q=%2B+x&q=%26'
+        const root = new NextRequest(address(''), {
+          nextConfig: { basePath, trailingSlash },
+          headers: { cookie: 'DIALECT_LOCALE=nl', 'accept-language': 'en', 'x-forwarded-host': 'edge.example' },
+        })
+        assert.equal(target(proxy(root)), address('/nl'))
+        const intlRoot = localePrefix === 'never' && !basePath ? address('/nl').replace('/?', '?') : address('/nl')
+        assert.equal(target(intl(root)), intlRoot)
+        const page = '/english/caf%C3%A9%2Ftea'
+        for (const locale of ['en', 'pt-BR']) {
+          const req = new NextRequest(address(page), {
+            nextConfig: { basePath, trailingSlash },
+            headers: { 'accept-language': locale },
+          })
+          const rewrite = localePrefix === 'never' || (localePrefix === 'as-needed' && locale === 'en')
+          const response = proxy(req)
+          const upstream = intl(req)
+          assert.equal(response.status, rewrite ? 200 : 307)
+          assert.equal(response.status, upstream.status)
+          assert.equal(target(response), address('/' + locale + page))
+          assert.equal(target(response), target(upstream))
+          assert.equal(response.headers.get('vary'), 'Cookie, Accept-Language')
+          assert.equal(response.headers.get('cache-control'), 'private, no-store')
+          assert.equal(response.cookies.get('DIALECT_LOCALE').value, locale)
+          const before = [...upstream.headers]
+          assert.equal(await urlProxy(req, Promise.resolve(upstream)), upstream)
+          assert.equal(upstream.headers.get('content-language'), rewrite ? locale : null)
+          assert.deepEqual([...upstream.headers].filter(([key]) => key !== 'content-language'), before)
+        }
+      })
+    }
+  }
+
+  test(`${localePrefix} detects language from valid preferences and cookies like next-intl`, () => {
+    for (const [language, cookie, expected, intlExpected = expected] of [
+      ['nl;q=0.1, en;q=0.8', '', 'en'],
+      ['en;q=0.1, nl-BE;q=0.8', '', 'nl'],
+      ['nl;q=0', '', 'en'],
+      ['nl;q=0.5, en;q=0.5', '', 'nl'],
+      ['nl;q=0, pt;q=0.5', '', 'pt-BR'],
+      ['pt', '', 'pt-BR'],
+      ['PT-br', '', 'pt-BR'],
+      ['pt-PT', '', 'pt-BR'],
+      ['nl;q=BAD', '', 'en'],
+      ['nl;q=2', '', 'en', 'nl'],
+      ['bad_tag, nl', '', 'nl', 'en'],
+      ['*', '', 'en'],
+      ['nl, *;q=0.1', '', 'nl', 'en'],
+      ['en;q=0, *', '', 'nl', 'en'],
+      ['nl', 'DIALECT_LOCALE=unknown', 'nl'],
+      ['nl', 'DIALECT_LOCALE=en', 'en'],
+      ['en', 'DIALECT_LOCALE=en; DIALECT_LOCALE=nl', 'nl'],
+    ]) {
+      const req = new NextRequest(origin + '/news', { headers: { 'accept-language': language, cookie } })
+      const response = proxy(req)
+      assert.equal(target(response), origin + '/' + expected + '/news', language)
+      assert.equal(target(intl(req)), origin + '/' + intlExpected + '/news', language)
+      assert.equal(urlProxy.localeOf(req), null)
+    }
+  })
+
+  test(`${localePrefix} honors the first complete prefix on POST, HEAD and RSC requests`, () => {
+    for (const [method, headers] of [['POST', {}], ['HEAD', {}], ['GET', { rsc: '1' }]]) {
+      for (const prefix of ['EN', 'pt-br', 'nl']) {
+        const locale = prefix === 'EN' ? 'en' : prefix === 'nl' ? 'nl' : 'pt-BR'
+        const rest = '/nl/caf%c3%a9%2Fx?a=%2F&b=+'
+        const req = new NextRequest(origin + '/' + prefix + rest, {
+          method, headers: { cookie: 'DIALECT_LOCALE=stale', ...headers },
+        })
+        const response = proxy(req)
+        const strip = localePrefix === 'never' || (localePrefix === 'as-needed' && locale === 'en')
+        assert.equal(response.status, strip && localePrefix === 'as-needed' ? 308 : strip || prefix !== locale ? 307 : 200)
+        assert.equal(target(response), strip ? origin + rest : prefix !== locale ? origin + '/' + locale + rest : null)
+        assert.equal(response.cookies.get('DIALECT_LOCALE').value, locale)
+        assert.equal(response.headers.get('vary'), null)
+        assert.equal(urlProxy(req).headers.get('content-language'), locale)
+        const upstream = intl(req)
+        assert.equal(upstream.cookies.get('DIALECT_LOCALE').value, locale)
+        assert.equal(upstream.status, strip || prefix !== locale ? 307 : 200)
+      }
+    }
+  })
+
+  test(`${localePrefix} prefetches do not change the current page language`, () => {
+    for (const headers of [{ purpose: 'prefetch' }, { 'next-router-prefetch': '1' }, { 'sec-purpose': 'prefetch' }]) {
+      const req = new NextRequest(origin + '/nl', { headers: { cookie: 'DIALECT_LOCALE=en', ...headers } })
+      assert.equal(proxy(req).headers.get('set-cookie'), null)
+      assert.equal(intl(req).cookies.get('DIALECT_LOCALE').value, 'nl')
+    }
+  })
+
+  test(`${localePrefix} preserves data requests and skips non-page routes`, () => {
+    const nextConfig = { basePath: '/store' }
+    const req = new NextRequest(origin + '/store/_next/data/id/shop.json?a=1', { nextConfig })
+    const response = proxy(req)
+    assert.equal(target(response), origin + '/store/_next/data/id/en/shop.json?a=1')
+    assert.equal(target(intl(req)), origin + '/store/en/shop?a=1')
+    assert.equal(urlProxy(req, response).headers.get('content-language'), localePrefix === 'always' ? null : 'en')
+    for (const path of ['/api', '/api/news', '/_next/image', '/robots.txt', '/sitemap.xml', '/images/logo.svg', '/favicon.ico']) {
+      const resource = new NextRequest(origin + '/store' + path, { nextConfig })
+      assert.equal(proxy(resource), undefined)
+      assert.equal(urlProxy.localeOf(resource), null)
+      assert.ok(target(intl(resource)))
+    }
+    assert.ok(proxy(new NextRequest(origin + '/apiary/v1.2')))
+  })
+}
+
+test('URL rewrites take precedence under a base path and preserve the application response', async () => {
+  const req = new NextRequest(origin + '/store/en', { nextConfig: { basePath: '/store' } })
+  const response = NextResponse.rewrite(origin + '/store/pt-BR/cart', {
+    headers: { vary: 'RSC', 'cache-control': 'private', 'x-app': 'yes' },
+  })
+  response.cookies.set('cart', 'abc')
+  assert.equal(urlProxy.localeOf(req, response), 'pt-BR')
+  assert.equal(urlProxy(req, response), response)
+  assert.equal(response.headers.get('content-language'), 'pt-BR')
+  assert.equal(response.headers.get('vary'), 'RSC')
+  assert.equal(response.headers.get('cache-control'), 'private')
+  assert.equal(response.headers.get('x-app'), 'yes')
+  assert.equal(response.cookies.get('cart').value, 'abc')
+  const custom = new Response('custom', { status: 403, headers: { 'content-language': 'nl' } })
+  assert.equal(urlProxy(req, custom), custom)
+  assert.equal(custom.headers.get('content-language'), 'nl')
+  assert.equal(await custom.text(), 'custom')
+})
+
+test('disabling header detection varies negotiated responses only on the configured cookie', () => {
+  const proxy = createDialectProxy({ ...routing, acceptLanguage: false, cookie: 'language' })
+  for (const [cookie, locale] of [['', 'en'], ['language=pt-BR', 'pt-BR']]) {
+    const req = new NextRequest(origin, { headers: { cookie, 'accept-language': 'nl' } })
+    const response = proxy(req)
+    assert.equal(target(response), origin + '/' + locale)
+    assert.equal(response.headers.get('vary'), 'Cookie')
+    assert.equal(response.cookies.get('language').value, locale)
+  }
+})

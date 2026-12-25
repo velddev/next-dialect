@@ -54,13 +54,14 @@ const viaDialect: UrlLocaleProxy = createDialectProxy({ localeSource: 'url', loc
 const urlProxy = createUrlLocaleProxy({ locales: ['en', 'nl'] })
 createUrlLocaleProxy()
 export async function middleware(request: NextRequest) {
+  const empty: Promise<Response> = urlProxy(request, Promise.resolve())
   const direct: Response = urlProxy(request)
   const wrapped: Response = urlProxy(request, NextResponse.rewrite(new URL('/en', request.url)))
   const awaited: Response = await urlProxy(request, Promise.resolve(NextResponse.next()))
   // @ts-expect-error
   const notAwaited: Response = urlProxy(request, Promise.resolve(NextResponse.next()))
   const locale: string | null = urlProxy.localeOf(request, wrapped)
-  return [direct, awaited, notAwaited, locale, viaDialect.localeOf(request)]
+  return [await empty, direct, awaited, notAwaited, locale, viaDialect.localeOf(request)]
 }
 // @ts-expect-error
 createUrlLocaleProxy({ locales: 'en' })
