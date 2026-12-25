@@ -2,7 +2,6 @@
 // The locale is bound per request by the compiler-injected segment wrapper;
 // catalogs are read from disk and precompiled (ICU -> AST) once.
 import { cache } from 'react'
-import fs from 'node:fs'
 import path from 'node:path'
 import catalogs_ from '../compiler/catalog.cjs'
 import icu from '../compiler/icu.cjs'
@@ -27,9 +26,7 @@ function knownLocales() {
 
 function catalogVersion(locale) {
   if (process.env.NODE_ENV === 'production') return 'build'
-  return [locale, defaultLocale()]
-    .map((l) => fs.statSync(catalogs_.localeFile(messagesDir(), l), { throwIfNoEntry: false })?.mtimeMs)
-    .join(':')
+  return catalogs_.catalogVersion([locale, defaultLocale()].map((l) => catalogs_.localeFile(messagesDir(), l)))
 }
 
 const reportedAsBroken = new Map()

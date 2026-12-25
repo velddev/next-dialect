@@ -651,3 +651,20 @@ test('timeZone: a zone Intl does not know fails the config, a known one reaches 
   withDialect({}, dialect)
   assert.equal(process.env.DIALECT_TIME_ZONE, '')
 })
+
+test('loader: replacing a catalog with the same modification time refreshes dev entries', async (t) => {
+  fs.mkdirSync(SCRATCH, { recursive: true })
+  const messages = fs.mkdtempSync(path.join(SCRATCH, 'replacement-'))
+  t.after(() => fs.rmSync(messages, { recursive: true, force: true }))
+  const context = { ...LAYOUT, getOptions: () => ({ ...LOADER_OPTIONS, messages }) }
+  const compile = () => inNodeEnv('development', () => runLoader(context, LAYOUT_SOURCE))
+  const file = path.join(messages, 'nl.json')
+  fs.writeFileSync(file, '{"title":"Dag"}')
+  fs.utimesSync(file, 1, 1)
+  const before = await compile()
+  fs.writeFileSync(file + '.new', '{"title":"Hoi"}')
+  fs.utimesSync(file + '.new', 1, 1)
+  fs.renameSync(file + '.new', file)
+  const after = await compile()
+  assert.notEqual(after.code, before.code)
+})
