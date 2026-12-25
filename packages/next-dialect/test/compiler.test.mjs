@@ -104,6 +104,22 @@ test('replaceTokens: matches the escaped spellings a minifier emits', () => {
   }
 })
 
+test('ordinary tokens keep their exact spelling', () => {
+  for (const key of ['@locale', 'a.$9_B-Z', 'home.title']) assert.equal(TOK(key), '\x01' + key + '\x01')
+})
+
+for (const key of ['two words', 'a/b', 'a:b', 'café', '日本語', '🍐', '', '~YQ', 'a"\\\n</script>']) {
+  test('unusual key round-trips through chunk scans and substitution: ' + JSON.stringify(key), () => {
+    const catalog = { [key]: 'Pears' }
+    for (const delim of ['\x01', '\\u0001', '\\x01']) {
+      const source = TOK(key).replaceAll('\x01', delim)
+      assert.ok(tokens.hasTokens(source))
+      assert.deepEqual([...tokens.tokenKeys(source)], [key])
+      assert.deepEqual(tokens.replaceTokens(source, { catalog, locale: 'en' }), { out: 'Pears', count: 1, errors: [] })
+    }
+  })
+}
+
 test('replaceTokens: ICU messages are inlined as precompiled ASTs', () => {
   const { out } = tokens.replaceTokens(`m=${TOK('plural')}`, { catalog: en, locale: 'en' })
   const json = /m=(.*)$/.exec(out)[1]

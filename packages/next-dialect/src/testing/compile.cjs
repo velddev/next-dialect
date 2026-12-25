@@ -3,7 +3,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { getBabel } = require('../compiler/babel.cjs')
 const { compilerFingerprint } = require('../compiler/fingerprint.cjs')
-const { TOKEN_CHAR } = require('../compiler/tokens.cjs')
+const { TOKEN_IN_VALUE, decodeKey } = require('../compiler/tokens.cjs')
 const createDialectTransform = require('../compiler/transform.cjs')
 
 const siblingModule = (name) => path.join(__dirname, name).split(path.sep).join('/')
@@ -33,7 +33,6 @@ const compilationKey = (settings) => digest([settings, catalogVersion(settings)]
 const serialize = (settings) => JSON.stringify({ ...settings, version: catalogVersion(settings) })
 
 function readMessagesAtRuntime({ types: t }, { settings }) {
-  const isToken = (value) => value.startsWith(TOKEN_CHAR) && value.endsWith(TOKEN_CHAR)
   return {
     visitor: {
       Program: {
@@ -44,9 +43,10 @@ function readMessagesAtRuntime({ types: t }, { settings }) {
           program.traverse({
             StringLiteral(literal) {
               const { value } = literal.node
-              if (!isToken(value)) return
+              const token = TOKEN_IN_VALUE.exec(value)
+              if (!token || token[0] !== value) return
               found = true
-              literal.replaceWith(t.callExpression(t.cloneNode(message), [t.stringLiteral(value.slice(1, -1))]))
+              literal.replaceWith(t.callExpression(t.cloneNode(message), [t.stringLiteral(decodeKey(token[1]))]))
             },
           })
           if (!found) return
