@@ -382,3 +382,103 @@ test('recognizes type uses, extracted messages, commonjs and lazy server imports
   assert.equal(result.calls[0].extracted, true)
   assert.equal(result.translators.at(-1).withLocale, true)
 })
+
+test('follows reachable project wrappers outside the scan directory without scanning unrelated siblings', () => {
+  const root = project({
+    'tsconfig.json': { compilerOptions: { paths: { '@shared/*': ['./shared/*'] } } },
+    'shared/hook.ts': "import {useTranslations} from 'next-intl'; export const useHome = () => useTranslations('home')",
+    'shared/index.ts': "export {useHome as usePage} from './hook'",
+    'shared/unrelated.ts': "import {useLocale} from 'next-intl'; useLocale()",
+    'src/app.ts': "import {usePage} from '@shared/index'; usePage()('title')",
+    'src/lazy.ts': "const {usePage: translate} = await import('../shared/index'); translate()('lazy')",
+  })
+  const { files, summary } = scanProject(path.join(root, 'src'))
+  assert.deepEqual(
+    files.map((f) => f.file),
+    ['../shared/hook.ts', '../shared/index.ts', 'app.ts', 'lazy.ts']
+  )
+  assert.equal(files[2].calls[0].key.key, 'home.title')
+  assert.equal(files[3].calls[0].key.key, 'home.lazy')
+  assert.equal(summary.surface.useLocale, undefined)
+})
+
+test('resolves module choices and reports opaque runtime loads separately from confirmed usage', () => {
+  const result = scanSource(`const name = server ? 'next-intl/server' : 'next-intl'
+    const api = await import(name)
+    const t = await api.getTranslations('home')
+    t('title')
+    const {useLocale} = require('next-' + 'intl')
+    useLocale()
+    const {getMessages} = await import(\`next-intl/\${entry}\`)
+    getMessages()
+    await import(getModuleName())
+    await import(\`./messages/\${locale}.json\`)`)
+  assert.deepEqual(
+    result.calls.map((c) => c.key.key),
+    ['home.title']
+  )
+  assert.deepEqual(
+    result.surface.map((s) => s.name),
+    ['import', 'import', 'require', 'useLocale', 'import', 'getMessages']
+  )
+  assert.deepEqual(
+    result.reviews.map((r) => r.expression),
+    ['import(getModuleName())']
+  )
+})
+
+test('resolves reassigned translators and aliases by symbol and marks ambiguous namespaces', () => {
+  const result = scanSource(`import {useTranslations} from 'next-intl'
+    let label
+    label = useTranslations('home')
+    const old = label
+    label = useTranslations('settings')
+    label.rich('name')
+    old('title')
+    const labels = {}
+    labels.current = label
+    labels.current('title')
+    function child(label) { label('shadow') }
+    if (changed) label = old
+    label('maybe')
+    label = log
+    label('unrelated')
+    let t
+    ;({t} = {t: old})
+    t('key')
+    labels[slot] = old`)
+  assert.deepEqual(
+    result.calls.map((c) => c.key.key || c.key.reason),
+    ['settings.name', 'home.title', 'settings.title', 'dynamic namespace', 'home.key', 'translator escapes as a value']
+  )
+  assert.equal(result.reviews[0].reason, 'computed translator assignment')
+})
+
+test('checks each routed catalog while preserving primary locale results and counting each call once', () => {
+  const root = project({
+    'app.ts': `import {defineRouting} from 'next-intl/routing'
+      import {useTranslations} from 'next-intl'
+      const locales = ['en','de','fr','it'] as const
+      defineRouting({locales})
+      const t = useTranslations('home')
+      t('title'); t.has('empty'); t(\`item.\${id}\`)`,
+    'messages/en/main.json': { home: { title: 'Title', empty: '', item: { one: '1', two: '2' } } },
+    'messages/de/main.json': { home: { item: { one: '1' } } },
+    'messages/fr/main.json': { home: { empty: '' } },
+  })
+  const opts = { messages: path.join(root, 'messages'), pattern: '{locale}/main.json' }
+  const { files, summary } = scanProject(root, opts)
+  const [title, empty, item] = files[0].calls
+  assert.equal(title.catalog, 'ok')
+  assert.deepEqual({ ...title.catalogByLocale }, { en: 'ok', de: 'unknown-key', fr: 'unknown-key', it: 'missing-catalog' })
+  assert.equal(empty.catalogByLocale.de, 'has-false')
+  assert.equal(item.catalogByLocale.fr, 'no-matches')
+  assert.equal(item.key.matches, 2)
+  assert.equal(summary.unknownKeys, 2)
+  assert.deepEqual(summary.missingLocales, ['it'])
+  const run = spawnSync(process.execPath, [SCRIPT, root, '--messages', opts.messages, '--pattern', opts.pattern], {
+    encoding: 'utf8',
+  })
+  assert.equal(run.status, 0, run.stderr)
+  assert.match(run.stdout, /home.title .*de: unknown-key.*it: missing-catalog/)
+})

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -37,15 +38,39 @@ export function lineAt(source, index) {
   return line
 }
 
+let compiler
 function typescript(root = process.cwd()) {
+  if (compiler) return compiler
   const require = createRequire(import.meta.url)
-  let compiler
   try {
-    compiler = require.resolve('typescript', { paths: [path.dirname(fileURLToPath(import.meta.url)), root] })
-  } catch (cause) {
-    throw new Error('The migration scanner needs TypeScript 5.4 or newer in the scanned project or skill.', { cause })
+    const entry = require.resolve('typescript', { paths: [path.dirname(fileURLToPath(import.meta.url)), root] })
+    const local = require(entry)
+    const [major, minor] = local.version.split('.').map(Number)
+    if (major > 5 || (major === 5 && minor >= 4)) {
+      compiler = local
+      return compiler
+    }
+  } catch (error) {
+    if (error.code !== 'MODULE_NOT_FOUND') throw error
   }
-  return require(compiler)
+  const entry = execFileSync(
+    'npm',
+    [
+      'exec',
+      '--yes',
+      '--silent',
+      '--prefer-offline',
+      '--ignore-scripts',
+      '--package=typescript@5.9.3',
+      '--',
+      'node',
+      '-p',
+      "require.resolve('typescript', {paths: process.env.PATH.split(require('node:path').delimiter)})",
+    ],
+    { encoding: 'utf8' }
+  ).trim()
+  compiler = require(entry)
+  return compiler
 }
 
 function parseExpression(source) {
@@ -100,7 +125,7 @@ export function classifyKey(keyText, namespace) {
   return classifyNode(typescript(), keyText === undefined ? undefined : parseExpression(keyText), namespace)
 }
 
-function analyze(root, sources, wrapperHooks = new Map()) {
+function analyze(root, sources, wrapperHooks = new Map(), followImports = false) {
   const ts = typescript(root)
   const config = ['tsconfig.json', 'jsconfig.json']
     .map((name) => ts.findConfigFile(root, ts.sys.fileExists, name))
@@ -126,8 +151,23 @@ function analyze(root, sources, wrapperHooks = new Map()) {
     target: ts.ScriptTarget.Latest,
   }
   const host = ts.createCompilerHost(options, true)
-  host.fileExists = (file) => sources.has(path.normalize(file))
-  host.readFile = (file) => sources.get(path.normalize(file))
+  const project =
+    ts.findConfigFile(root, fs.existsSync, '.git') || config || ts.findConfigFile(root, ts.sys.fileExists, 'package.json')
+  const boundary = project ? path.dirname(project) : path.dirname(root)
+  function localSource(file) {
+    if (!followImports || !SOURCE_EXT.test(file)) return false
+    const relative = path.relative(boundary, file)
+    return (
+      !path.isAbsolute(relative) &&
+      !relative.split(path.sep).includes('..') &&
+      !path
+        .relative(root, file)
+        .split(path.sep)
+        .some((part) => SKIP_DIRS.has(part))
+    )
+  }
+  host.fileExists = (file) => sources.has(path.normalize(file)) || (localSource(file) && ts.sys.fileExists(file))
+  host.readFile = (file) => sources.get(path.normalize(file)) ?? (localSource(file) ? ts.sys.readFile(file) : undefined)
   host.getSourceFile = (file) =>
     host.fileExists(file)
       ? ts.createSourceFile(
@@ -273,20 +313,156 @@ function analyze(root, sources, wrapperHooks = new Map()) {
 
   function memberBinding(base, key) {
     if (!key) return
+    if (base?.modules) {
+      const exports = base.modules.flatMap((mod) => checker.getExportsOfModule(mod))
+      const names = exports.filter((entry) => entry.name === key).map((entry) => entry.declarations?.[0]?.name)
+      return alternatives(names)
+    }
     if (base?.group) return api(base.source, base.group + '.' + key)
     if (base?.name === '*') return api(base.source, key)
     if (base?.translator && TRANSLATOR_METHODS.has(key)) return { ...base, method: key }
   }
 
+  const assignments = new Map()
+  const assignedValues = new Set()
+  function assignment(node) {
+    return ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
+  }
+  function assignmentTarget(node) {
+    const keys = []
+    while (member(node)) {
+      const key = property(node)
+      if (!key) return
+      keys.unshift(key)
+      node = node.expression
+    }
+    if (!ts.isIdentifier(node)) return
+    const symbol = ts.isShorthandPropertyAssignment(node.parent)
+      ? checker.getShorthandAssignmentValueSymbol(node.parent)
+      : checker.getSymbolAtLocation(node)
+    if (symbol) return { symbol, path: JSON.stringify(keys) }
+  }
+  function recordWrite(write, left, right) {
+    if (ts.isObjectLiteralExpression(left) && ts.isObjectLiteralExpression(right)) {
+      for (const target of left.properties) {
+        const prop = right.properties.find((p) => p.name?.text === target.name?.text)
+        if (prop?.name && target.name) recordWrite(write, target.initializer || target.name, prop.initializer || prop.name)
+      }
+      return
+    }
+    const target = assignmentTarget(left)
+    if (!target) return
+    if (!assignments.has(target.symbol)) assignments.set(target.symbol, [])
+    assignedValues.add(right)
+    assignments.get(target.symbol).push({ write, right, path: target.path })
+  }
+  function collectAssignments(node) {
+    if (assignment(node)) recordWrite(node, node.left, node.right)
+    ts.forEachChild(node, collectAssignments)
+  }
+  for (const file of program.getSourceFiles()) collectAssignments(file)
+
+  function possibleValues(node, initial) {
+    const target = assignmentTarget(node)
+    const writes = target && assignments.get(target.symbol)
+    if (!writes) return [initial]
+    const values = [initial]
+    for (const { write, right, path } of writes) {
+      if (target.path !== path || write.getSourceFile() !== node.getSourceFile() || write.end > node.pos) continue
+      const statement = outerExpression(write).parent
+      const block = statement.parent
+      if (
+        ts.isExpressionStatement(statement) &&
+        (ts.isBlock(block) || ts.isSourceFile(block)) &&
+        ts.findAncestor(node, (ancestor) => ancestor === block)
+      )
+        values.length = 0
+      values.push(right)
+    }
+    return values
+  }
+
+  function alternatives(nodes) {
+    const refs = nodes.map(resolve)
+    const known = refs.find((ref) => ref?.translator) || refs.find(Boolean)
+    if (!known || refs.length === 1) return known
+    if (known.modules) return { modules: refs.flatMap((ref) => ref?.modules || []) }
+    if (known.translator && refs.some((ref) => ref?.namespace !== known.namespace)) {
+      return { ...known, namespace: null, namespaceStatus: 'dynamic', expression: undefined }
+    }
+    return known
+  }
+
+  function moduleNames(node, seen = new Set()) {
+    node = unwrap(ts, node)
+    if (!node || seen.has(node)) return [null]
+    seen.add(node)
+    if (ts.isStringLiteralLike(node)) return [node.text]
+    if (ts.isCallExpression(node) && ['path.join', 'path.resolve'].includes(node.expression.getText())) return []
+    if (member(node) && ts.isCallExpression(node.expression) && node.expression.expression.getText() === 'pathToFileURL')
+      return []
+    if (ts.isIdentifier(node)) {
+      const decl = declaration(node)
+      return possibleValues(node, decl?.initializer).flatMap((expr) => moduleNames(expr, seen))
+    }
+    if (
+      ts.isBinaryExpression(node) &&
+      [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(node.operatorToken.kind)
+    ) {
+      return [node.left, node.right].flatMap((expr) => moduleNames(expr, seen))
+    }
+    if (ts.isConditionalExpression(node)) return [node.whenTrue, node.whenFalse].flatMap((expr) => moduleNames(expr, seen))
+    if (ts.isTemplateExpression(node)) {
+      let name = node.head.text
+      for (const span of node.templateSpans) {
+        const part = value(span.expression)
+        name += (ts.isStringLiteralLike(part) ? part.text : '*') + span.literal.text
+      }
+      return [name]
+    }
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+      const left = value(node.left),
+        right = value(node.right)
+      return [(ts.isStringLiteralLike(left) ? left.text : '*') + (ts.isStringLiteralLike(right) ? right.text : '*')]
+    }
+    return [null]
+  }
+
+  const loads = new Map()
+  function moduleLoad(node) {
+    if (loads.has(node)) return loads.get(node)
+    if (node.expression.kind !== ts.SyntaxKind.ImportKeyword && !ts.isIdentifier(node.expression)) return
+    const name = node.expression.getText()
+    if (name !== 'import' && name !== 'require') return
+    const names = new Set(moduleNames(node.arguments[0]))
+    const sources = [...names].filter(isIntl)
+    const modules = []
+    let uncertain = sources.length > 0 && sources.length < names.size
+    for (const id of names) {
+      if (isIntl(id) || id?.endsWith('.json')) continue
+      if (!id || id.includes('*')) {
+        uncertain = true
+        continue
+      }
+      const resolved = ts.resolveModuleName(id, node.getSourceFile().fileName, options, host).resolvedModule
+      const file = resolved && program.getSourceFile(resolved.resolvedFileName)
+      const symbol = file && checker.getSymbolAtLocation(file)
+      if (symbol) modules.push(symbol)
+      else if (id.startsWith('.') && !ts.isStringLiteralLike(node.arguments[0])) uncertain = true
+    }
+    const load = { name, sources, modules, uncertain }
+    loads.set(node, load)
+    return load
+  }
+
   function binding(node) {
+    if (ts.isConditionalExpression(node)) return alternatives([node.whenTrue, node.whenFalse])
+    if (assignment(node)) return resolve(node.right)
     if (ts.isCallExpression(node)) {
       const arg = node.arguments[0]
-      if (
-        (node.expression.kind === ts.SyntaxKind.ImportKeyword || node.expression.getText() === 'require') &&
-        isIntl(arg?.text)
-      ) {
-        return api(arg.text, '*')
-      }
+      const load = moduleLoad(node)
+      if (load?.sources.length) return api(load.sources[0], '*')
+      if (load?.modules.length) return load
       const factory = resolve(node.expression)
       if (
         factory?.name === 'createNavigation' ||
@@ -315,13 +491,17 @@ function analyze(root, sources, wrapperHooks = new Map()) {
       return { name, factory: true, wrapper: { ...tr, forward: forward >= 0 ? forward : undefined } }
     }
     if (member(node)) {
+      const writes = possibleValues(node)
+      if (writes.length > 1 || writes[0]) return alternatives(writes)
       const field = memberBinding(resolve(node.expression), property(node))
       if (field) return field
     } else if (!ts.isIdentifier(node)) return
     const decl = declaration(node)
     if (!decl) return
     if (decl.source) return decl
-    if (ts.isVariableDeclaration(decl) || ts.isExportAssignment(decl)) return resolve(decl.initializer || decl.expression)
+    if (ts.isVariableDeclaration(decl) || ts.isParameter(decl)) return alternatives(possibleValues(node, decl.initializer))
+    if (ts.isExportAssignment(decl)) return resolve(decl.expression)
+    if (ts.isPropertyAssignment(decl)) return resolve(decl.initializer)
     if (ts.isFunctionDeclaration(decl)) return resolve(decl)
     if (ts.isBindingElement(decl)) {
       const init = unwrap(ts, decl.parent.parent.initializer)
@@ -339,6 +519,7 @@ function analyze(root, sources, wrapperHooks = new Map()) {
       translators = [],
       calls = [],
       wrappers = [],
+      reviews = [],
       surface = []
     const isClient = sf.statements.some(
       (s, i) =>
@@ -402,6 +583,7 @@ function analyze(root, sources, wrapperHooks = new Map()) {
     }
 
     function reference(node) {
+      if (assignment(node.parent) && node.parent.left === node) return
       const ref = resolve(node)
       if (!ref) return
       const outer = outerExpression(node)
@@ -414,7 +596,9 @@ function analyze(root, sources, wrapperHooks = new Map()) {
         const result = outerExpression(parent)
         const variable = ts.isVariableDeclaration(result.parent)
           ? result.parent.name.getText()
-          : arrayBinding(result)?.name?.getText() || null
+          : assignment(result.parent)
+            ? result.parent.left.getText()
+            : arrayBinding(result)?.name?.getText() || null
         translators.push({
           factory: ref.name,
           variable,
@@ -426,7 +610,17 @@ function analyze(root, sources, wrapperHooks = new Map()) {
         })
       } else if (ref.translator) {
         if (member(parent) && parent.expression === outer && resolve(parent)?.method) return
-        if (ts.isVariableDeclaration(parent) || ts.isExpressionStatement(parent) || arrayBinding(outer)) return
+        if (assignment(parent) && !assignmentTarget(parent.left)) {
+          reviews.push({ line: line(node), reason: 'computed translator assignment', expression: parent.getText() })
+        }
+        if (
+          ts.isVariableDeclaration(parent) ||
+          ts.isExpressionStatement(parent) ||
+          arrayBinding(outer) ||
+          assignedValues.has(outer) ||
+          ts.isConditionalExpression(parent)
+        )
+          return
         if (ts.isReturnStatement(parent) || ts.isArrowFunction(parent)) {
           const fn = ts.findAncestor(outer, ts.isFunctionLike)
           if (fn && resolve(fn)?.wrapper) return
@@ -471,6 +665,12 @@ function analyze(root, sources, wrapperHooks = new Map()) {
       }
       if (ts.isCallExpression(node)) {
         const arg = node.arguments[0]
+        const load = moduleLoad(node)
+        if (load) {
+          for (const source of load.sources) use(node, source, load.name)
+          if (load.uncertain)
+            reviews.push({ line: line(node), reason: 'runtime module selection', expression: node.getText() })
+        }
         const source =
           arg && ts.isCallExpression(arg) && arg.expression.kind === ts.SyntaxKind.ImportKeyword
             ? arg.arguments[0]?.text
@@ -478,9 +678,7 @@ function analyze(root, sources, wrapperHooks = new Map()) {
         const name = node.expression.getText()
         if (
           isIntl(source) &&
-          /^(?:require|import|(?:jest|vi)\.(?:mock|doMock|unmock|requireActual|importActual|unstable_mockModule))$/.test(
-            name
-          )
+          /^(?:(?:jest|vi)\.(?:mock|doMock|unmock|requireActual|importActual|unstable_mockModule))$/.test(name)
         ) {
           use(node, source, name)
         }
@@ -500,6 +698,7 @@ function analyze(root, sources, wrapperHooks = new Map()) {
       }
       if (
         ts.isCallExpression(node) ||
+        ts.isConditionalExpression(node) ||
         member(node) ||
         (ts.isIdentifier(node) &&
           (!ts.isDeclarationName(node) || ts.isShorthandPropertyAssignment(node.parent)) &&
@@ -511,9 +710,12 @@ function analyze(root, sources, wrapperHooks = new Map()) {
       ts.forEachChild(node, visit)
     }
     visit(sf)
-    return { file, isClient, imports, translators, calls, wrappers, surface }
+    return { file, isClient, imports, translators, calls, wrappers, surface, reviews }
   }
-  return [...sources.keys()].map((file) => scan(program.getSourceFile(file)))
+  return program
+    .getSourceFiles()
+    .map(scan)
+    .sort((a, b) => a.file.localeCompare(b.file))
 }
 
 export function scanSource(source, file = '<source>', { wrapperHooks } = {}) {
@@ -565,7 +767,8 @@ export function checkAgainstCatalog(call, catalog) {
 
 export function verdict(call, isClient) {
   if (call.extracted) return 'restructure: replace extracted messages with catalog keys'
-  if (call.catalog === 'non-message') return 'restructure: select a message leaf'
+  if (Object.values(call.catalogByLocale || [call.catalog]).includes('non-message'))
+    return 'restructure: select a message leaf'
   if (call.method === 'markup') return 'restructure: no native t.markup; use t.rich, or render HTML from a server component'
   if (call.method === 'passed-around') return 'restructure: import t from next-dialect where the call happens'
   if (call.method === 'raw') return 'restructure: no native t.raw'
@@ -589,28 +792,33 @@ export function verdict(call, isClient) {
 export function scanProject(root, { messages, pattern = '{locale}.json', locale = 'en' } = {}) {
   root = path.resolve(root)
   const sources = new Map(walkSources(root).map((file) => [file, fs.readFileSync(file, 'utf8')]))
-  const files = analyze(root, sources).filter(
-    (f) => f.imports.length || f.calls.length || f.wrappers.length || f.surface.length || f.translators.length
+  const files = analyze(root, sources, new Map(), true).filter(
+    (f) =>
+      f.imports.length || f.calls.length || f.wrappers.length || f.surface.length || f.translators.length || f.reviews.length
   )
   const missingLocales = []
-  let catalog
+  const calls = files.flatMap((f) => f.calls)
   if (messages) {
     const locales = new Set([locale, ...files.flatMap((f) => f.surface.flatMap((s) => s.locales || []))])
+    for (const call of calls) call.catalogByLocale = Object.create(null)
     for (const name of locales) {
+      let catalog
       try {
-        if (name === locale) catalog = loadCatalog(messages, pattern, name)
-        else fs.accessSync(catalogPath(messages, pattern, name))
+        catalog = loadCatalog(messages, pattern, name)
       } catch (error) {
         if (error.code !== 'ENOENT') throw error
         missingLocales.push(name)
       }
+      for (const call of calls) {
+        const target = name === locale ? call : { ...call, key: { ...call.key } }
+        const status = catalog ? checkAgainstCatalog(target, catalog) : 'missing-catalog'
+        call.catalogByLocale[name] = status
+        if (name === locale) call.catalog = status
+      }
     }
   }
   for (const result of files) {
-    for (const call of result.calls) {
-      if (messages) call.catalog = catalog ? checkAgainstCatalog(call, catalog) : 'missing-catalog'
-      call.verdict = verdict(call, result.isClient)
-    }
+    for (const call of result.calls) call.verdict = verdict(call, result.isClient)
   }
   return { root, files, summary: { ...summarize(files), missingLocales } }
 }
@@ -633,10 +841,15 @@ export function summarize(files) {
         count((c) => c.key.kind === k),
       ])
     ),
-    unknownKeys: count((c) => c.catalog === 'unknown-key' || c.catalog === 'no-matches' || c.catalog === 'non-message'),
+    unknownKeys: count((c) =>
+      Object.values(c.catalogByLocale || [c.catalog]).some((status) =>
+        ['unknown-key', 'no-matches', 'non-message'].includes(status)
+      )
+    ),
     restructure: count((c) => c.verdict && c.verdict.startsWith('restructure')),
     wrappers: files.flatMap((f) => f.wrappers.map((w) => `${f.file}:${w.line} ${w.name || '(anonymous)'}`)),
     surface: { ...surfaceCount },
+    reviews: files.reduce((total, f) => total + (f.reviews?.length || 0), 0),
   }
 }
 
@@ -663,10 +876,12 @@ function formatText(report) {
             : k.kind === 'conditional'
               ? k.keys.join(' | ')
               : k.expression || k.native || k.reason || k.kind
+      const checks = Object.entries(c.catalogByLocale || {}).map(([locale, status]) => `${locale}: ${status}`)
       lines.push(
-        `  ${f.file}:${c.line} ${c.method} ${k.kind} ${keyText}${c.catalog ? ` [${c.catalog}]` : ''} -> ${c.verdict}`
+        `  ${f.file}:${c.line} ${c.method} ${k.kind} ${keyText}${checks.length ? ` [${checks.join(', ')}]` : ''} -> ${c.verdict}`
       )
     }
+    for (const r of f.reviews) lines.push(`  ${f.file}:${r.line} review ${r.reason} ${r.expression}`)
     for (const w of f.wrappers) lines.push(`  ${f.file}:${w.line} wrapper ${w.name || '(anonymous)'} around ${w.factory}`)
     for (const s of f.surface)
       lines.push(`  ${f.file}:${s.line} uses ${s.name} (${s.source})${s.props?.length ? ' ' + s.props.join(', ') : ''}`)
