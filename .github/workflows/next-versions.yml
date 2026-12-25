@@ -1,0 +1,45 @@
+name: Next.js compatibility
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 5 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      releases: ${{ steps.matrix.outputs.releases }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: matrix
+        run: |
+          releases=$(node examples/shared/next-versions.mjs --matrix)
+          echo "releases=$releases" >> "$GITHUB_OUTPUT"
+
+  examples:
+    needs: versions
+    runs-on: ubuntu-latest
+    name: Next ${{ matrix.release.version }} • ${{ matrix.bundler }}
+    continue-on-error: ${{ matrix.release.canary }}
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ${{ fromJSON(needs.versions.outputs.releases) }}
+        bundler: [turbopack, webpack]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node examples/shared/next-versions.mjs "${{ matrix.release.version }}" "${{ matrix.bundler }}"
