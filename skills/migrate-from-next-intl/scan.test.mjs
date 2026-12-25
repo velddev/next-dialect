@@ -1,7 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -9,7 +8,7 @@ import { classifyKey, readCallArgs, scanProject, scanSource } from './scripts/sc
 
 const SCRIPT = fileURLToPath(new URL('./scripts/scan.mjs', import.meta.url))
 
-const SCRATCH = path.join(os.homedir(), '.cache', 'next-dialect-tests')
+const SCRATCH = fileURLToPath(new URL('../../node_modules/.cache/next-dialect-tests/', import.meta.url))
 
 function project(files) {
   fs.mkdirSync(SCRATCH, { recursive: true })
@@ -31,6 +30,7 @@ const CATALOG = {
 test('readCallArgs splits top-level arguments and skips strings, templates and nesting', () => {
   const src = "t('a,b', { x: f(1, 2), y: `q,${g(3, 4)}` }, [5, 6])"
   const { args } = readCallArgs(src, 1)
+  assert.deepEqual(readCallArgs("t('ns')('key')", 1), { args: ["'ns'"], end: 6 })
   assert.deepEqual(args, ["'a,b'", '{ x: f(1, 2), y: `q,${g(3, 4)}` }', '[5, 6]'])
 })
 
@@ -219,4 +219,166 @@ test('measurePage counts catalog messages in the HTML and in the scripts it load
   } finally {
     server.close()
   }
+})
+
+test('counts actual calls, including inline and typed translators, within their lexical scope', () => {
+  const result = scanSource(`import * as intl from 'next-intl'; intl.useLocale()
+    const t: Translator = intl.useTranslations('outer')
+    function child(t) { return t('shadow') }
+    { const t = intl.useTranslations('inner'); t?.['rich']('a') }
+    const text = " t('fake') intl.useLocale()"
+    t('b' as const)
+    intl.useTranslations('inline').markup('c')
+    const {raw, has: exists} = t
+    raw('d'); exists('e')
+    render(t); render(intl.useTranslations('other'))
+    const dyn = intl.useTranslations(name)
+    dyn('key')`)
+  assert.deepEqual(
+    result.calls.map((c) => [c.method, c.key.key || c.key.reason]),
+    [
+      ['rich', 'inner.a'],
+      ['call', 'outer.b'],
+      ['markup', 'inline.c'],
+      ['raw', 'outer.d'],
+      ['has', 'outer.e'],
+      ['passed-around', 'translator escapes as a value'],
+      ['passed-around', 'translator escapes as a value'],
+      ['call', 'dynamic namespace'],
+    ]
+  )
+  assert.equal(result.surface.length, 1)
+  assert.deepEqual(result.wrappers, [])
+})
+
+test('links await and Promise.all results and keeps the locale flag for dynamic options', () => {
+  const result = scanSource(`import {getTranslations as get} from 'next-intl/server'
+    const options = {locale, namespace: 'one'} as const
+    const [a, b] = await Promise.all([get(options), get({locale, namespace: \`x.\${id}\`})])
+    a('first'); b('second')
+    ;(await get('three'))('third')
+    consume(await get({locale}))`)
+  assert.deepEqual(
+    result.translators.map((t) => [t.variable, t.namespace, t.withLocale]),
+    [
+      ['a', 'one', true],
+      ['b', null, true],
+      [null, 'three', false],
+      [null, '', true],
+    ]
+  )
+  assert.deepEqual(
+    result.calls.map((c) => c.key.key || c.key.reason),
+    ['one.first', 'dynamic namespace', 'three.third', 'translator escapes as a value']
+  )
+})
+
+test('follows renamed, default and star exports without treating unrelated hooks as wrappers', () => {
+  const root = project({
+    'tsconfig.json': { compilerOptions: { paths: { '@/*': ['./*'] } } },
+    'hooks.ts': `import {useTranslations} from 'next-intl'
+      export default function useHome() { const t = useTranslations('home'); return t }
+      export const useSection = (namespace) => useTranslations(namespace)`,
+    'star.ts': "export * from 'next-intl'",
+    'barrel.ts': "export {default as usePage, useSection as useS} from './hooks'",
+    'other.ts': 'export const usePage = () => console.log',
+    'client.ts': `import {usePage, useS} from '@/barrel'
+      import {useTranslations as useT} from './star'
+      import {usePage as other} from './other'
+      usePage()('a'); useS('section')('b'); useT('root')('c'); other()('d')`,
+  })
+  const { files, summary } = scanProject(root)
+  assert.equal(summary.calls, 3)
+  assert.deepEqual(
+    files.find((f) => f.file === 'client.ts').calls.map((c) => c.key.key),
+    ['home.a', 'section.b', 'root.c']
+  )
+})
+
+test('reports configuration, navigation, provider props, mocks and declarations once', () => {
+  const root = project({
+    'globals.d.ts': "declare module 'next-intl' { interface AppConfig { Formats: typeof formats } }",
+    'mock.test.ts': "vi.mock('next-intl'); jest.mock('next-intl/server')",
+    'layout.tsx': `import {
+        NextIntlClientProvider as Provider,
+        useFormatter,
+        useNow
+      } from 'next-intl'
+      const fmt = useFormatter()
+      fmt.number(2, 'price')
+      const view = <Provider messages={messages} formats={formats} timeZone="UTC" onError={log}>{useNow()}</Provider>`,
+    'routing.ts': `import {defineRouting} from 'next-intl/routing'
+      import {createNavigation} from 'next-intl/navigation'
+      import makeMiddleware from 'next-intl/middleware'
+      const routing = defineRouting({locales: ['en', 'fr'], domains, pathnames, localePrefix: 'always'})
+      export const {Link} = createNavigation(routing)
+      export default makeMiddleware(routing)`,
+    'page.tsx': "import {Link} from './routing'; const link = <Link href='/'>Home</Link>",
+    'request.ts': `import {getRequestConfig} from 'next-intl/server'
+      export default getRequestConfig(async () => ({locale, formats, messages, timeZone}))`,
+    'messages/en.json': {},
+  })
+  const { files, summary } = scanProject(root, { messages: path.join(root, 'messages') })
+  assert.deepEqual(summary.missingLocales, ['fr'])
+  assert.deepEqual(
+    { ...summary.surface },
+    {
+      'module augmentation': 1,
+      'vi.mock': 1,
+      'jest.mock': 1,
+      NextIntlClientProvider: 1,
+      useFormatter: 1,
+      'useFormatter.number': 1,
+      useNow: 1,
+      defineRouting: 1,
+      createNavigation: 1,
+      'createNavigation.Link': 1,
+      'next-intl/middleware default': 1,
+      getRequestConfig: 1,
+    }
+  )
+  const props = (name) => files.flatMap((f) => f.surface).find((s) => s.name === name).props
+  assert.deepEqual(props('NextIntlClientProvider'), ['messages', 'formats', 'timeZone', 'onError'])
+  assert.deepEqual(props('getRequestConfig'), ['locale', 'formats', 'messages', 'timeZone'])
+  assert.deepEqual(props('defineRouting'), ['locales', 'domains', 'pathnames', 'localePrefix'])
+})
+
+test('checks own catalog entries, empty strings, arrays and missing locales', () => {
+  const root = project({
+    'en.json': '{"__proto__":"safe","empty":"","items":["item"],"odd $":"Odd","dotted.key":"dot"}',
+    'a.ts': `import {useTranslations} from 'next-intl'
+      const t = useTranslations()
+      t('__proto__'); t('constructor'); t.has('toString'); t('empty'); t.raw('items')
+      t('items'); t('items.0'); t('odd $'); t('dotted.key')`,
+  })
+  const { files } = scanProject(root, { messages: root })
+  assert.deepEqual(
+    files[0].calls.map((c) => c.catalog),
+    ['ok', 'unknown-key', 'has-false', 'ok', 'raw-object', 'non-message', 'ok', 'ok', 'ok']
+  )
+  const missing = scanProject(root, { messages: root, locale: 'de' })
+  assert.deepEqual(missing.summary.missingLocales, ['de'])
+  assert.equal(missing.files[0].calls[0].catalog, 'missing-catalog')
+})
+
+test('recognizes type uses, extracted messages, commonjs and lazy server imports', () => {
+  const result = scanSource(`import type {Formats} from 'next-intl'
+    const formats = {} satisfies Formats
+    type Locale = import('next-intl').Locale
+    const {useExtracted, createTranslator} = require('next-intl')
+    useExtracted()('Hello')
+    createTranslator({messages, locale, namespace: 'plain'})('key')
+    const {getTranslations} = await import('next-intl/server')
+    const getSection = (namespace) => getTranslations({locale, namespace})
+    ;(await getSection('home'))('title')`)
+  assert.deepEqual(
+    result.surface.map((s) => s.name),
+    ['Formats', 'Locale', 'require', 'import']
+  )
+  assert.deepEqual(
+    result.calls.map((c) => c.key.key),
+    ['Hello', 'plain.key', 'home.title']
+  )
+  assert.equal(result.calls[0].extracted, true)
+  assert.equal(result.translators.at(-1).withLocale, true)
 })
