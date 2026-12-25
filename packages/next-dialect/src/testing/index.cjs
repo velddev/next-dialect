@@ -62,21 +62,30 @@ function dialectJest(config = {}, options = {}) {
 
 function dialectVitest({ dir } = {}) {
   let settings
+  let watch
+  const watchesRequire = (source) => watch && /\brequire\s*\(/.test(source)
   return {
     name: 'next-dialect',
     enforce: 'pre',
     async configResolved({ root }) {
       settings = await loadSettings(path.resolve(dir || root))
     },
-    configureVitest({ defineCacheKeyGenerator, experimental_defineCacheKeyGenerator }) {
+    configureVitest({ project, defineCacheKeyGenerator, experimental_defineCacheKeyGenerator }) {
+      watch = project.config.watch
+      project.provide('next-dialect', settings)
+      project.config.setupFiles.unshift(require.resolve('./vitest-setup.js'))
       const defineCacheKey = defineCacheKeyGenerator || experimental_defineCacheKeyGenerator
-      if (defineCacheKey) defineCacheKey(({ id, sourceCode }) => (usesDialect(sourceCode, id.split('?')[0]) ? false : undefined))
+      defineCacheKey?.(({ id, sourceCode }) => {
+        if (usesDialect(sourceCode, id.split('?')[0]) || watchesRequire(sourceCode)) return false
+      })
     },
     transform(source, id) {
       const [file] = id.split('?')
-      if (file.includes('/node_modules/') || !usesDialect(source, file)) return
+      if (file.includes('/node_modules/')) return
+      const compile = usesDialect(source, file)
+      if (!compile && !watchesRequire(source)) return
       for (const catalog of catalogFiles(settings)) this.addWatchFile(catalog)
-      return compileForTests(source, file, settings)
+      if (compile) return compileForTests(source, file, settings)
     },
   }
 }
