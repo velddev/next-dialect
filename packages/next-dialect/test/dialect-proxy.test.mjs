@@ -311,3 +311,21 @@ test('disabling header detection varies negotiated responses only on the configu
     assert.equal(response.cookies.get('language').value, locale)
   }
 })
+
+test('language negotiation uses likely scripts and regions like next-intl regardless of locale order', () => {
+  for (const [language, other, expected] of [
+    ['pt', 'pt-PT', 'pt-BR'],
+    ['fr', 'fr-CA', 'fr-FR'],
+    ['zh-HK', 'zh-CN', 'zh-TW'],
+    ['zh-TW', 'zh', 'zh-Hant'],
+    ['sr-Latn-RS', 'sr-Cyrl', 'sr-Latn'],
+  ]) {
+    for (const pair of [[other, expected], [expected, other]]) {
+      const options = { locales: ['de', ...pair], defaultLocale: 'de', localePrefix: 'always' }
+      const req = new NextRequest(origin + '/news', { headers: { 'accept-language': language } })
+      const address = origin + '/' + expected + '/news'
+      assert.equal(target(intlProxy(options)(req)), address, language)
+      assert.equal(target(createDialectProxy(options)(req)), address, language)
+    }
+  }
+})

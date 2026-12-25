@@ -131,6 +131,15 @@ export function createDialectProxy(options = {}) {
 
   const urlLocale = createUrlLocaleProxy({ locales })
   const languages = new Map(locales.map((locale) => [locale.toLowerCase(), locale]))
+  function likelyLocale(code) {
+    try {
+      return new Intl.Locale(code).maximize()
+    } catch {
+      return null
+    }
+  }
+
+  const candidates = locales.map((locale) => ({ locale, likely: likelyLocale(locale) }))
   const languageRange = /^([a-z]{1,8}(?:-[a-z0-9]{1,8})*|\*)(?:\s*;\s*q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?$/
 
   function negotiate(request) {
@@ -156,10 +165,19 @@ export function createDialectProxy(options = {}) {
       const base = range.split('-')[0]
       if (languages.has(range)) return languages.get(range)
       if (preferences.get(base) === 0) continue
-      if (languages.has(base)) return languages.get(base)
-      for (const [language, locale] of languages) {
-        if (language.startsWith(base + '-') && preferences.get(language) !== 0) return locale
+      const requested = likelyLocale(range)
+      if (!requested) continue
+      let best
+      let bestScore = -1
+      for (const { locale, likely } of candidates) {
+        if (likely?.language !== requested.language || preferences.get(locale.toLowerCase()) === 0) continue
+        const score = (likely.script === requested.script ? 2 : 0) + (likely.region === requested.region ? 1 : 0)
+        if (score > bestScore) {
+          best = locale
+          bestScore = score
+        }
       }
+      if (best) return best
     }
     return defaultLocale
   }
