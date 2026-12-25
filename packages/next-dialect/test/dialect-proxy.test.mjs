@@ -1,10 +1,12 @@
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { register } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { withDialect } from '../src/config.mjs'
+import { productionCompileHook } from '../src/production-compile.mjs'
 import { scratchParent } from './scratch.mjs'
 
 register(
@@ -57,6 +59,60 @@ const proxyWith = (options = {}) =>
   })
 
 const request = (url, headers = {}) => new NextRequest(new URL(url, 'http://localhost:3000'), { headers })
+
+for (const [mode, algorithm] of [['cookie', 'sha384'], ['url', 'sha256'], ['export', 'sha512']]) {
+  test(`${mode} integrity follows rewritten runtime references and the bytes served to each locale`, async (t) => {
+    const distDir = fs.mkdtempSync(path.join(SCRATCH, 'sri-'))
+    t.after(() => fs.rmSync(distDir, { recursive: true, force: true }))
+    const asset = 'static/chunks/515.6344d95d6f45f2b8.js'
+    const runtime = 'static/chunks/webpack.js'
+    const manifest = 'server/subresource-integrity-manifest'
+    const partial = 'server/app/page/subresource-integrity-manifest.json'
+    const hash = (bytes) => algorithm + '-' + createHash(algorithm).update(bytes).digest('base64')
+    const chunk = `x("${TOKEN}","\\x01@locale\\x01")`
+    const loader = 'u={515:"6344d95d6f45f2b8"}'
+    const json = JSON.stringify({ [asset]: hash(chunk), [runtime]: hash(loader) })
+    const read = (file) => fs.readFileSync(path.join(distDir, file), 'utf8')
+    for (const [file, content] of Object.entries({
+      [asset]: chunk,
+      [runtime]: loader,
+      [manifest + '.json']: json,
+      [manifest + '.js']: 'self.__SUBRESOURCE_INTEGRITY_MANIFEST=' + JSON.stringify(json),
+      [partial]: json,
+    })) {
+      fs.mkdirSync(path.dirname(path.join(distDir, file)), { recursive: true })
+      fs.writeFileSync(path.join(distDir, file), content)
+    }
+    const compile = productionCompileHook({
+      runtimeDistDir: distDir,
+      staticExport: mode === 'export',
+      localeSource: mode === 'cookie' ? 'cookie' : 'url',
+      locales: ['en', 'nl'],
+      defaultLocale: 'en',
+      messages: FIXTURES,
+    })
+    await compile({ distDir })
+    const hashes = JSON.parse(read(manifest + '.json'))
+    assert.deepEqual(JSON.parse(read(partial)), hashes)
+    assert.equal(read(manifest + '.js'), 'self.__SUBRESOURCE_INTEGRITY_MANIFEST=' + JSON.stringify(read(manifest + '.json')))
+    assert.notEqual(read(runtime), loader)
+    assert.equal(hashes[runtime], hash(read(runtime)))
+    assert.ok(!Object.hasOwn(hashes, asset))
+    if (mode !== 'cookie') {
+      const renamed = Object.keys(hashes).find((key) => key.startsWith('static/chunks/515.'))
+      assert.equal(hashes[renamed], hash(read(renamed)))
+      return
+    }
+    const proxy = proxyWith({ staticDir: path.join(distDir, 'static') })
+    const marked = asset.replace('.js', '~locale.js')
+    for (const locale of ['en', 'nl']) {
+      const named = marked.replace('~locale', '~' + locale)
+      const bytes = await proxy(request('/_next/' + named)).arrayBuffer()
+      assert.equal(hashes[named], hash(Buffer.from(bytes)))
+      assert.ok(hashes[marked].split(' ').includes(hashes[named]))
+    }
+  })
+}
 
 const OUTSIDE = {
   'encoded slashes': '..%2f..%2fpackage.json',

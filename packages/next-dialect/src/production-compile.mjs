@@ -74,13 +74,14 @@ export function productionCompileHook({ localeSource, standalone, runtimeDistDir
     warnAboutMachineTimeZone(settings)
     if (standalone) assertRunFromApp(metadata.projectDir)
     reportMissingKeys(checked, settings)
+    const { markLocalizedChunks, refreshChunkIntegrity } = await import('./cookie-locale-build.mjs')
     if (localeSource === 'url') {
       assertRuntimeReadsDistDir(runtimeDistDir, metadata.distDir)
       await emitUrlLocale({ ...settings, distDir: metadata.distDir })
     } else {
-      const { markLocalizedChunks } = await import('./cookie-locale-build.mjs')
       markLocalizedChunks(metadata.distDir)
     }
+    refreshChunkIntegrity(metadata.distDir, localeSource === 'url' ? null : settings)
     if (!settings.staticExport) traceRuntimeFiles({ ...settings, distDir: metadata.distDir, withStaticFiles: standalone })
     if (userHook) await userHook(metadata)
   }
