@@ -16,6 +16,14 @@ const { babelStamp } = require('./compiler/babel-stamp.cjs')
 
 const BROWSER_LAYERS = new Set(['app-pages-browser', 'client', 'pages-dir-browser'])
 
+function serverGenerator() {
+  try {
+    return require('next/dist/compiled/babel/generator').default
+  } catch {
+    return null
+  }
+}
+
 function loaderSettings({ target, trackOnly, compilerFingerprint, messages, ...settings }) {
   if (messages === undefined) return createDialectTransform.settingsFromEnv()
   return { ...settings, messages: path.resolve(__dirname, messages) }
@@ -82,7 +90,8 @@ async function compile(loaderContext, source) {
   if (isTs) parserPlugins.push('typescript')
   if (isJsx || /\.tsx$/.test(file)) parserPlugins.push('jsx')
 
-  const result = getBabel().transformSync(source, {
+  const babel = getBabel()
+  const babelOptions = {
     filename: file,
     configFile: false,
     babelrc: false,
@@ -92,6 +101,13 @@ async function compile(loaderContext, source) {
     // pass only rewrites t(...) call sites and wraps [locale] entries.
     parserOpts: { sourceType: 'module', plugins: parserPlugins },
     generatorOpts: { jsescOption: { minimal: true } },
+  }
+  if (isServer && !createDialectTransform.isServerEntry(file, settings) && !source.includes('sourceMappingURL')) {
+    const generate = serverGenerator()
+    if (generate) return generate(babel.parseSync(source, babelOptions), babelOptions.generatorOpts, source).code
+  }
+  const result = babel.transformSync(source, {
+    ...babelOptions,
     plugins: [
       function dialectPlugin(api) {
         return createDialectTransform(api, { isServer, filename: file, settings })

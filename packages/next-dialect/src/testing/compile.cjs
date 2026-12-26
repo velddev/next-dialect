@@ -3,7 +3,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { getBabel } = require('../compiler/babel.cjs')
 const { compilerFingerprint } = require('../compiler/fingerprint.cjs')
-const { TOKEN_CHAR } = require('../compiler/tokens.cjs')
+const { TOKEN_IN_VALUE, decodeKey } = require('../compiler/tokens.cjs')
 const createDialectTransform = require('../compiler/transform.cjs')
 
 const siblingModule = (name) => path.join(__dirname, name).split(path.sep).join('/')
@@ -33,7 +33,6 @@ const compilationKey = (settings) => digest([settings, catalogVersion(settings)]
 const serialize = (settings) => JSON.stringify({ ...settings, version: catalogVersion(settings) })
 
 function readMessagesAtRuntime({ types: t }, { settings }) {
-  const isToken = (value) => value.startsWith(TOKEN_CHAR) && value.endsWith(TOKEN_CHAR)
   return {
     visitor: {
       Program: {
@@ -44,9 +43,10 @@ function readMessagesAtRuntime({ types: t }, { settings }) {
           program.traverse({
             StringLiteral(literal) {
               const { value } = literal.node
-              if (!isToken(value)) return
+              const token = TOKEN_IN_VALUE.exec(value)
+              if (!token || token[0] !== value) return
               found = true
-              literal.replaceWith(t.callExpression(t.cloneNode(message), [t.stringLiteral(value.slice(1, -1))]))
+              literal.replaceWith(t.callExpression(t.cloneNode(message), [t.stringLiteral(decodeKey(token[1]))]))
             },
           })
           if (!found) return
@@ -101,7 +101,24 @@ function translateAtRuntime({ types: t }, { settings }) {
   }
 }
 
-function transformWith(plugins, source, file) {
+function translateRequires({ types: t }, { settings }) {
+  return {
+    visitor: {
+      CallExpression(call) {
+        const { callee, arguments: args } = call.node
+        if (!t.isIdentifier(callee, { name: 'require' })) return
+        if (args.length !== 1 || !t.isStringLiteral(args[0], { value: 'next-dialect' })) return
+        if (call.scope.getBinding('require')) return
+        const translator = t.callExpression(callee, [t.stringLiteral(TRANSLATOR_MODULE)])
+        const create = t.memberExpression(translator, t.identifier('createTranslator'))
+        const value = t.callExpression(create, [t.stringLiteral(serialize(settings))])
+        call.replaceWith(t.objectExpression([t.objectProperty(t.identifier('t'), value)]))
+      },
+    },
+  }
+}
+
+function transformWith(plugins, source, file, settings) {
   const isTypeScript = /\.[cm]?tsx?$/.test(file)
   const allowsJsx = !isTypeScript || file.endsWith('x')
   const { code, map, ast } = getBabel().transformSync(source, {
@@ -117,7 +134,7 @@ function transformWith(plugins, source, file) {
       plugins: [...(isTypeScript ? ['typescript'] : []), ...(allowsJsx ? ['jsx'] : [])],
     },
     generatorOpts: { jsescOption: { minimal: true } },
-    plugins,
+    plugins: [...plugins, [translateRequires, { settings }]],
   })
   return { code, map, isClientModule: ast.program.directives.some(({ value }) => value.value === 'use client') }
 }
@@ -136,10 +153,10 @@ const asClientBundle = (settings, file) => [
 
 function compileForTests(source, file, settings) {
   try {
-    const { code, map } = transformWith(asClientBundle(settings, file), source, file)
+    const { code, map } = transformWith(asClientBundle(settings, file), source, file, settings)
     return { code, map }
   } catch (clientError) {
-    const { code, map, isClientModule } = transformWith([[translateAtRuntime, { settings }]], source, file)
+    const { code, map, isClientModule } = transformWith([[translateAtRuntime, { settings }]], source, file, settings)
     if (isClientModule) throw clientError
     return { code, map }
   }

@@ -104,6 +104,22 @@ test('replaceTokens: matches the escaped spellings a minifier emits', () => {
   }
 })
 
+test('ordinary tokens keep their exact spelling', () => {
+  for (const key of ['@locale', 'a.$9_B-Z', 'home.title']) assert.equal(TOK(key), '\x01' + key + '\x01')
+})
+
+for (const key of ['two words', 'a/b', 'a:b', 'café', '日本語', '🍐', '', '~YQ', 'a"\\\n</script>']) {
+  test('unusual key round-trips through chunk scans and substitution: ' + JSON.stringify(key), () => {
+    const catalog = { [key]: 'Pears' }
+    for (const delim of ['\x01', '\\u0001', '\\x01']) {
+      const source = TOK(key).replaceAll('\x01', delim)
+      assert.ok(tokens.hasTokens(source))
+      assert.deepEqual([...tokens.tokenKeys(source)], [key])
+      assert.deepEqual(tokens.replaceTokens(source, { catalog, locale: 'en' }), { out: 'Pears', count: 1, errors: [] })
+    }
+  })
+}
+
 test('replaceTokens: ICU messages are inlined as precompiled ASTs', () => {
   const { out } = tokens.replaceTokens(`m=${TOK('plural')}`, { catalog: en, locale: 'en' })
   const json = /m=(.*)$/.exec(out)[1]
@@ -234,4 +250,30 @@ test('catalog content containing the sentinel is rejected, not silently mangled'
     'message text containing U+0001 must fail the build'
   )
   assert.doesNotThrow(() => catalogs.assertNoSentinel({ ok: 'clean text' }, 'xx'))
+})
+
+test('unknown tokens use own catalog keys', () => {
+  for (const name of ['constructor', 'toString', '__proto__']) {
+    assert.equal(tokens.replaceTokens(TOK(name), { catalog: {}, locale: 'en' }).errors.length, 1)
+  }
+})
+
+test('script literals preserve separators, control characters and unpaired surrogates', () => {
+  const value = '\u2028\u2029\0\n\r\t\ud800x\udfff<!--</script>'
+  const escaped = tokens.jsEscape(value)
+  assert.ok(!escaped.includes('<'))
+  assert.equal(JSON.parse('"' + escaped + '"'), value)
+  for (const marker of ['\\x01', '\\u0001']) {
+    assert.throws(() => catalogs.assertNoSentinel({ text: marker + 'plain' + marker }, 'en'), /sentinel/)
+  }
+})
+
+test('deeply nested tags are analyzed or diagnosed without throwing', () => {
+  const result = icu.analyze('<b>'.repeat(10000) + 'text' + '</b>'.repeat(10000), 'en')
+  assert.ok(result.ast || result.problem)
+})
+
+test('fallback reporting counts only own messages', () => {
+  const base = { constructor: 'a', toString: 'b', ['__proto__']: 'c' }
+  assert.deepEqual(catalogs.missingKeys({}, base), Object.keys(base))
 })
