@@ -286,7 +286,11 @@ export function createDialectProxy(options = {}) {
     // Already on a locale-prefixed URL: make the cookie agree, so the chunks
     // this page is about to request resolve to the same locale. This is the
     // step that replaces rewriting asset URLs into the HTML.
-    return remember(request, NextResponse.next(), prefixed)
+    const response = NextResponse.next()
+    if (prefixMode === 'as-needed' && request.headers.get('sec-fetch-dest') === 'document' && cookieLocale(request) !== prefixed) {
+      response.headers.set('Cache-Control', 'private, no-store')
+    }
+    return remember(request, response, prefixed)
   }
 }
 

@@ -465,6 +465,19 @@ test('URL proxy follows a next-intl never rewrite under the app base path', () =
   assert.equal(upstream.headers.get('content-language'), 'nl')
 })
 
+test('as-needed document switches reach the proxy again on Back', () => {
+  const proxy = createDialectProxy({ ...routing, localePrefix: 'as-needed' })
+  const visit = (locale, destination) => proxy(request('/nl/plain', {
+    cookie: 'DIALECT_LOCALE=' + locale,
+    'sec-fetch-dest': destination,
+  }))
+  const switched = visit('en', 'document')
+  assert.equal(switched.headers.get('cache-control'), 'private, no-store')
+  assert.equal(switched.cookies.get('DIALECT_LOCALE').value, 'nl')
+  assert.equal(visit('nl', 'document').headers.get('cache-control'), null)
+  assert.equal(visit('en', 'empty').headers.get('cache-control'), null)
+})
+
 test('a static prefixed page keeps its cache headers when the proxy remembers the locale', (t) => {
   const headers = { 'cache-control': 'public, s-maxage=3600', vary: 'RSC' }
   const page = NextResponse.next({ headers })

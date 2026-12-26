@@ -205,6 +205,10 @@ await test('a segment prefetch leaves the Dutch cookie alone', async () => {
   assert.match(mixed.headers.get('x-middleware-rewrite'), /\/en\/dynamic\?_rsc=abc$/)
 })
 await test('as-needed: a non-default locale keeps its prefix', async () => {
+  const request = req('/nl/plain', { cookie: 'DIALECT_LOCALE=en' })
+  request.headers.set('sec-fetch-dest', 'document')
+  const switched = await asNeeded(request)
+  assert.equal(switched.headers.get('cache-control'), 'private, no-store')
   const r = await asNeeded(req('/nl/dynamic'))
   assert.equal(r.headers.get('location'), null)
 })
