@@ -185,6 +185,24 @@ test('__icu accepts a raw pattern too (the dev/runtime path)', () => {
   assert.equal(__fmt('no params here', null), 'no params here')
 })
 
+test('text that reads as a JSON array is shown as written, not evaluated as an AST', () => {
+  for (const text of ['[]', '[1, 2]', '["a"]', '[null]', '[[]]']) {
+    assert.equal(icu.analyze(text, 'en').kind, 'static')
+    assert.equal(__icu(text, undefined, 'en'), text)
+  }
+})
+
+test('compiled t.dynamic shows a message whose text is exactly []', () => {
+  const messages = { 'list.none': '[]', 'list.some': '{n, plural, one {# item} other {# items}}' }
+  const { out } = tokens.replaceTokens(`{"list.none":"${TOK('list.none')}","list.some":"${TOK('list.some')}"}`, {
+    catalog: messages,
+    locale: 'en',
+  })
+  const table = eval(`(${out})`)
+  assert.equal(__icu(table['list.none'], undefined, 'en'), '[]')
+  assert.equal(__icu(table['list.some'], { n: 2 }, 'en'), '2 items')
+})
+
 // --- the hole this suite exists to catch -----------------------------------
 
 const MESSAGE_TREES = [

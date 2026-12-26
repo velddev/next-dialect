@@ -1,7 +1,7 @@
 import type { NextRequest } from 'next/server'
 
 export interface UrlLocaleProxyOptions {
-  locales?: string[]
+  locales?: readonly string[]
 }
 
 export interface UrlLocaleProxy {

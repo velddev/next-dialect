@@ -57,8 +57,8 @@ The report lists, per file:
 The scanner is regex-based. After running it, also grep for what it can miss and add the hits to the inventory by hand:
 
 ```bash
-grep -rnE "next-intl|NextIntl|useTranslations|getTranslations" --include='*.{ts,tsx,js,jsx,mjs}' <app-root> | grep -v node_modules
-grep -rnE "routing\.|from ['\"].*i18n/(routing|navigation|request)" --include='*.{ts,tsx,js,jsx}' <app-root>/src
+grep -rnE "next-intl|NextIntl|useTranslations|getTranslations" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.mjs' <app-root> | grep -v node_modules
+grep -rnE "routing\.|from ['\"].*i18n/(routing|navigation|request)" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' <app-root>/src
 ls <app-root>/{middleware,proxy}.{ts,js} <app-root>/src/{middleware,proxy}.{ts,js} 2>/dev/null
 ```
 
@@ -320,15 +320,14 @@ return FAQ.map((i) => <Item key={i} q={t(`faq.items.${i}.q`)} a={t(`faq.items.${
 There is no `t.has`. A key's existence is known at build time, so decide it there:
 
 - If the key exists in the default catalog, `has` is always true in every locale (missing locales fall back to the default at build time). Replace `t.has('x') ? t('x') : fallback` with `t('x')`.
-- If the key is genuinely optional (present for some entities only), make the optionality data: keep an explicit list of ids that have the message, generated from the default catalog if needed, and check membership in code:
+- If the key is genuinely optional (present for some entities only), make the optionality data: guard on the ids that have the message, with a check that narrows the type of `id`. `Set.has()` and `Array.includes()` do not narrow it, so the generated types reject the key for the ids without the message:
 
 ```tsx
 // before
 {t.has(`plans.${id}.badge`) && <Badge>{t(`plans.${id}.badge`)}</Badge>}
 
 // after
-const PLANS_WITH_BADGE = new Set(['pro', 'team'])
-{PLANS_WITH_BADGE.has(id) && <Badge>{t(`plans.${id}.badge`)}</Badge>}
+{(id === 'pro' || id === 'team') && <Badge>{t(`plans.${id}.badge`)}</Badge>}
 ```
 
 - Never emulate `has` with `t(key) === key`: on the client an unknown literal key is a build error, and a template key that matches nothing is too.

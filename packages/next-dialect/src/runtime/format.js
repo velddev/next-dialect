@@ -20,6 +20,8 @@ export function reportMissingKey(key, locale) {
 const astCache = new Map()
 const fmtCache = new Map()
 
+const isSerializedAst = (value) => Array.isArray(value) && typeof value[0]?.type === 'number'
+
 // Compiled call sites pass the inlined per-locale AST JSON; dev/runtime
 // lookups may pass a raw pattern instead.
 export function parseAst(serialized) {
@@ -30,7 +32,7 @@ export function parseAst(serialized) {
   } catch {
     ast = null
   }
-  if (!Array.isArray(ast)) ast = null
+  if (!isSerializedAst(ast)) ast = null
   astCache.set(serialized, ast)
   return ast
 }

@@ -65,6 +65,15 @@ export async function middleware(request: NextRequest) {
 // @ts-expect-error
 createUrlLocaleProxy({ locales: 'en' })
 
+const readonlyRouting: Readonly<{ locales: readonly ['en', 'nl'] }> = { locales: ['en', 'nl'] }
+const mutableLocales: string[] = ['en', 'nl']
+withDialect({}, { locales: readonlyRouting.locales })
+withDialect({}, { locales: mutableLocales })
+createUrlLocaleProxy({ locales: readonlyRouting.locales })
+createUrlLocaleProxy({ locales: mutableLocales })
+turbopackRules({ locales: readonlyRouting.locales })
+turbopackRules({ locales: mutableLocales })
+
 const id: string = chunkId('chunks/app/page.js')
 const urls: string[] = segmentTableUrls(currentUrlLocaleState(), 'en', '[locale]/page')
 const matches: boolean = matchesSegment('/[locale]/page', '[locale]/page')
