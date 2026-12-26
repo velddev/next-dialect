@@ -6,6 +6,7 @@ import path from 'node:path'
 import catalogs_ from '../compiler/catalog.cjs'
 import icu from '../compiler/icu.cjs'
 import brokenMessages from '../compiler/broken-messages.cjs'
+import { hrefForLocale } from './locale-href.js'
 import { isBuiltIn } from './fill.js'
 import { __fmt, __icu, reportMissingKey } from './format.js'
 import { __icuRich } from './rich.js'
@@ -159,6 +160,10 @@ function currentLocale() {
   const locale = store().locale
   if (!locale) throw unboundError()
   return locale
+}
+
+export function localeHref(href, locale) {
+  return hrefForLocale(href, locale, currentLocale)
 }
 
 function messageFor(locale, key) {

@@ -13,6 +13,7 @@ import {
   segmentGroups,
   segmentLateChunks,
   tableFile,
+  tableKeys,
 } from './url-locale.mjs'
 import { scanTokenizedChunks } from './url-locale-build.mjs'
 
@@ -47,6 +48,7 @@ export async function measureTranslationBytes({ distDir, messages, locales, defa
   const runtime = await measureRuntimeBytes()
   const chunks = scanTokenizedChunks(distDir)
   const chunkKeys = Object.fromEntries(chunks.map((c) => [c.rel, [...c.neutral.keys].sort()]))
+  const localeOnly = new Set(Object.keys(chunkKeys).filter((rel) => !tableKeys(chunkKeys[rel]).length))
   const segments = readSegmentChunks(distDir)
   const groups = segmentGroups(segments, chunkKeys)
   const late = segmentLateChunks(segments, readChunkImports(distDir), groups, chunkKeys)
@@ -88,6 +90,7 @@ export async function measureTranslationBytes({ distDir, messages, locales, defa
 
   const measure = (locale, rels, tableUrls) => ({
     chunks: rels.length,
+    localeOnlyChunks: rels.filter((rel) => localeOnly.has(rel)).length,
     tables: tableUrls.length,
     lookups: rels.reduce((n, rel) => n + code[rel].lookups, 0),
     cookie: rels.reduce((acc, rel) => add(acc, code[rel][locale]), zero()),
@@ -111,7 +114,7 @@ export async function measureTranslationBytes({ distDir, messages, locales, defa
   }
 
   const grouped = new Set(Object.values(groups).flat())
-  const lazy = Object.keys(code).filter((rel) => !grouped.has(rel))
+  const lazy = Object.keys(code).filter((rel) => !grouped.has(rel) && !localeOnly.has(rel))
   const total = {}
   for (const locale of locales) {
     const m = measure(locale, Object.keys(code), [
@@ -137,14 +140,15 @@ export async function measureTranslationBytes({ distDir, messages, locales, defa
 
 export const ESTIMATE = 'url mode modelled from a cookie-mode (tokenized) build, gzip level 9'
 
-export const URL_MODE_BUDGET = { perTableGzip: 288, perLookupGzip: 3, runtimeGzip: 1200 }
+export const URL_MODE_BUDGET = { perTableGzip: 288, perLocaleOnlyChunkGzip: 20, perLookupGzip: 3, runtimeGzip: 1200 }
 
 export function urlModeOverhead(m, runtime) {
   return m.url.gzip - m.cookie.gzip - runtime.gzip
 }
 
 export function urlModeAllowance(m, budget = URL_MODE_BUDGET) {
-  return budget.perTableGzip * m.tables + budget.perLookupGzip * m.lookups
+  const localeOnly = (budget.perLocaleOnlyChunkGzip ?? 0) * (m.localeOnlyChunks ?? 0)
+  return budget.perTableGzip * m.tables + localeOnly + budget.perLookupGzip * m.lookups
 }
 
 export function overBudget(measured, budget = URL_MODE_BUDGET) {
