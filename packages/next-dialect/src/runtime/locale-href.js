@@ -11,7 +11,10 @@ export function hrefForLocale(href, locale, currentLocale) {
   const explicitCookieLocale = locale !== undefined && !process.env.DIALECT_URL_TABLES
   if (target === process.env.DIALECT_UNPREFIXED && !explicitCookieLocale) {
     if (rest.startsWith('//') || rest.startsWith('/\\')) return href
-    return rest.startsWith('/') ? rest : '/' + rest
+    const segment = rest.startsWith('/') && rest.slice(1).split(/[/?#]/, 1)[0].toLowerCase()
+    if (!locales.some((code) => code.toLowerCase() === segment)) {
+      return rest.startsWith('/') ? rest : '/' + rest
+    }
   }
   return '/' + target + rest.replace(/^\/(?=[?#]|$)/, '')
 }

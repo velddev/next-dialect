@@ -46,6 +46,7 @@ test('as-needed in URL mode omits the default prefix without cookie negotiation'
   assert.equal(localeHref('/nl#top', 'en'), '/#top')
   assert.equal(localeHref('/nl', 'en'), '/')
   assert.equal(localeHref('/en/news', 'nl'), '/nl/news')
+  assert.equal(localeHref('/nl/pt-BR/news', 'en'), '/en/pt-BR/news')
   assert.equal(localeHref('/nl//outside.test', 'en'), '/nl//outside.test')
 })
 

@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { register } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { localeHref } from 'next-dialect'
 import { withDialect } from '../src/config.mjs'
 import { productionCompileHook } from '../src/production-compile.mjs'
 import { scratchParent } from './scratch.mjs'
@@ -224,6 +225,30 @@ const urlProxy = createUrlLocaleProxy(routing)
 const intlProxy = (options) => createMiddleware({ ...options, localeCookie: { name: 'DIALECT_LOCALE' } })
 const target = (response) => response.headers.get('location') ?? response.headers.get('x-middleware-rewrite')
 
+test('default locale links retain a page segment that would become a locale prefix', (t) => {
+  const locales = Object.freeze(['en', 'nl', 'pt', 'pt-BR'])
+  const proxy = createDialectProxy({ locales, localePrefix: 'as-needed' })
+  const paths = process.env.DIALECT_PATH_LOCALES
+  t.after(() => {
+    if (paths === undefined) delete process.env.DIALECT_PATH_LOCALES
+    else process.env.DIALECT_PATH_LOCALES = paths
+  })
+  process.env.DIALECT_PATH_LOCALES = locales.join(',')
+  for (const segment of ['nl', 'en', 'pt', 'PT-br']) {
+    const page = '/' + segment + '/café%2Ftea/?q=%26&q=+#top'
+    const href = localeHref('/pt-BR' + page, 'en')
+    assert.equal(href, '/en' + page)
+    const req = new NextRequest(origin + '/store' + href, {
+      nextConfig: { basePath: '/store', trailingSlash: true },
+      headers: { cookie: 'DIALECT_LOCALE=nl' },
+    })
+    const response = proxy(req)
+    assert.equal(response.status, 200)
+    assert.equal(target(response), null)
+    assert.equal(response.cookies.get('DIALECT_LOCALE').value, 'en')
+  }
+})
+
 for (const localePrefix of ['always', 'as-needed']) {
   const options = { ...routing, localePrefix }
   const proxy = createDialectProxy(options)
@@ -302,7 +327,7 @@ for (const localePrefix of ['always', 'as-needed']) {
     for (const [method, headers] of [['POST', {}], ['HEAD', {}], ['GET', { rsc: '1' }]]) {
       for (const prefix of ['EN', 'pt-br', 'nl']) {
         const locale = prefix === 'EN' ? 'en' : prefix === 'nl' ? 'nl' : 'pt-BR'
-        const rest = '/nl/caf%c3%a9%2Fx?a=%2F&b=+'
+        const rest = '/news/caf%c3%a9%2Fx?a=%2F&b=+'
         const req = new NextRequest(origin + '/' + prefix + rest, {
           method, headers: { cookie: 'DIALECT_LOCALE=stale', ...headers },
         })
