@@ -3,6 +3,8 @@
 // hydration mismatches between server-rendered strings and the inlined
 // messages the browser loads for the locale.
 import { test, expect } from '@playwright/test'
+import { hydrated } from '../../../shared/hydrated.mjs'
+import { trackNetwork } from '../../../shared/network.mjs'
 import { runtimePartsIn } from '../../../shared/client-runtime.mjs'
 
 const TARGETS = [
@@ -17,18 +19,27 @@ function trackConsole(page) {
   return errors
 }
 
+async function expectDutchHome(page) {
+  await expect(page.locator('h1')).toHaveText('Lever elke taal als zijn eigen bundel')
+  await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
+  await (await hydrated(page.getByLabel('name'))).fill('Grace')
+  await expect(page.getByTestId('greeting')).toHaveText('Hallo, Grace!')
+}
+
 for (const { name, base } of TARGETS) {
   test.describe(`${name} flow`, () => {
-    test('nl: hydrates, cycles status, compile-time fallback appears', async ({ page }) => {
+    test('nl: hydrates, cycles status, compile-time fallback appears', { tag: '@cross-browser' }, async ({ page }) => {
       const errors = trackConsole(page)
       await page.goto(base + '/nl/')
       await expect(page.getByTestId('status-template')).toHaveText('Actief')
+      await expect(page.getByTestId('status-dynamic')).toHaveText('Actief')
       await page.getByRole('button', { name: 'Wissel status' }).click()
       // status.pending is missing from nl/messages.json — the en string is baked in.
       await expect(page.getByTestId('status-template')).toHaveText('Pending')
       await expect(page.getByTestId('status-dynamic')).toHaveText('Pending')
       await page.getByRole('button', { name: 'Wissel status' }).click()
       await expect(page.getByTestId('status-template')).toHaveText('Gesloten')
+      await expect(page.getByTestId('status-dynamic')).toHaveText('Gesloten')
       expect(errors).toEqual([])
     })
 
@@ -43,11 +54,8 @@ for (const { name, base } of TARGETS) {
         for (const path of name === 'ssr' ? ['/', '/dynamic'] : ['/']) {
           await page.goto(`${base}/${locale}${path}`)
           expect(await page.evaluate(() => new Date(1767225600000).getDate())).toBe(31)
-          await expect(async () => {
-            await page.getByTestId('cart-clear').click()
-            await page.getByTestId('cart-add').click()
-            await expect(page.getByTestId('cart')).toHaveText(/^1 /, { timeout: 1_000 })
-          }).toPass()
+          await (await hydrated(page.getByTestId('cart-add'))).click()
+          await expect(page.getByTestId('cart')).toHaveText(locale === 'nl' ? '1 artikel in je winkelwagen' : '1 item in your cart')
           await expect(page.getByTestId('quoted')).toHaveText(quoted)
           await expect(page.getByTestId('quoted-rich')).toHaveText(rich)
           await expect(page.getByTestId('opens')).toHaveText(opens)
@@ -66,7 +74,7 @@ for (const { name, base } of TARGETS) {
       expect(errors).toEqual([])
     })
 
-    test('nl: lazy panel loads its own strings in the locale', async ({
+    test('nl: lazy panel loads its own strings in the locale', { tag: '@cross-browser' }, async ({
       page,
     }) => {
       const errors = trackConsole(page)
@@ -74,22 +82,19 @@ for (const { name, base } of TARGETS) {
       // loads the chunk's Dutch table; the SSR flow resolves the chunk's locale
       // from the cookie. Either way the delivered JavaScript must contain
       // Dutch constants.
-      const lazyBodies = []
-      let capture = false
-      page.on('response', async (r) => {
-        if (!capture || !r.url().endsWith('.js')) return
-        try {
-          lazyBodies.push(await r.text())
-        } catch {}
-      })
+      const network = trackNetwork(page)
       await page.goto(base + '/nl/')
-      capture = true
-      await page.getByRole('button', { name: 'Laad lazy paneel' }).click()
-      await expect(page.getByTestId('lazy-panel')).toContainText('Lazy geladen')
-      await expect(page.getByTestId('lazy-panel')).toContainText(
+      const toggle = await hydrated(page.getByRole('button', { name: 'Laad lazy paneel' }))
+      const scripts = []
+      page.on('response', (r) => new URL(r.url()).pathname.endsWith('.js') && scripts.push(r.text().catch(() => '')))
+      await toggle.click()
+      const panel = page.getByTestId('lazy-panel')
+      await expect(panel.locator('strong')).toHaveText('Lazy geladen')
+      await expect(panel.locator('p')).toHaveText(
         'De strings van dit paneel leven alleen in zijn eigen lazy chunk.'
       )
-      expect(lazyBodies.length).toBeGreaterThan(0)
+      await network.untilQuietAfterLoad()
+      const lazyBodies = await Promise.all(scripts)
       expect(lazyBodies.some((b) => b.includes('Lazy geladen'))).toBe(true)
       expect(lazyBodies.some((b) => b.includes('Lazily loaded'))).toBe(false)
       expect(errors).toEqual([])
@@ -120,8 +125,7 @@ for (const { name, base } of TARGETS) {
       await page.getByTestId('plan-next').click()
       await expect(page.getByTestId('plan')).toHaveText('Je hebt het Pro-abonnement')
       // 25% + a medium date, formatted by the browser's own Intl for nl.
-      await expect(page.getByTestId('discount')).toContainText('25%')
-      await expect(page.getByTestId('discount')).toContainText('korting tot')
+      await expect(page.getByTestId('discount')).toHaveText('25% korting tot 1 jun 2026')
       expect(errors).toEqual([])
     })
 
@@ -179,13 +183,13 @@ for (const { name, base } of TARGETS) {
       const errors = trackConsole(page)
       await page.goto(base + '/nl/')
       const rich = page.getByTestId('rich')
-      await expect(rich).toContainText('Lees de voorwaarden en de privacyverklaring, Ada.')
+      await expect(rich).toHaveText('Lees de voorwaarden en de privacyverklaring, Ada.')
       // The tag callbacks produced actual DOM, not escaped markup.
       await expect(rich.locator('a[href="/terms"]')).toHaveText('voorwaarden')
       await expect(rich.locator('em')).toHaveText('privacyverklaring')
       // Rich messages stay reactive to their parameters.
       await page.getByLabel('name').fill('Grace')
-      await expect(rich).toContainText('Grace')
+      await expect(rich).toHaveText('Lees de voorwaarden en de privacyverklaring, Grace.')
       expect(errors).toEqual([])
     })
 
@@ -223,7 +227,7 @@ for (const { name, base } of TARGETS) {
       expect(errors).toEqual([])
     })
 
-    test('nl: provider and t work together after hydration and client navigation from a plain page to a formatted one', async ({ page }) => {
+    test('nl: provider and t work together after hydration and client navigation from a plain page to a formatted one', { tag: '@cross-browser' }, async ({ page }) => {
       const errors = trackConsole(page)
       const scripts = []
       page.on('response', (r) => new URL(r.url()).pathname.endsWith('.js') && scripts.push(r.text().catch(() => '')))
@@ -240,7 +244,7 @@ for (const { name, base } of TARGETS) {
 
       await page.evaluate(() => (window.sameDocument = true))
       await page.getByTestId('formatted-link').click()
-      await expect(page.getByTestId('rich')).toContainText('Lees de voorwaarden en de privacyverklaring, Ada.')
+      await expect(page.getByTestId('rich')).toHaveText('Lees de voorwaarden en de privacyverklaring, Ada.')
       await page.getByTestId('cart-add').click()
       await expect(page.getByTestId('cart')).toHaveText('1 artikel in je winkelwagen')
       expect(await loadedRuntime()).toEqual(['icu', 'rich', ...urlRuntime])
@@ -252,21 +256,29 @@ for (const { name, base } of TARGETS) {
       expect(errors).toEqual([])
     })
 
-    test('locale switch link crosses trees with a full navigation', async ({ page }) => {
+    test('locale switch link crosses trees with a full navigation', { tag: '@cross-browser' }, async ({ page }) => {
       const errors = trackConsole(page)
       await page.goto(base + '/en/')
+      await expect(page.getByTestId('greeting')).toHaveText('Hello, Ada!')
+      await page.evaluate(() => (window.sameDocument = true))
       await page.getByRole('link', { name: 'View in Dutch' }).click()
       await expect(page).toHaveURL(/\/nl\/?$/)
-      await expect(page.locator('h1')).toHaveText('Lever elke taal als zijn eigen bundel')
+      await expectDutchHome(page)
+      expect(await page.evaluate(() => window.sameDocument)).toBeUndefined()
       expect(errors).toEqual([])
     })
 
     test('no sentinel tokens in the rendered DOM', async ({ page }) => {
+      const errors = trackConsole(page)
       await page.goto(base + '/nl/')
+      await expectDutchHome(page)
+      await expect(page.getByTestId('status-template')).toHaveText('Actief')
+      await expect(page.getByTestId('status-dynamic')).toHaveText('Actief')
       const body = await page.evaluate(() => document.body.innerText)
       expect(body).not.toMatch(//)
       expect(body).not.toContain('home.')
       expect(body).not.toContain('status.')
+      expect(errors).toEqual([])
     })
   })
 }
@@ -277,11 +289,18 @@ test.describe('ssr only', () => {
   test('force-dynamic page re-renders per request and stays interactive', async ({ page }) => {
     const errors = trackConsole(page)
     await page.goto(base + '/nl/dynamic')
-    const first = await page.locator('main > p').first().textContent()
-    await page.getByRole('button', { name: 'Wissel status' }).click()
-    await expect(page.getByTestId('status-template')).toHaveText('Pending')
+    const checkRender = async () => {
+      await expect(page.locator('h1')).toHaveText('Per verzoek gerenderd')
+      const renderedAt = page.locator('main > p').first()
+      await expect(renderedAt).toHaveText(/^Deze pagina is server-side gerenderd om \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+      await expect(page.getByTestId('status-template')).toHaveText('Actief')
+      await (await hydrated(page.getByRole('button', { name: 'Wissel status' }))).click()
+      await expect(page.getByTestId('status-template')).toHaveText('Pending')
+      return renderedAt.textContent()
+    }
+    const first = await checkRender()
     await page.reload()
-    const second = await page.locator('main > p').first().textContent()
+    const second = await checkRender()
     expect(second).not.toEqual(first)
     expect(errors).toEqual([])
   })
@@ -289,8 +308,11 @@ test.describe('ssr only', () => {
   test('root redirect honors Accept-Language', async ({ browser }) => {
     const ctx = await browser.newContext({ locale: 'nl', extraHTTPHeaders: { 'accept-language': 'nl' } })
     const page = await ctx.newPage()
+    const errors = trackConsole(page)
     await page.goto(base + '/')
     await expect(page).toHaveURL(/\/nl\/?$/)
+    await expectDutchHome(page)
+    expect(errors).toEqual([])
     await ctx.close()
   })
 })

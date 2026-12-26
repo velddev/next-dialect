@@ -75,6 +75,37 @@ jobs:
             examples/static-export/test-results/
           retention-days: 7
 
+  browsers:
+    name: Cross-browser navigation (${{ matrix.example }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        example: [app, next16-url, static-export]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx --no-install playwright install --with-deps chromium firefox webkit
+      - name: Build Turbopack fixtures
+        working-directory: examples/${{ matrix.example }}
+        run: |
+          npm run build
+          npm run build:ssr --if-present
+          npm run build:standalone --if-present
+          npm run build:prefixed --if-present
+      - run: npm run test:e2e -- --browser=all --grep @cross-browser
+        working-directory: examples/${{ matrix.example }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: cross-browser-${{ matrix.example }}
+          path: examples/${{ matrix.example }}/test-results/
+          retention-days: 7
+
   website:
     name: Website builds
     runs-on: ubuntu-latest
