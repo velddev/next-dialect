@@ -19,12 +19,18 @@ function loadCheckedCatalogs({ messages, locales, defaultLocale }) {
   return checked
 }
 
+function mayFormatDates(catalog) {
+  return Object.values(catalog).some((message) => MAY_FORMAT_DATE.test(message))
+}
+
 function warnAboutMachineTimeZone(checked, { locales, defaultLocale, timeZone }) {
   if (timeZone) return
   const dated = new Set()
   const base = checked.get(defaultLocale)
+  const checkFallbacks = mayFormatDates(base)
   for (const locale of locales) {
     const own = checked.get(locale)
+    if (!checkFallbacks && (own === base || !mayFormatDates(own))) continue
     const resolved = own === base ? base : { ...base, ...own }
     for (const [key, message] of Object.entries(resolved)) {
       if (MAY_FORMAT_DATE.test(message) && icu.analyze(message, locale).formatsDates) dated.add(key)

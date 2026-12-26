@@ -333,10 +333,18 @@ test('loader: turbopack server option leaves t() for the server runtime', async 
   assert.match(code, /t\('plain'\)/)
 })
 
-test('loader: production server components outside route entries skip Babel and keep their catalog dependencies', async () => {
+test('loader: server components outside route entries preserve Babel output without building scopes', async (t) => {
   const getOptions = () => ({ ...LOADER_OPTIONS, target: 'server' })
+  const babel = require_('next/dist/compiled/babel/core')
+  const expected = babel.transformSync(CLIENT_SOURCE, {
+    configFile: false,
+    babelrc: false,
+    parserOpts: { plugins: ['typescript', 'jsx'] },
+  })
+  const crawl = t.mock.method(require_('next/dist/compiled/babel/traverse').Scope.prototype, 'crawl')
   const { code, dependencies } = await inNodeEnv('production', () => runLoader({ getOptions, rootContext: FIXTURES }, CLIENT_SOURCE))
-  assert.equal(code, CLIENT_SOURCE)
+  assert.equal(code, expected.code)
+  assert.equal(crawl.mock.callCount(), 0)
   assert.deepEqual(dependencies, ['en', 'nl'].map((locale) => path.join(FIXTURES, locale + '.json')))
 })
 

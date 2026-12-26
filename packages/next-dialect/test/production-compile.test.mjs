@@ -353,6 +353,18 @@ test('the time zone check parses only messages that can hold a date or time', as
   assert.ok(!parsed.includes('Text') && !parsed.includes('Closed {at}'))
 })
 
+test('the time zone check visits a translated date even when the default has no dates', async (t) => {
+  const lines = warnings(t)
+  const messages = savedMessages(t, 'translated-date-', {
+    en: { opened: 'Open' },
+    nl: { opened: 'Open sinds {at, date}' },
+  })
+  const analyze = t.mock.method(icu, 'analyze')
+  await runHook(t, withDialect({}, { ...dialect('cookie'), messages }), compiledDist(t))
+  assert.equal(analyze.mock.callCount(), 1)
+  assert.match(lines()[0], /Affected: opened$/)
+})
+
 test('no time zone warning when one is set, or when no message formats a date', async (t) => {
   const lines = warnings(t)
   const messages = datedMessages(t)
