@@ -25,11 +25,25 @@ function loadChunksInDocumentLocale() {
   }
 }
 
-function reloadHidden() {
-  const { style } = document.documentElement
-  style.visibility = 'hidden'
-  setTimeout(() => (style.visibility = ''), RELOAD_WAIT_MS)
-  location.reload()
+function hideUntilReload() {
+  const root = document.documentElement
+  const { style } = document.body
+  const display = style.display
+  if (display === 'none') return
+  const minHeight = root.style.minHeight
+  root.style.minHeight = root.scrollHeight + 'px'
+  style.display = 'none'
+  setTimeout(() => {
+    style.display = display
+    root.style.minHeight = minHeight
+  }, RELOAD_WAIT_MS)
+}
+
+function hideOnLocaleTraversal() {
+  const base = process.env.__NEXT_ROUTER_BASEPATH || ''
+  const prefix = location.pathname.slice(base.length + 1).split('/', 1)[0]
+  const target = process.env.DIALECT_PATH_LOCALES?.split(',').includes(prefix) ? prefix : process.env.DIALECT_UNPREFIXED
+  if (target && target !== documentLocale) hideUntilReload()
 }
 
 export function useDocumentLocale(locale) {
@@ -38,6 +52,12 @@ export function useDocumentLocale(locale) {
     loadChunksInDocumentLocale()
   }
   useLayoutEffect(() => {
-    if (locale !== documentLocale) reloadHidden()
+    if (locale !== documentLocale) {
+      hideUntilReload()
+      location.reload()
+      return
+    }
+    window.addEventListener('popstate', hideOnLocaleTraversal, true)
+    return () => window.removeEventListener('popstate', hideOnLocaleTraversal, true)
   }, [locale])
 }
