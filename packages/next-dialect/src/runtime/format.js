@@ -31,7 +31,7 @@ export function parseAst(serialized) {
   } catch {
     ast = null
   }
-  if (!Array.isArray(ast) || ast[0]?.type == null) ast = null
+  if (!Array.isArray(ast) || typeof ast[0]?.type !== 'number') ast = null
   astCache.set(serialized, ast)
   return ast
 }

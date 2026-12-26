@@ -345,6 +345,21 @@ test('t.dynamic keeps to its prefix in compiled code, also when the prefix is on
   assert.equal(dynamic('home.title', 'undefined'), 'Welkom')
 })
 
+test('compiled t.dynamic and mixed template keys show text that reads as a JSON array as written', (t) => {
+  const messages = fs.mkdtempSync(path.join(scratchParent(), 'json-text-'))
+  t.after(() => fs.rmSync(messages, { recursive: true, force: true }))
+  const catalog = { list: { none: '[]', pair: '[1, 2]', some: '{n, plural, one {# item} other {# items}}' } }
+  for (const locale of SETTINGS.locales) {
+    fs.mkdirSync(path.join(messages, locale))
+    fs.writeFileSync(path.join(messages, locale, 'messages.json'), JSON.stringify(catalog))
+  }
+  const shown = (call) =>
+    run(`${IMPORT}export const out = ['none', 'pair', 'some'].map((name) => ${call})`, 'en', { ...SETTINGS, messages })
+  for (const call of ['t.dynamic(`list.${name}`, { n: 2 })', 't(`list.${name}`, { n: 2 })']) {
+    assert.deepEqual(shown(call), ['[]', '[1, 2]', '2 items'], call)
+  }
+})
+
 test('production browser: nothing is logged', async (t) => {
   const { translate, lines } = await browserRuntime(t, 'production')
   assert.equal(translate('home.gone'), 'home.gone')
