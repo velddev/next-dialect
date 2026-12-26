@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { hydrated } from '../../../shared/hydrated.mjs'
 import { SITES } from '../sites.mjs'
+import { localeNavigationTests } from '../../../next16-url/tests/locale-navigation.mjs'
 
 const TABLE = /\/_next\/static\/dialect\/(en|nl)\.[0-9a-f]+(?:\/[0-9a-f]+)?\.js$/
 const FALLBACK_TABLE = /\/dialect\/(en|nl)\.[0-9a-f]+\//
@@ -51,6 +52,8 @@ for (const { name, mount, portVariable } of SITES) {
   const home = (locale) => `http://localhost:${process.env[portVariable]}${mount}/${locale}`
 
   test.describe(name, { tag: '@cross-browser' }, () => {
+    localeNavigationTests(home, (response) => TABLE.exec(new URL(response.url()).pathname)?.[1] === 'nl')
+
     for (const locale of ['en', 'nl']) {
       const text = TEXT[locale]
 

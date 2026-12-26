@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { hydrated } from '../../../shared/hydrated.mjs'
 import { trackNetwork } from '../../../shared/network.mjs'
+import { localeNavigationTests } from '../locale-navigation.mjs'
 
 const base = `http://localhost:${process.env.E2E_PORT}`
 const TABLE = /^\/_next\/static\/dialect\/(en|nl)\.[0-9a-f]+(?:\/[0-9a-f]+)?\.js$/
@@ -664,3 +665,10 @@ for (const [locale, { section, streamed, title, browse }] of Object.entries({
     expect(errors).toEqual([])
   })
 }
+
+test.describe('URL mode', { tag: '@cross-browser' }, () => {
+  localeNavigationTests(
+    (locale) => `${base}/${locale}`,
+    (response) => new URL(response.url()).pathname === '/nl/prefetch'
+  )
+})
