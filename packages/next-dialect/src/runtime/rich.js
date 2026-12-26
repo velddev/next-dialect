@@ -64,6 +64,7 @@ export function __icuRich(serialized, params, locale) {
   const ast = parseAst(serialized)
   const nodes = ast ? evalRich(ast, params, locale) : substituteSimple(serialized, params)
   if (nodes.length === 1 && nodes[0] === true) return 'true'
+  if (nodes.length > 32768) return createElement(Fragment, null, nodes)
   // Spread as children args so React treats them as static children and
   // does not ask for keys.
   return createElement(Fragment, null, ...nodes)

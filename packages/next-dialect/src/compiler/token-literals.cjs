@@ -1,7 +1,6 @@
 const { getBabel } = require('./babel.cjs')
-const { TOKEN_CHAR, hasTokens, jsEscape, tokenKeys } = require('./tokens.cjs')
+const { TOKEN_IN_VALUE, decodeKey, hasTokens, jsEscape, tokenKeys } = require('./tokens.cjs')
 
-const TOKEN_IN_VALUE = new RegExp(`${TOKEN_CHAR}([@A-Za-z0-9_.$-]+)${TOKEN_CHAR}`)
 const MODULE_REFERENCES = new Set([
   'ImportDeclaration',
   'ImportAttribute',
@@ -51,7 +50,11 @@ function visitLiterals(root, visit) {
   enter(root)
 }
 
-const splitTokens = (value) => value.split(TOKEN_IN_VALUE)
+function splitTokens(value) {
+  const parts = value.split(TOKEN_IN_VALUE)
+  for (let i = 1; i < parts.length; i += 2) parts[i] = decodeKey(parts[i])
+  return parts
+}
 const keysOf = (parts) => parts.filter((_, i) => i % 2)
 
 function isConstructorTarget(node, ancestors) {
