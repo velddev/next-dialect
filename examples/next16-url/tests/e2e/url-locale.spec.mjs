@@ -12,11 +12,12 @@ function trackConsole(page) {
   page.on('console', (message) => {
     if (message.type() !== 'error') return
     const text = message.text()
+    const { url } = message.location()
     if (
-      message.location().url === base + '/site.webmanifest' &&
+      url === base + '/site.webmanifest' &&
       text === 'Failed to load resource: the server responded with a status of 404 (Not Found)'
     ) return
-    errors.push(text)
+    errors.push(url && text.startsWith('Failed to load resource:') ? `${text} (${url})` : text)
   })
   page.on('pageerror', (e) => errors.push(String(e)))
   return errors
