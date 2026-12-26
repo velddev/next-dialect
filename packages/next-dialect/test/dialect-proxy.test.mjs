@@ -16,7 +16,9 @@ register(
     )
 )
 
-const { NextRequest } = await import('next/server')
+const { NextRequest, NextResponse } = await import('next/server')
+const { default: createMiddleware } = await import('next-intl/middleware')
+const { createUrlLocaleProxy } = await import('../src/url-proxy.mjs')
 const { createDialectProxy } = await import('../src/next-proxy.mjs')
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures')
@@ -216,9 +218,6 @@ test('assets below a path assetPrefix are served like any other, never redirecte
   }
 })
 
-const { default: createMiddleware } = await import('next-intl/middleware')
-const { createUrlLocaleProxy } = await import('../src/url-proxy.mjs')
-const { NextResponse } = await import('next/server')
 const routing = { locales: ['en', 'nl', 'pt-BR'], defaultLocale: 'en' }
 const origin = 'https://pages.example'
 const urlProxy = createUrlLocaleProxy(routing)
