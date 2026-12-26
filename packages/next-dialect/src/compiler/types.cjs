@@ -133,10 +133,29 @@ function writeIfChanged(file, content) {
   return true
 }
 
+const generated = new Map()
+
+function fileVersion(file) {
+  const stat = fs.statSync(file, { bigint: true, throwIfNoEntry: false })
+  return stat && [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':')
+}
+
 function generateTypes({ messagesDir, defaultLocale, messagesPattern, output }) {
+  const source = path.resolve(localeFile(messagesDir, defaultLocale, messagesPattern))
+  const destination = path.resolve(output)
+  const version = fileVersion(source)
+  const previous = generated.get(destination)
+  if (
+    version && previous?.source === source && previous.version === version &&
+    previous.outputVersion && previous.outputVersion === fileVersion(output)
+  ) {
+    return { output, changed: false, keys: previous.keys }
+  }
   const catalog = loadResolved(messagesDir, defaultLocale, defaultLocale, messagesPattern)
   const changed = writeIfChanged(output, renderDeclarations(catalog))
-  return { output, changed, keys: Object.keys(catalog).length }
+  const keys = Object.keys(catalog).length
+  generated.set(destination, { source, version, outputVersion: fileVersion(output), keys })
+  return { output, changed, keys }
 }
 
 const watched = new Set()

@@ -140,6 +140,25 @@ test('generateTypes writes only when the content changes', () => {
   assert.deepEqual(fs.readdirSync(path.dirname(output)), ['dialect-messages.d.ts'])
 })
 
+test('unchanged generation skips both reads and invalidates on source or output changes', (t) => {
+  const messagesDir = path.join(SCRATCH, 'cached')
+  fs.mkdirSync(messagesDir)
+  const source = path.join(messagesDir, 'en.json')
+  const output = path.join(messagesDir, 'messages.d.ts')
+  const options = { messagesDir, defaultLocale: 'en', messagesPattern: '{locale}.json', output }
+  fs.writeFileSync(source, JSON.stringify({ greeting: 'Hello' }))
+  assert.equal(typegen.generateTypes(options).changed, true)
+  const read = t.mock.method(fs, 'readFileSync')
+  assert.deepEqual(typegen.generateTypes(options), { output, changed: false, keys: 1 })
+  assert.equal(read.mock.callCount(), 0)
+  read.mock.restore()
+  fs.writeFileSync(source, JSON.stringify({ greeting: 'Hi {name}', title: 'Title' }))
+  assert.deepEqual(typegen.generateTypes(options), { output, changed: true, keys: 2 })
+  fs.unlinkSync(output)
+  assert.equal(typegen.generateTypes(options).changed, true)
+  assert.match(fs.readFileSync(output, 'utf8'), /"name": string \| number/)
+})
+
 test('withDialect generates the declarations, honours output and types: false', async () => {
   const { withDialect } = await import('../src/config.mjs')
   const output = path.join(SCRATCH, 'from-config.d.ts')
@@ -239,6 +258,8 @@ function largeNamespaceProgram(ts, keys) {
   const calls = [TEMPLATE_USAGE]
   if (keys === 5000) {
     for (let i = 0; i < 40; i++) {
+      catalog[`other.label${i}`] = 'Hi {name}'
+      calls.push('t(`${s}.label' + i + '`, { name: 1 })')
       catalog[`group${i}.plain`] = 'Hi {name}'
       catalog[`group${i}.rich`] = '<b>{count, number}</b>'
       calls.push('t(`group' + i + '.${s}`, { name: 1 })')

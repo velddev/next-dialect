@@ -39,37 +39,39 @@ export type RichMessageParams<K extends MessageKey> = RichParamsOf<EntryOf<K>>
 
 type ArgsFor<P> = keyof P extends never ? [] : [params: P]
 
-type IsUnion<K, All = K> = K extends unknown ? [All] extends [K] ? false : true : never
-
 export type MessageArgs<K extends string> = IsRegistered extends true
   ? [K] extends [MessageKey]
-    ? true extends IsUnion<K>
-      ? PatternMessageArgs<K>
-      : ArgsFor<MessageParams<K>>
+    ? EntryOf<K> extends infer E ? PlainArgs<E> : never
     : never
   : [params?: LooseParams]
 
 export type RichMessageArgs<K extends string> = IsRegistered extends true
   ? [K] extends [MessageKey]
-    ? true extends IsUnion<K>
-      ? PatternRichMessageArgs<K>
-      : ArgsFor<RichMessageParams<K>>
+    ? EntryOf<K> extends infer E ? RichArgs<E> : never
     : never
-  : [params?: Record<string, unknown>]
+  : [params?: LooseParams]
 
-type KeysByNamespace = {
-  [M in MessageKey as M extends `${infer N}.${string}` ? N : never]: M
+type Segments<K extends string, Seen extends string = never> = K extends `${infer Head}.${infer Tail}`
+  ? Segments<Tail, Seen | Head>
+  : Seen | K
+
+type KeysBySegment = {
+  [M in MessageKey as Segments<M>]: M
 }
 
-type KeysMatching<Keys extends string, K extends string> = [Keys] extends [MessageKey]
-  ? CatalogKeysMatching<Keys, K>
-  : Extract<Keys, K>
+type PatternCandidates<K extends string> = K extends `${infer Head}.${infer Tail}`
+  ? IsPattern<Head> extends true
+    ? PatternCandidates<Tail>
+    : Head extends keyof KeysBySegment ? KeysBySegment[Head] : never
+  : IsPattern<K> extends true
+    ? MessageKey
+    : K extends keyof KeysBySegment ? KeysBySegment[K] : never
 
-type CatalogKeysMatching<Keys extends string, K extends string> = K extends `${infer N}.${string}`
-  ? N extends keyof KeysByNamespace
-    ? Extract<Extract<KeysByNamespace[N], K>, Keys>
+type KeysMatching<Keys extends string, K extends string> = string extends K
+  ? Keys
+  : [Keys] extends [keyof DialectMessages]
+    ? Extract<Extract<PatternCandidates<K>, K>, Keys>
     : Extract<Keys, K>
-  : Extract<Keys, K>
 
 type EntryMatching<K extends string, Keys extends MessageKey> = EntryOf<[K] extends [Keys] ? K : KeysMatching<Keys, K>>
 
@@ -83,17 +85,19 @@ type PatternValue<E, N, Rich extends boolean> = (E extends { params: infer P }
 
 type TagNamesIn<E> = E extends { tags: infer T } ? Extract<T, string> : never
 
+type PlainArgs<E> = ArgsFor<{ [N in ParamNamesIn<E>]: PatternValue<E, N, false> }>
+
+type RichArgs<E> = ArgsFor<
+  { [N in ParamNamesIn<E>]: PatternValue<E, N, true> } & { [T in TagNamesIn<E>]: RichTag }
+>
+
 export type PatternMessageArgs<K extends string> = IsRegistered extends true
-  ? EntryMatching<K, PlainMessageKey> extends infer E
-    ? ArgsFor<{ [N in ParamNamesIn<E>]: PatternValue<E, N, false> }>
-    : never
+  ? EntryMatching<K, PlainMessageKey> extends infer E ? PlainArgs<E> : never
   : [params?: LooseParams]
 
 export type PatternRichMessageArgs<K extends string> = IsRegistered extends true
-  ? EntryMatching<K, MessageKey> extends infer E
-    ? ArgsFor<{ [N in ParamNamesIn<E>]: PatternValue<E, N, true> } & { [T in TagNamesIn<E>]: RichTag }>
-    : never
-  : [params?: Record<string, unknown>]
+  ? EntryMatching<K, MessageKey> extends infer E ? RichArgs<E> : never
+  : [params?: LooseParams]
 
 type MemberMatches<Keys extends string, K extends string> = K extends unknown
   ? [KeysMatching<Keys, K>] extends [never]
