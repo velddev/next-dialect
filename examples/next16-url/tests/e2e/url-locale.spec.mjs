@@ -663,3 +663,19 @@ for (const [locale, { section, streamed, title, browse }] of Object.entries({
     expect(errors).toEqual([])
   })
 }
+
+for (const [locale, title, searched] of [
+  ['en', 'Page not found', 'Still nothing'],
+  ['nl', 'Pagina niet gevonden', 'Nog steeds niets'],
+]) {
+  test(`${locale}: a missing page keeps its not-found title after hydration`, { tag: '@cross-browser' }, async ({ page }) => {
+    const response = await page.goto(`${base}/${locale}/missing`)
+    expect(response.status()).toBe(404)
+    await expect(page.locator('html')).toHaveAttribute('lang', locale)
+    await expect(page.getByTestId('not-found')).toHaveText(title)
+    const search = await hydrated(page.getByTestId('search-again'))
+    await search.click()
+    await expect(search).toHaveText(searched)
+    await expect(page).toHaveTitle(`${title} | next-dialect`)
+  })
+}
