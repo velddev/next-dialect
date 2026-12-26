@@ -26,11 +26,17 @@ function loadChunksInDocumentLocale() {
 }
 
 function hideUntilReload() {
-  const { style } = document.documentElement
+  const root = document.documentElement
+  const { style } = document.body
   const display = style.display
   if (display === 'none') return
+  const minHeight = root.style.minHeight
+  root.style.minHeight = root.scrollHeight + 'px'
   style.display = 'none'
-  setTimeout(() => (style.display = display), RELOAD_WAIT_MS)
+  setTimeout(() => {
+    style.display = display
+    root.style.minHeight = minHeight
+  }, RELOAD_WAIT_MS)
 }
 
 function hideOnLocaleTraversal() {

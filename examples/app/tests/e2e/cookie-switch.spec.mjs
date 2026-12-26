@@ -204,6 +204,7 @@ test('next start: no chunk is requested under two URLs over a first page, prefet
 })
 
 test('next start: switching locale with next/link and Back shows only the language of the address', { tag: '@cross-browser' }, async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 180 })
   const errors = trackErrors(page)
   const shown = new Set()
   await page.exposeFunction('reportShown', (address, text) => shown.add(`${address} ${text}`))
@@ -218,22 +219,26 @@ test('next start: switching locale with next/link and Back shows only the langua
       requestAnimationFrame(frame)
     })
   })
-  const showsPlainPage = async (locale) => {
+  const showsPlainPage = async (locale, restoredScroll) => {
     await expect(page).toHaveURL(`${base}/${locale}/plain`)
     await expect(page.getByTestId('plain-visitor')).toHaveText(TEXT[locale].visitor)
     const toggle = await hydrated(page.getByTestId('plain-toggle'))
+    if (restoredScroll !== undefined) await expect.poll(() => page.evaluate(() => scrollY)).toBe(restoredScroll)
     await toggle.click()
     await expect(toggle).toHaveText(TEXT[locale].opened)
   }
   await page.goto(`${base}/en/plain`)
   await showsPlainPage('en')
+  const scroll = 30
+  await page.evaluate(y => scrollTo(0, y), scroll)
+  expect(await page.evaluate(() => scrollY)).toBe(scroll)
   await page.getByTestId('switch-link').click()
   await showsPlainPage('nl')
   const expected = [`/en/plain ${TEXT.en.visitor}`, `/nl/plain ${TEXT.nl.visitor}`]
   await expect.poll(() => [...shown].sort()).toEqual(expected)
   await page.evaluate(() => window.addEventListener('popstate', window.recordVisibleLocale))
   await page.goBack()
-  await showsPlainPage('en')
+  await showsPlainPage('en', scroll)
   expect(errors).toEqual([])
   expect([...shown].sort()).toEqual(expected)
 })
