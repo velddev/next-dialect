@@ -15,18 +15,24 @@ process.env.npm_config_cache = cache
 process.env.NEXT_TELEMETRY_DISABLED = '1'
 
 function matrix() {
+  const { peerDependencies } = JSON.parse(readFileSync(path.join(root, 'packages/next-dialect/package.json'), 'utf8'))
+  const range = /^>=(16\.(\d+)\.0) <17$/.exec(peerDependencies.next)
+  assert.ok(range, `Unexpected Next peer range: ${peerDependencies.next}`)
+  const [, minimum, minimumMinor] = range
   const metadata = JSON.parse(execFileSync('npm', ['view', 'next', 'versions', 'dist-tags', '--json'], { encoding: 'utf8' }))
+  assert.ok(metadata.versions.includes(minimum))
   const latest = new Map()
   for (const version of metadata.versions) {
     const match = /^16\.(\d+)\.(\d+)$/.exec(version)
     if (!match) continue
     const minor = Number(match[1])
+    if (minor < Number(minimumMinor)) continue
     if (!latest.has(minor) || Number(match[2]) > Number(latest.get(minor).split('.')[2])) latest.set(minor, version)
   }
-  assert.ok(latest.has(0))
+  const stable = new Set([minimum, ...latest.values()])
   const canary = metadata['dist-tags'].canary
   assert.match(canary, /^\d+\.\d+\.\d+-canary\.\d+$/)
-  return [...Array.from(latest.values(), version => ({ version, canary: false })), { version: canary, canary: true }]
+  return [...Array.from(stable, version => ({ version, canary: false })), { version: canary, canary: true }]
 }
 
 function prepare(dir, version) {
@@ -87,7 +93,7 @@ async function check(version, bundler) {
       const label = `Next ${version} ${bundler} ${app}`
       let result = 0
       for (const script of [...builds, 'test:http']) {
-        if (app === 'app' && script === 'build:ssr' && /^16\.[0-3]\./.test(version)) {
+        if (app === 'app' && script === 'build:ssr' && /^16\.[1-3]\./.test(version)) {
           console.log(label, 'using proxy.js for Next versions without multi-part proxy extension support')
           renameSync('proxy.ssr.jsx', 'proxy.js')
         }
