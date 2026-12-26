@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { runSteps } from './steps.mjs'
 
@@ -85,9 +85,13 @@ async function check(version, bundler) {
     for (const [app, builds] of Object.entries(apps)) {
       process.chdir(path.join(dir, 'examples', app))
       const label = `Next ${version} ${bundler} ${app}`
-      const steps = [...builds.map(build => build + ' -- --' + bundler), 'test:http']
       let result = 0
-      for (const step of steps) {
+      for (const script of [...builds, 'test:http']) {
+        if (app === 'app' && script === 'build:ssr' && /^16\.[0-3]\./.test(version)) {
+          console.log(label, 'using proxy.js for Next versions without multi-part proxy extension support')
+          renameSync('proxy.ssr.jsx', 'proxy.js')
+        }
+        const step = script === 'test:http' ? script : script + ' -- --' + bundler
         console.log(label, step)
         result = await runSteps([step])
         if (result) break
