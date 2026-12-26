@@ -66,6 +66,12 @@ t(`home.${partlyWrong}`, { name: 'Ada' })
 // @ts-expect-error
 t.rich(`legal.${'terms' as 'terms' | 'gone'}`, { name: 'x', link: (c) => c })
 
+declare const cartRow: 'items' | 'total' | 'empty'
+const cartRowsWithText = new Set<string>(['items', 'total'])
+// @ts-expect-error
+cartRowsWithText.has(cartRow) && t(`home.cart.${cartRow}`, { count: 1, amount: 2, due: 0 })
+;(cartRow === 'items' || cartRow === 'total') && t(`home.cart.${cartRow}`, { count: 1, amount: 2, due: 0 })
+
 t.rich('legal.nested', {
   count: 2,
   name: 'Ada',

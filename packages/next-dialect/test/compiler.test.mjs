@@ -202,6 +202,13 @@ test('__icu accepts a raw pattern too (the dev/runtime path)', () => {
   assert.equal(__fmt('no params here', null), 'no params here')
 })
 
+test('text that reads as a JSON array is shown as written, not evaluated as an AST', () => {
+  for (const text of ['[]', '[1, 2]', '["a"]', '[null]', '[[]]']) {
+    assert.equal(icu.analyze(text, 'en').kind, 'static')
+    assert.equal(__icu(text, undefined, 'en'), text)
+  }
+})
+
 // --- the hole this suite exists to catch -----------------------------------
 
 const MESSAGE_TREES = [
