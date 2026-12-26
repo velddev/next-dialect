@@ -67,6 +67,7 @@ async function checkPage(url, locale, manifest, browser) {
   const html = await page.text()
   assert.ok(html.includes(locale === 'en' ? 'Hello!' : 'Hoi!'))
   const protectedScripts = new Set()
+  const manifestErrors = []
   let checked = 0
   for (const [tag] of html.matchAll(/<(?:script|link)\b[^>]*>/g)) {
     const integrity = tag.match(/\bintegrity="([^"]*)"/)?.[1]
@@ -78,7 +79,9 @@ async function checkPage(url, locale, manifest, browser) {
     const bytes = Buffer.from(await response.arrayBuffer())
     const hash = 'sha384-' + createHash('sha384').update(bytes).digest('base64')
     const asset = decodeURIComponent(new URL(src, url).pathname.slice('/_next/'.length))
-    assert.equal(manifest[asset], hash, asset)
+    if (manifest[asset] !== hash) {
+      manifestErrors.push({ locale, asset, expected: hash, actual: manifest[asset] ?? 'missing' })
+    }
     if (integrity !== undefined) {
       assert.equal(integrity, hash, tag)
       checked++
@@ -98,6 +101,7 @@ async function checkPage(url, locale, manifest, browser) {
   } finally {
     await tab.close()
   }
+  return manifestErrors
 }
 
 let server
@@ -115,7 +119,9 @@ try {
       : [next, 'start', '-p', String(port)],
   })
   browser = await chromium.launch()
-  for (const locale of ['en', 'nl']) await checkPage(server.url, locale, manifest, browser)
+  const manifestErrors = []
+  for (const locale of ['en', 'nl']) manifestErrors.push(...await checkPage(server.url, locale, manifest, browser))
+  assert.deepEqual(manifestErrors, [], 'Next integrity manifest differs from served chunks')
   console.log(`SRI passed for ${mode} ${bundler}`)
 } finally {
   await browser?.close()
