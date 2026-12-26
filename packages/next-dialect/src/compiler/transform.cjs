@@ -415,6 +415,10 @@ function createDialectTransform(api, options = {}) {
     return t.callExpression(lookup, [table, name, ...missingKeyParts.map((part) => t.stringLiteral(part))])
   }
 
+  function formatDynamic(icu, lookup, params) {
+    return t.callExpression(icu, [lookup, params, t.stringLiteral(LOCALE_TOK)])
+  }
+
   function formatWithinPrefix(callPath, state, table, icu) {
     const key = t.identifier('key')
     const prefix = t.identifier('prefix')
@@ -423,7 +427,7 @@ function createDialectTransform(api, options = {}) {
     const bounded = t.conditionalExpression(t.callExpression(startsWith, [prefix]), table, tokenObject([], 0, 0))
     const parameters = [key, params, t.assignmentPattern(prefix, t.stringLiteral(''))]
     const lookup = lookupOrKey(callPath, state, bounded, key)
-    const format = t.callExpression(icu, [lookup, params, t.stringLiteral(LOCALE_TOK)])
+    const format = formatDynamic(icu, lookup, params)
     return t.callExpression(t.arrowFunctionExpression(parameters, format), callPath.node.arguments)
   }
 
@@ -619,7 +623,7 @@ function createDialectTransform(api, options = {}) {
             callPath,
             prefixAtRuntime
               ? formatWithinPrefix(callPath, state, table, icu)
-              : t.callExpression(icu, [lookupOrKey(callPath, state, table, keyPath.node), params, t.stringLiteral(LOCALE_TOK)])
+              : formatDynamic(icu, lookupOrKey(callPath, state, table, keyPath.node), params)
           )
           return
         }
