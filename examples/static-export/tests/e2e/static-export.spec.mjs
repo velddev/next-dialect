@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { hydrated } from '../../../shared/hydrated.mjs'
 import { SITES } from '../sites.mjs'
 
 const TABLE = /\/_next\/static\/dialect\/(en|nl)\.[0-9a-f]+(?:\/[0-9a-f]+)?\.js$/
@@ -20,15 +21,6 @@ const TEXT = {
   },
 }
 const OTHER = { en: 'nl', nl: 'en' }
-
-async function hydrated(locator) {
-  await expect
-    .poll(() => locator.evaluate((el) => Object.keys(el).some((key) => key.startsWith('__reactProps'))), {
-      message: 'element was never hydrated',
-    })
-    .toBe(true)
-  return locator
-}
 
 function track(page) {
   const problems = []
@@ -58,7 +50,7 @@ async function greets(page, locale) {
 for (const { name, mount, portVariable } of SITES) {
   const home = (locale) => `http://localhost:${process.env[portVariable]}${mount}/${locale}`
 
-  test.describe(name, () => {
+  test.describe(name, { tag: '@cross-browser' }, () => {
     for (const locale of ['en', 'nl']) {
       const text = TEXT[locale]
 

@@ -162,6 +162,15 @@ for (const [localePrefix, url, status, location] of REDIRECTS) {
   })
 }
 
+test('switching back to the default locale always reaches the proxy to reset the cookie', () => {
+  const proxy = proxyWith({ localePrefix: 'as-needed' })
+  const response = proxy(request('/en/news', { cookie: 'DIALECT_LOCALE=nl' }))
+  assert.equal(response.status, 308)
+  assert.equal(new URL(response.headers.get('location')).pathname, '/news')
+  assert.equal(response.cookies.get('DIALECT_LOCALE').value, 'en')
+  assert.equal(response.headers.get('cache-control'), 'private, no-store')
+})
+
 test('a localized chunk follows the cookie and revalidates; a shared chunk is left to Next', async () => {
   const proxy = proxyWith()
   const first = proxy(request(LOCALIZED, { cookie: 'DIALECT_LOCALE=nl' }))
