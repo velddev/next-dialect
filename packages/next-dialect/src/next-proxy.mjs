@@ -217,7 +217,9 @@ export function createDialectProxy(options = {}) {
       const rest = '/' + segments.slice(1).join('/')
       const url = request.nextUrl.clone()
       url.pathname = rest === '/' ? '/' : rest
-      return remember(NextResponse.redirect(url, 308), prefixed)
+      const redirect = NextResponse.redirect(url, 308)
+      redirect.headers.set('Cache-Control', 'private, no-store')
+      return remember(redirect, prefixed)
     }
 
     // Already on a locale-prefixed URL: make the cookie agree, so the chunks

@@ -107,3 +107,13 @@ t.dynamic(anyStatus, undefined, 'plan.')
 t(`nope.${anyStatus}`)
 // @ts-expect-error
 t(anyStatus)
+
+t(`${anyStatus}.cart.items`, { count: 1 })
+// @ts-expect-error
+t(`home.cart.${anyStatus}`, { count: '2', amount: 2, due: 0 })
+// @ts-expect-error
+t.rich(`legal.${anyStatus}`, { name: 'x', count: '2', sender: 'me', link: (c) => c, i: (c) => c, b: (c) => c })
+// @ts-expect-error
+t(`plan.${plan}`, { tier: 2 })
+// @ts-expect-error
+t(`legal.${anyStatus}`)
