@@ -20,6 +20,10 @@ test('t.rich returns plain text for simple messages without params', () => {
   assert.equal(__icuRich('Just text', undefined, 'en').props.children, 'Just text')
 })
 
+test('t.rich shows a message whose text is exactly []', () => {
+  assert.equal(__icuRich('[]', undefined, 'en').props.children, '[]')
+})
+
 for (const name of ['constructor', 'toString']) {
   test(`t.rich shows the text of a <${name}> tag without a handler, and calls a handler of that name`, () => {
     const ast = JSON.stringify(icu.analyze(`<${name}>text</${name}>`, 'en').ast)
