@@ -147,7 +147,7 @@ test('generateTypes writes only when the content changes', () => {
   assert.deepEqual(fs.readdirSync(path.dirname(output)), ['dialect-messages.d.ts'])
 })
 
-test('unchanged generation skips both reads and invalidates on source or output changes', (t) => {
+test('unchanged generation skips parsing and invalidates on source or output changes', (t) => {
   const messagesDir = path.join(SCRATCH, 'cached')
   fs.mkdirSync(messagesDir)
   const source = path.join(messagesDir, 'en.json')
@@ -155,15 +155,35 @@ test('unchanged generation skips both reads and invalidates on source or output 
   const options = { messagesDir, defaultLocale: 'en', messagesPattern: '{locale}.json', output }
   fs.writeFileSync(source, JSON.stringify({ greeting: 'Hello' }))
   assert.equal(typegen.generateTypes(options).changed, true)
-  const read = t.mock.method(fs, 'readFileSync')
+  const parse = t.mock.method(JSON, 'parse')
   assert.deepEqual(typegen.generateTypes(options), { output, changed: false, keys: 1 })
-  assert.equal(read.mock.callCount(), 0)
-  read.mock.restore()
+  assert.equal(parse.mock.callCount(), 0)
+  parse.mock.restore()
   fs.writeFileSync(source, JSON.stringify({ greeting: 'Hi {name}', title: 'Title' }))
   assert.deepEqual(typegen.generateTypes(options), { output, changed: true, keys: 2 })
   fs.unlinkSync(output)
   assert.equal(typegen.generateTypes(options).changed, true)
   assert.match(fs.readFileSync(output, 'utf8'), /"name": string \| number/)
+})
+
+test('same-size edits within one timestamp tick regenerate declarations', (t) => {
+  const messagesDir = path.join(SCRATCH, 'same-tick')
+  fs.mkdirSync(messagesDir)
+  const source = path.join(messagesDir, 'en.json')
+  const output = path.join(messagesDir, 'messages.d.ts')
+  const options = { messagesDir, defaultLocale: 'en', messagesPattern: '{locale}.json', output }
+  fs.writeFileSync(source, JSON.stringify({ greeting: 'Hello {name}' }))
+  const stat = fs.statSync
+  const original = stat(source)
+  const originalBigInt = stat(source, { bigint: true })
+  t.mock.method(fs, 'statSync', (file, options) => {
+    if (file === source) return options?.bigint ? originalBigInt : original
+    return stat(file, options)
+  })
+  assert.equal(typegen.generateTypes(options).changed, true)
+  fs.writeFileSync(source, JSON.stringify({ greeting: 'Hello {user}' }))
+  assert.equal(typegen.generateTypes(options).changed, true)
+  assert.match(fs.readFileSync(output, 'utf8'), /"user": string \| number/)
 })
 
 test('withDialect generates the declarations, honours output and types: false', async () => {
@@ -226,17 +246,16 @@ test('dev mode recovers when the catalog starts out invalid', (t) => {
   fs.writeFileSync(file, '{ "a": ')
   const output = path.join(SCRATCH, 'recovering.d.ts')
   const watcher = catalogWatcher(t, file)
-  const warn = console.warn
-  console.warn = () => {}
-  try {
-    assert.equal(typegen.setupTypes({ messages, defaultLocale: 'en', types: { output } }, { watch: true }), null)
-    assert.ok(!fs.existsSync(output))
-    watcher.regenerateAfter(() => fs.writeFileSync(file, JSON.stringify({ a: 'Hi {who}' })))
-    assert.ok(fs.existsSync(output), 'declarations were not generated after the catalog was fixed')
-    assert.ok(fs.readFileSync(output, 'utf8').includes('"a": { params: { "who": string | number }'))
-  } finally {
-    console.warn = warn
-  }
+  const previous = process.env
+  t.after(() => (process.env = previous))
+  process.env = { ...previous, NODE_ENV: 'development' }
+  const warn = t.mock.method(console, 'warn', () => {})
+  assert.equal(typegen.setupTypes({ messages, defaultLocale: 'en', types: { output } }, { watch: true }), null)
+  assert.ok(warn.mock.calls.some((call) => call.arguments[0].includes(file)), 'warning should name the invalid catalog')
+  assert.ok(!fs.existsSync(output))
+  watcher.regenerateAfter(() => fs.writeFileSync(file, JSON.stringify({ a: 'Hi {who}' })))
+  assert.ok(fs.existsSync(output), 'declarations were not generated after the catalog was fixed')
+  assert.ok(fs.readFileSync(output, 'utf8').includes('"a": { params: { "who": string | number }'))
 })
 
 function openSharedWatcher(dir) {
