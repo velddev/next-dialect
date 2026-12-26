@@ -165,6 +165,19 @@ for (const [localePrefix, url, status, location] of REDIRECTS) {
   })
 }
 
+test('absolute locale redirects preserve the original loopback host and cookie scope', () => {
+  const proxy = proxyWith({ localePrefix: 'as-needed' })
+  for (const host of ['127.0.0.1', '[::1]', 'localhost']) {
+    const base = 'http://' + host
+    for (const [path, destination] of [['/en/news', '/news'], ['/news', '/nl/news'], ['/NL/news', '/nl/news']]) {
+      const req = new NextRequest(base + path, {
+        headers: { cookie: 'DIALECT_LOCALE=nl', 'x-forwarded-host': 'edge.example' },
+      })
+      assert.equal(proxy(req).headers.get('location'), base + destination)
+    }
+  }
+})
+
 test('switching back to the default locale always reaches the proxy to reset the cookie', () => {
   const proxy = proxyWith({ localePrefix: 'as-needed' })
   const response = proxy(request('/en/news', { cookie: 'DIALECT_LOCALE=nl' }))

@@ -207,6 +207,15 @@ export function createDialectProxy(options = {}) {
     return response
   }
 
+  function localeDestination(request) {
+    const url = request.nextUrl.clone()
+    if (url.hostname === 'localhost' && request instanceof Request) {
+      const original = new URL(Reflect.get(Request.prototype, 'url', request))
+      url.hostname = original.hostname
+    }
+    return url
+  }
+
   function assetPath({ basePath, pathname }) {
     if (pathname.startsWith(PREFIX)) return pathname.slice(PREFIX.length)
     const prefixed = assetPrefix.replace(/\/$/, '') + PREFIX
@@ -251,7 +260,7 @@ export function createDialectProxy(options = {}) {
 
     if (!prefixed) {
       const locale = negotiate(request)
-      const url = request.nextUrl.clone()
+      const url = localeDestination(request)
       url.pathname = '/' + locale + (pathname === '/' ? '' : pathname)
       if (prefixMode === 'as-needed' && locale === defaultLocale) {
         // The default locale is canonical at un-prefixed URLs; rewrite rather
@@ -264,7 +273,7 @@ export function createDialectProxy(options = {}) {
     const segments = pathname.split('/').filter(Boolean)
     const stripDefault = prefixMode === 'as-needed' && prefixed === defaultLocale && !languages.has(segments[1]?.toLowerCase())
     if (stripDefault) {
-      const url = request.nextUrl.clone()
+      const url = localeDestination(request)
       let response
       if (isPrefetch(request)) {
         url.pathname = '/' + [prefixed, ...segments.slice(1)].join('/')
@@ -277,7 +286,7 @@ export function createDialectProxy(options = {}) {
       return remember(request, response, prefixed)
     }
     if (segments[0] !== prefixed) {
-      const url = request.nextUrl.clone()
+      const url = localeDestination(request)
       url.pathname = '/' + [prefixed, ...segments.slice(1)].join('/')
       return remember(request, NextResponse.redirect(url, 307), prefixed)
     }
