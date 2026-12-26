@@ -258,6 +258,10 @@ test('prefetching the explicit default stays on that page without changing the c
     assert.equal(response.headers.get('cache-control'), 'private, no-store')
     assert.equal(response.status, 200)
     assert.equal(target(response), null)
+    const mixed = proxy(new NextRequest(origin + '/EN/news?_rsc=a&x=1', { headers }))
+    assert.equal(target(mixed), new URL('/en/news?_rsc=a&x=1', origin).href)
+    assert.equal(mixed.headers.get('set-cookie'), null)
+    assert.equal(mixed.headers.get('cache-control'), 'private, no-store')
   }
 })
 

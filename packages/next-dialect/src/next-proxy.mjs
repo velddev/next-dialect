@@ -262,17 +262,19 @@ export function createDialectProxy(options = {}) {
     }
 
     const segments = pathname.split('/').filter(Boolean)
-    if (prefixMode === 'as-needed' && prefixed === defaultLocale && !languages.has(segments[1]?.toLowerCase())) {
-      if (isPrefetch(request)) {
-        const response = NextResponse.next()
-        response.headers.set('Cache-Control', 'private, no-store')
-        return response
-      }
+    const stripDefault = prefixMode === 'as-needed' && prefixed === defaultLocale && !languages.has(segments[1]?.toLowerCase())
+    if (stripDefault) {
       const url = request.nextUrl.clone()
-      url.pathname = '/' + segments.slice(1).join('/')
-      const redirect = NextResponse.redirect(url, 308)
-      redirect.headers.set('Cache-Control', 'private, no-store')
-      return remember(request, redirect, prefixed)
+      let response
+      if (isPrefetch(request)) {
+        url.pathname = '/' + [prefixed, ...segments.slice(1)].join('/')
+        response = segments[0] === prefixed ? NextResponse.next() : NextResponse.rewrite(url)
+      } else {
+        url.pathname = '/' + segments.slice(1).join('/')
+        response = NextResponse.redirect(url, 308)
+      }
+      response.headers.set('Cache-Control', 'private, no-store')
+      return remember(request, response, prefixed)
     }
     if (segments[0] !== prefixed) {
       const url = request.nextUrl.clone()
