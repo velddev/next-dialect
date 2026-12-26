@@ -26,20 +26,20 @@ const SETTINGS = {
 }
 const IMPORT = "import { t } from 'next-dialect'\n"
 
-function compile(source, { isServer = false, isProduction = true, filename = '/repo/components/Shelf.tsx' } = {}) {
+function compile(source, { isServer = false, isProduction = true, filename = '/repo/components/Shelf.tsx', messages = FIXTURES } = {}) {
   return babel.transformSync(source, {
     filename,
     configFile: false,
     babelrc: false,
     parserOpts: { sourceType: 'module', plugins: ['typescript', 'jsx'] },
-    plugins: [(api) => createDialectTransform(api, { isServer, isProduction, settings: SETTINGS, filename })],
+    plugins: [(api) => createDialectTransform(api, { isServer, isProduction, settings: { ...SETTINGS, messages }, filename })],
   }).code
 }
 
-function run(source, locale = 'nl') {
-  const compiled = compile(source)
+function run(source, locale = 'nl', messages = FIXTURES) {
+  const compiled = compile(source, { messages })
   assert.doesNotMatch(compiled, /\b_?t\d*\(/, compiled)
-  const catalog = loadResolved(FIXTURES, locale, 'en', SETTINGS.messagesPattern)
+  const catalog = loadResolved(messages, locale, 'en', SETTINGS.messagesPattern)
   const { out, errors } = tokens.replaceTokens(compiled, { catalog, locale })
   assert.deepEqual(errors, [])
   const plain = babel.transformSync(out.replace(/^import .*$/gm, '').replace('export const out', 'globalThis.out'), {
@@ -257,6 +257,21 @@ test('t.dynamic keeps to its prefix in compiled code, also when the prefix is on
     assert.equal(dynamic('home.title', prefix), 'home.title', prefix)
   }
   assert.equal(dynamic('home.title', 'undefined'), 'Welkom')
+})
+
+test('compiled t.dynamic and mixed template keys show text that reads as a JSON array as written', (t) => {
+  const messages = fs.mkdtempSync(path.join(scratchParent(), 'json-text-'))
+  t.after(() => fs.rmSync(messages, { recursive: true, force: true }))
+  const catalog = { list: { none: '[]', pair: '[1, 2]', some: '{n, plural, one {# item} other {# items}}' } }
+  for (const locale of SETTINGS.locales) {
+    fs.mkdirSync(path.join(messages, locale))
+    fs.writeFileSync(path.join(messages, locale, 'messages.json'), JSON.stringify(catalog))
+  }
+  const shown = (call) =>
+    run(`${IMPORT}export const out = ['none', 'pair', 'some'].map((name) => ${call})`, 'en', messages)
+  for (const call of ['t.dynamic(`list.${name}`, { n: 2 })', 't(`list.${name}`, { n: 2 })']) {
+    assert.deepEqual(shown(call), ['[]', '[1, 2]', '2 items'], call)
+  }
 })
 
 test('production browser: nothing is logged', async (t) => {
