@@ -441,6 +441,18 @@ function createDialectTransform(api, options = {}) {
     path.replaceWith(replacement)
   }
 
+  function deferConstantFolding(path, expr) {
+    if (!t.isStringLiteral(expr)) return expr
+    while (
+      path.parentPath.isTemplateLiteral() ||
+      (path.parentPath.isConditionalExpression() && path.key !== 'test')
+    ) {
+      path = path.parentPath
+    }
+    if (path.parentPath.isJSXExpressionContainer()) return expr
+    return t.callExpression(t.memberExpression(expr, t.identifier('slice')), [])
+  }
+
   // Resolves the key argument to { expr, kinds } or throws with guidance.
   function resolveKey(callPath, state, keyPath, catalog, calleeLabel) {
     const keyArg = keyPath.node
@@ -519,7 +531,7 @@ function createDialectTransform(api, options = {}) {
         const n = mp.node
         if (n.computed || !t.isIdentifier(n.property, { name: 'locale' })) return
         if (!t.isIdentifier(n.object) || !isTImport(n.object.name, mp.scope)) return
-        replaceExpression(mp, t.stringLiteral(LOCALE_TOK))
+        replaceExpression(mp, deferConstantFolding(mp, t.stringLiteral(LOCALE_TOK)))
       },
 
       TSExternalModuleReference(ref) {
@@ -630,9 +642,10 @@ function createDialectTransform(api, options = {}) {
           const fmt = ensureImport(callPath, state, '__fmt', '__dialect_fmt', PKG + '/format')
           replaceExpression(callPath, t.callExpression(fmt, [expr, paramsArg]))
         } else {
+          const value = deferConstantFolding(callPath, expr)
           const result = paramsArg
-            ? t.memberExpression(t.arrayExpression([expr, paramsArg]), t.numericLiteral(0), true)
-            : expr
+            ? t.memberExpression(t.arrayExpression([value, paramsArg]), t.numericLiteral(0), true)
+            : value
           replaceExpression(callPath, result)
         }
       },

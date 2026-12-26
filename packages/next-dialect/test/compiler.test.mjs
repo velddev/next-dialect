@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import './minified-values.test.mjs'
 
 const require_ = createRequire(import.meta.url)
 const tokens = require_('../src/compiler/tokens.cjs')
