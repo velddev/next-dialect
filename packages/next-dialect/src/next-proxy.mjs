@@ -37,7 +37,8 @@ function walk(dir, out = []) {
   if (!fs.existsSync(dir)) return out
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name)
-    e.isDirectory() ? walk(p, out) : out.push(p)
+    if (e.isDirectory()) walk(p, out)
+    else if (e.isFile()) out.push(p)
   }
   return out
 }
@@ -111,7 +112,8 @@ export function createDialectProxy(options = {}) {
     const hit = rendered.get(key)
     if (hit) return hit
     const file = path.join(/*turbopackIgnore: true*/ staticDir, rel)
-    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return null
+    if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) return null
+    if (fs.realpathSync(file) !== path.join(fs.realpathSync(staticDir), rel)) return null
     const { out, errors } = replaceTokens(fs.readFileSync(file, 'utf8'), {
       catalog: catalogFor(locale),
       locale,
@@ -183,7 +185,10 @@ export function createDialectProxy(options = {}) {
   }
 
   function remember(request, response, locale, negotiated = false) {
-    if (negotiated) response.headers.append('vary', acceptLanguage ? 'Cookie, Accept-Language' : 'Cookie')
+    if (negotiated) {
+      response.headers.set('cache-control', COOKIE_VARIANT_CACHE_CONTROL)
+      response.headers.append('vary', acceptLanguage ? 'Cookie, Accept-Language' : 'Cookie')
+    }
     if (
       request.headers.has('next-router-prefetch') ||
       request.headers.get('purpose') === 'prefetch' ||

@@ -162,10 +162,11 @@ export function buildLocaleTables({
   const rels = stringChunks(Object.keys(chunkKeys), chunkKeys).sort()
   const lateRels = [...new Set(Object.values(late).flat())].sort()
   const errors = []
-  const bases = {}
-  const entries = {}
-  const tables = {}
-  const chunkTables = {}
+  const localeMap = () => Object.fromEntries(locales.map((locale) => [locale, undefined]))
+  const bases = localeMap()
+  const entries = localeMap()
+  const tables = localeMap()
+  const chunkTables = localeMap()
   const files = new Map()
   const localeCatalogs = Object.fromEntries(
     locales.map((locale) => [locale, catalogs.loadResolved(messages, locale, defaultLocale)])

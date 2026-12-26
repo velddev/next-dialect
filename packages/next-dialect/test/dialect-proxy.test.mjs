@@ -1,10 +1,12 @@
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { register } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { withDialect } from '../src/config.mjs'
+import { productionCompileHook } from '../src/production-compile.mjs'
 import { scratchParent } from './scratch.mjs'
 
 register(
@@ -57,6 +59,60 @@ const proxyWith = (options = {}) =>
   })
 
 const request = (url, headers = {}) => new NextRequest(new URL(url, 'http://localhost:3000'), { headers })
+
+for (const [mode, algorithm] of [['cookie', 'sha384'], ['url', 'sha256'], ['export', 'sha512']]) {
+  test(`${mode} integrity follows rewritten runtime references and the bytes served to each locale`, async (t) => {
+    const distDir = fs.mkdtempSync(path.join(SCRATCH, 'sri-'))
+    t.after(() => fs.rmSync(distDir, { recursive: true, force: true }))
+    const asset = 'static/chunks/515.6344d95d6f45f2b8.js'
+    const runtime = 'static/chunks/webpack.js'
+    const manifest = 'server/subresource-integrity-manifest'
+    const partial = 'server/app/page/subresource-integrity-manifest.json'
+    const hash = (bytes) => algorithm + '-' + createHash(algorithm).update(bytes).digest('base64')
+    const chunk = `x("${TOKEN}","\\x01@locale\\x01")`
+    const loader = 'u={515:"6344d95d6f45f2b8"}'
+    const json = JSON.stringify({ [asset]: hash(chunk), [runtime]: hash(loader) })
+    const read = (file) => fs.readFileSync(path.join(distDir, file), 'utf8')
+    for (const [file, content] of Object.entries({
+      [asset]: chunk,
+      [runtime]: loader,
+      [manifest + '.json']: json,
+      [manifest + '.js']: 'self.__SUBRESOURCE_INTEGRITY_MANIFEST=' + JSON.stringify(json),
+      [partial]: json,
+    })) {
+      fs.mkdirSync(path.dirname(path.join(distDir, file)), { recursive: true })
+      fs.writeFileSync(path.join(distDir, file), content)
+    }
+    const compile = productionCompileHook({
+      runtimeDistDir: distDir,
+      staticExport: mode === 'export',
+      localeSource: mode === 'cookie' ? 'cookie' : 'url',
+      locales: ['en', 'nl'],
+      defaultLocale: 'en',
+      messages: FIXTURES,
+    })
+    await compile({ distDir })
+    const hashes = JSON.parse(read(manifest + '.json'))
+    assert.deepEqual(JSON.parse(read(partial)), hashes)
+    assert.equal(read(manifest + '.js'), 'self.__SUBRESOURCE_INTEGRITY_MANIFEST=' + JSON.stringify(read(manifest + '.json')))
+    assert.notEqual(read(runtime), loader)
+    assert.equal(hashes[runtime], hash(read(runtime)))
+    assert.ok(!Object.hasOwn(hashes, asset))
+    if (mode !== 'cookie') {
+      const renamed = Object.keys(hashes).find((key) => key.startsWith('static/chunks/515.'))
+      assert.equal(hashes[renamed], hash(read(renamed)))
+      return
+    }
+    const proxy = proxyWith({ staticDir: path.join(distDir, 'static') })
+    const marked = asset.replace('.js', '~locale.js')
+    for (const locale of ['en', 'nl']) {
+      const named = marked.replace('~locale', '~' + locale)
+      const bytes = await proxy(request('/_next/' + named)).arrayBuffer()
+      assert.equal(hashes[named], hash(Buffer.from(bytes)))
+      assert.ok(hashes[marked].split(' ').includes(hashes[named]))
+    }
+  })
+}
 
 const OUTSIDE = {
   'encoded slashes': '..%2f..%2fpackage.json',
@@ -195,7 +251,7 @@ for (const localePrefix of ['always', 'as-needed']) {
           assert.equal(target(response), address('/' + locale + page))
           assert.equal(target(response), target(upstream))
           assert.equal(response.headers.get('vary'), 'Cookie, Accept-Language')
-          assert.equal(response.headers.get('cache-control'), null)
+          assert.equal(response.headers.get('cache-control'), 'private, no-cache')
           assert.equal(response.cookies.get('DIALECT_LOCALE').value, locale)
           const before = [...upstream.headers]
           assert.equal(await urlProxy(req, Promise.resolve(upstream)), upstream)
@@ -261,6 +317,10 @@ for (const localePrefix of ['always', 'as-needed']) {
     for (const headers of [{ purpose: 'prefetch' }, { 'next-router-prefetch': '1' }, { 'sec-purpose': 'prefetch' }]) {
       const req = new NextRequest(origin + '/nl', { headers: { cookie: 'DIALECT_LOCALE=en', ...headers } })
       assert.equal(proxy(req).headers.get('set-cookie'), null)
+      const negotiated = proxy(new NextRequest(origin + '/news', { headers }))
+      assert.equal(negotiated.headers.get('set-cookie'), null)
+      assert.equal(negotiated.headers.get('cache-control'), 'private, no-cache')
+      assert.equal(negotiated.headers.get('vary'), 'Cookie, Accept-Language')
       assert.equal(intl(req).cookies.get('DIALECT_LOCALE').value, 'nl')
     }
   })
@@ -361,7 +421,7 @@ test('a static prefixed page keeps its cache headers when the proxy remembers th
   assert.equal(response.headers.get('vary'), headers.vary)
 })
 
-test('negotiated redirects and rewrites append to existing Vary and preserve cache policy', (t) => {
+test('negotiated redirects and rewrites append to existing Vary and require private caching', (t) => {
   for (const method of ['redirect', 'rewrite']) {
     const original = NextResponse[method]
     t.mock.method(NextResponse, method, (...args) => {
@@ -374,6 +434,79 @@ test('negotiated redirects and rewrites append to existing Vary and preserve cac
   for (const localePrefix of ['always', 'as-needed']) {
     const response = createDialectProxy({ ...routing, localePrefix })(new NextRequest(origin + '/news'))
     assert.equal(response.headers.get('vary'), 'RSC, Accept-Encoding, Cookie, Accept-Language')
-    assert.equal(response.headers.get('cache-control'), 'max-age=60')
+    assert.equal(response.headers.get('cache-control'), 'private, no-cache')
   }
+})
+
+test('the localized asset index includes regular files only', (t) => {
+  const link = path.join(dir, '.next/static/chunks/linked.js')
+  fs.symlinkSync(path.join(dir, 'package.json'), link)
+  t.after(() => fs.unlinkSync(link))
+  assert.equal(proxyWith()(request('/_next/static/chunks/linked.js')), undefined)
+})
+
+test('a shared cache keeps negotiated visits to the same URL separate', () => {
+  for (const localePrefix of ['always', 'as-needed']) {
+    const proxy = proxyWith({ localePrefix, acceptLanguage: true })
+    const cache = new Map()
+    const visit = (headers) => {
+      const req = request('/about', headers)
+      const response = cache.get(req.url) || proxy(req)
+      if (!response.headers.get('cache-control')?.includes('private')) cache.set(req.url, response)
+      return response.headers
+    }
+    const first = visit({ 'accept-language': 'en' })
+    const second = visit({ 'accept-language': 'nl' })
+    const third = visit({ cookie: 'DIALECT_LOCALE=en', 'accept-language': 'nl' })
+    const destination = localePrefix === 'always' ? 'location' : 'x-middleware-rewrite'
+    assert.equal(new URL(first.get(destination)).pathname, '/en/about')
+    assert.equal(new URL(second.get('location')).pathname, '/nl/about')
+    assert.equal(new URL(third.get(destination)).pathname, '/en/about')
+    assert.equal(cache.size, 0)
+  }
+})
+
+test('long asset names and validator lists preserve locale selection', () => {
+  const proxy = proxyWith()
+  const suffix = '~nl.j'.repeat(2048)
+  assert.equal(proxy(request(LOCALIZED + suffix)), undefined)
+  const cookie = 'DIALECT_LOCALE=nl'
+  const etag = proxy(request(LOCALIZED, { cookie })).headers.get('etag')
+  const validators = 'W/"other", '.repeat(512) + 'W/' + etag
+  const response = proxy(request(LOCALIZED, { cookie, 'if-none-match': validators }))
+  assert.equal(response.status, 304)
+  assert.equal(response.headers.get('cache-control'), 'private, no-cache')
+  assert.equal(response.headers.get('vary'), 'Accept-Encoding, Cookie')
+  assert.equal(proxy(request(LOCALIZED, { 'if-none-match': validators })).status, 200)
+})
+
+test('only configured locales participate in negotiation', () => {
+  const proxy = proxyWith()
+  for (const name of ['__proto__', 'toString', 'constructor', 'x'.repeat(8192)]) {
+    const headers = { cookie: 'DIALECT_LOCALE=' + name, 'accept-language': name + ',nl' }
+    assert.equal(new URL(proxy(request('/about', headers)).headers.get('location')).pathname, '/nl/about')
+  }
+})
+
+test('a cached asset name still requires a regular file on first render', (t) => {
+  const file = path.join(dir, '.next/static/chunks/updated.js')
+  fs.writeFileSync(file, TOKEN)
+  t.after(() => fs.unlinkSync(file))
+  const proxy = proxyWith()
+  proxy(request(SHARED))
+  fs.unlinkSync(file)
+  fs.symlinkSync(path.join(dir, 'package.json'), file)
+  assert.equal(proxy(request('/_next/static/chunks/updated.js')), undefined)
+})
+
+test('indexed directories stay under the static root', (t) => {
+  const folder = path.join(dir, '.next/static/updated')
+  fs.mkdirSync(folder)
+  fs.writeFileSync(path.join(folder, 'file.js'), TOKEN)
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }))
+  const proxy = proxyWith()
+  proxy(request(SHARED))
+  fs.rmSync(folder, { recursive: true })
+  fs.symlinkSync(path.join(dir, '.next/static-sibling'), folder, 'dir')
+  assert.equal(proxy(request('/_next/static/updated/file.js')), undefined)
 })
