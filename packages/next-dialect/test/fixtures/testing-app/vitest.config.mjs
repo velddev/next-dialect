@@ -6,9 +6,11 @@ export default defineConfig({
   plugins: [dialectVitest()],
   oxc: { jsx: { runtime: 'automatic' } },
   test: {
-    environment: 'jsdom',
     globals: true,
-    include: ['components/basket.test.jsx'],
+    projects: [
+      { extends: true, test: { name: 'browser', environment: 'jsdom', include: ['components/basket.test.jsx'] } },
+      { extends: true, test: { name: 'server', environment: 'node', include: ['components/summary.test.ts'] } },
+    ],
     fsModuleCachePath: process.env.TESTING_APP_CACHE,
   },
 })
