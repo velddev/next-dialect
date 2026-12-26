@@ -31,27 +31,32 @@ function currentCatalog(serializedSettings) {
   return catalogs.get(locale)
 }
 
-function assertNotBroken(key, message, serializedSettings) {
-  const entry = catalogsFor(serializedSettings)
-  if (message === undefined || !analyze(message, documentLocale(entry.settings)).problem) return
+function assertNotBroken(key, entry) {
   const { defaultLocale, locales } = entry.settings
   const buildSettings = { ...entry.settings, locales: [defaultLocale, ...locales] }
   entry.brokenKeys ||= new Set(findBrokenMessages(buildSettings).map((broken) => broken.key))
   if (entry.brokenKeys.has(key)) throw new Error(describeBrokenMessages(buildSettings))
 }
 
-const hasMessage = (key, serializedSettings) => currentCatalog(serializedSettings)[key] !== undefined
-
-function readMessage(key, serializedSettings) {
-  process.env.DIALECT_TIME_ZONE = catalogsFor(serializedSettings).settings.timeZone
+function readMessage(key, serializedSettings, asEntry = false) {
+  const entry = catalogsFor(serializedSettings)
   const catalog = currentCatalog(serializedSettings)
-  assertNotBroken(key, catalog[key], serializedSettings)
-  const { value, error } = resolveToken(key, {
-    catalog,
-    locale: currentLocale(serializedSettings),
-  })
-  if (error) throw new Error(`[next-dialect] ${error}`)
-  return value
+  const locale = currentLocale(serializedSettings)
+  const previous = process.env.DIALECT_TIME_ZONE
+  try {
+    process.env.DIALECT_TIME_ZONE = entry.settings.timeZone || ''
+    if (Object.hasOwn(catalog, key)) {
+      const { kind, ast, text, problem } = analyze(catalog[key], locale)
+      if (problem) assertNotBroken(key, entry)
+      if (asEntry) return kind === 'icu' ? ast : text
+    } else if (asEntry) return undefined
+    const { value, error } = resolveToken(key, { catalog, locale })
+    if (error) throw new Error(`[next-dialect] ${error}`)
+    return value
+  } finally {
+    if (previous === undefined) delete process.env.DIALECT_TIME_ZONE
+    else process.env.DIALECT_TIME_ZONE = previous
+  }
 }
 
-module.exports = { currentLocale, hasMessage, readMessage }
+module.exports = { currentLocale, readMessage }

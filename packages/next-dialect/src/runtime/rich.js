@@ -58,8 +58,8 @@ function substituteSimple(pattern, params) {
 export function __icuRich(serialized, params, locale) {
   if (serialized == null) return null
   const ast = Array.isArray(serialized) ? serialized : parseAst(serialized)
-  if (!ast) return createElement(Fragment, null, ...substituteSimple(serialized, params))
-  const nodes = evalRich(ast, params, locale, undefined, [])
+  const nodes = ast ? evalRich(ast, params, locale, undefined, []) : substituteSimple(serialized, params)
+  if (nodes.length > 32768) return createElement(Fragment, null, nodes)
   // Spread as children args so React treats them as static children and
   // does not ask for keys.
   return createElement(Fragment, null, ...nodes)

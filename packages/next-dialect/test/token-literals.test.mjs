@@ -5,9 +5,10 @@ import { createRequire } from 'node:module'
 
 const require_ = createRequire(import.meta.url)
 const { neutralizeTokens } = require_('../src/compiler/token-literals.cjs')
-const { hasTokens, replaceTokens } = require_('../src/compiler/tokens.cjs')
+const { TOK, hasTokens, replaceTokens } = require_('../src/compiler/tokens.cjs')
 
 const CATALOG = {
+  'menu / café: 梨': 'Dessert',
   title: 'Fruit',
   other: 'Pears',
   digits: '7 apples',
@@ -93,6 +94,17 @@ for (const [spelling, quote] of Object.entries(SPELLINGS)) {
     }
   }
 }
+
+test('URL lookups and inline substitution agree on mixed keys in strings and templates', () => {
+  const key = 'menu / café: 梨'
+  for (const quote of Object.values(SPELLINGS)) {
+    const source = 'result = ' + quote(T + ': ' + JSON.stringify(TOK(key)).slice(1, -1))
+    const { keys, out } = neutralize(source)
+    assert.deepEqual([...keys], ['title', key])
+    assert.equal(evaluate(out), 'Fruit: Dessert')
+    assert.equal(evaluate(inline(source)), 'Fruit: Dessert')
+  }
+})
 
 test('a whole token becomes the bare lookup, with a space only after a word', () => {
   const { out, keys } = neutralize(`f("${T}",'\\u0001other\\u0001',\`\u0001title\u0001\`);function g(){return"${T}"}`)
