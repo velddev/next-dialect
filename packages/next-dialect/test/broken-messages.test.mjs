@@ -125,3 +125,32 @@ test('development reports broken messages when a catalog changes, and still rend
   __compiled('nl')
   assert.equal(lines().length, 2)
 })
+
+test('development reloads a replacement fallback catalog with the same modification time', (t) => {
+  const { messages, save } = catalogs(t, { en: { bye: 'Bye' }, nl: {} })
+  const previous = { ...process.env }
+  t.after(() => (process.env = previous))
+  Object.assign(process.env, { NODE_ENV: 'development', DIALECT_MESSAGES: messages, DIALECT_DEFAULT: 'en' })
+  delete process.env.DIALECT_MESSAGES_PATTERN
+  const file = path.join(messages, 'en.json')
+  fs.utimesSync(file, 1, 1)
+  assert.equal(__compiled('nl').bye, 'Bye')
+  save('replacement', { bye: 'Cya' })
+  const replacement = path.join(messages, 'replacement.json')
+  fs.utimesSync(replacement, 1, 1)
+  fs.renameSync(replacement, file)
+  assert.equal(__compiled('nl').bye, 'Cya')
+})
+
+test('development names the invalid JSON catalog and recovers after repair', (t) => {
+  const { messages, save } = catalogs(t, { en: {}, nl: {} })
+  const previous = { ...process.env }
+  t.after(() => (process.env = previous))
+  Object.assign(process.env, { NODE_ENV: 'development', DIALECT_MESSAGES: messages, DIALECT_DEFAULT: 'en' })
+  delete process.env.DIALECT_MESSAGES_PATTERN
+  const file = path.join(messages, 'nl.json')
+  fs.writeFileSync(file, '{')
+  assert.throws(() => __compiled('nl'), (error) => error instanceof SyntaxError && error.message.includes(file))
+  save('nl', { bye: 'Dag' })
+  assert.equal(__compiled('nl').bye, 'Dag')
+})

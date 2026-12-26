@@ -30,8 +30,25 @@ function localeFile(messagesDir, locale, pattern) {
   return path.join(messagesDir, ...messagesPattern(pattern).split(LOCALE_PLACEHOLDER).join(locale).split('/'))
 }
 
+function catalogVersion(files) {
+  return files.map((file) => {
+    const stat = fs.statSync(file, { throwIfNoEntry: false })
+    return stat ? `${file}@${stat.mtimeMs}:${stat.ctimeMs}:${stat.ino}` : `${file}@missing`
+  }).join('|')
+}
+
+function parseMessages(source, file) {
+  try {
+    return JSON.parse(source)
+  } catch (error) {
+    if (process.env.NODE_ENV === 'development') error.message = `[next-dialect] Invalid JSON in ${file}: ${error.message}`
+    throw error
+  }
+}
+
 function readMessageTree(messagesDir, locale, pattern) {
-  return JSON.parse(fs.readFileSync(localeFile(messagesDir, locale, pattern), 'utf8'))
+  const file = localeFile(messagesDir, locale, pattern)
+  return parseMessages(fs.readFileSync(file, 'utf8'), file)
 }
 
 function loadLocale(messagesDir, locale, pattern) {
@@ -103,6 +120,8 @@ module.exports = {
   flatten,
   messagesPattern,
   localeFile,
+  catalogVersion,
+  parseMessages,
   readMessageTree,
   findMessage,
   loadLocale,

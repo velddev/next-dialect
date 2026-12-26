@@ -147,7 +147,7 @@ test('generateTypes writes only when the content changes', () => {
   assert.deepEqual(fs.readdirSync(path.dirname(output)), ['dialect-messages.d.ts'])
 })
 
-test('unchanged generation skips both reads and invalidates on source or output changes', (t) => {
+test('unchanged generation skips parsing and invalidates on source or output changes', (t) => {
   const messagesDir = path.join(SCRATCH, 'cached')
   fs.mkdirSync(messagesDir)
   const source = path.join(messagesDir, 'en.json')
@@ -155,15 +155,35 @@ test('unchanged generation skips both reads and invalidates on source or output 
   const options = { messagesDir, defaultLocale: 'en', messagesPattern: '{locale}.json', output }
   fs.writeFileSync(source, JSON.stringify({ greeting: 'Hello' }))
   assert.equal(typegen.generateTypes(options).changed, true)
-  const read = t.mock.method(fs, 'readFileSync')
+  const parse = t.mock.method(JSON, 'parse')
   assert.deepEqual(typegen.generateTypes(options), { output, changed: false, keys: 1 })
-  assert.equal(read.mock.callCount(), 0)
-  read.mock.restore()
+  assert.equal(parse.mock.callCount(), 0)
+  parse.mock.restore()
   fs.writeFileSync(source, JSON.stringify({ greeting: 'Hi {name}', title: 'Title' }))
   assert.deepEqual(typegen.generateTypes(options), { output, changed: true, keys: 2 })
   fs.unlinkSync(output)
   assert.equal(typegen.generateTypes(options).changed, true)
   assert.match(fs.readFileSync(output, 'utf8'), /"name": string \| number/)
+})
+
+test('same-size edits within one timestamp tick regenerate declarations', (t) => {
+  const messagesDir = path.join(SCRATCH, 'same-tick')
+  fs.mkdirSync(messagesDir)
+  const source = path.join(messagesDir, 'en.json')
+  const output = path.join(messagesDir, 'messages.d.ts')
+  const options = { messagesDir, defaultLocale: 'en', messagesPattern: '{locale}.json', output }
+  fs.writeFileSync(source, JSON.stringify({ greeting: 'Hello {name}' }))
+  const stat = fs.statSync
+  const original = stat(source)
+  const originalBigInt = stat(source, { bigint: true })
+  t.mock.method(fs, 'statSync', (file, options) => {
+    if (file === source) return options?.bigint ? originalBigInt : original
+    return stat(file, options)
+  })
+  assert.equal(typegen.generateTypes(options).changed, true)
+  fs.writeFileSync(source, JSON.stringify({ greeting: 'Hello {user}' }))
+  assert.equal(typegen.generateTypes(options).changed, true)
+  assert.match(fs.readFileSync(output, 'utf8'), /"user": string \| number/)
 })
 
 test('withDialect generates the declarations, honours output and types: false', async () => {
@@ -191,50 +211,81 @@ test('withDialect generates the declarations, honours output and types: false', 
   )
 })
 
-async function regenerationAfter(t, file, edit) {
-  const witness = fs.watch(path.dirname(file))
-  t.mock.timers.enable({ apis: ['setTimeout'] })
-  try {
-    const seen = once(witness, 'change')
-    edit()
-    await seen
-    await new Promise(setImmediate)
-    t.mock.timers.runAll()
-  } finally {
-    t.mock.timers.reset()
-    witness.close()
+function catalogWatcher(t, file) {
+  const { mock } = t.mock.method(fs, 'watch', () => ({ unref() {} }))
+  return {
+    regenerateAfter(edit) {
+      assert.deepEqual(mock.calls.map((call) => call.arguments[0]), [path.dirname(file)])
+      const [, onChange] = mock.calls[0].arguments
+      t.mock.timers.enable({ apis: ['setTimeout'] })
+      edit()
+      onChange('change', path.basename(file))
+      t.mock.timers.runAll()
+      t.mock.timers.reset()
+    },
   }
 }
 
-test('dev mode regenerates when the default-locale catalog changes', async (t) => {
+test('dev mode regenerates when the default-locale catalog changes', (t) => {
   const messages = path.join(SCRATCH, 'watched')
   fs.mkdirSync(path.join(messages, 'en'), { recursive: true })
   const file = path.join(messages, 'en', 'messages.json')
   fs.writeFileSync(file, JSON.stringify({ a: 'A' }))
   const output = path.join(SCRATCH, 'watched.d.ts')
+  const watcher = catalogWatcher(t, file)
   typegen.setupTypes({ messages, defaultLocale: 'en', types: { output } }, { watch: true })
   assert.ok(!fs.readFileSync(output, 'utf8').includes('"b"'))
-  await regenerationAfter(t, file, () => fs.writeFileSync(file, JSON.stringify({ a: 'A', b: 'Hi {who}' })))
+  watcher.regenerateAfter(() => fs.writeFileSync(file, JSON.stringify({ a: 'A', b: 'Hi {who}' })))
   assert.ok(fs.readFileSync(output, 'utf8').includes('"b": { params: { "who": string | number }'), 'declarations were not regenerated')
 })
 
-test('dev mode recovers when the catalog starts out invalid', async (t) => {
+test('dev mode recovers when the catalog starts out invalid', (t) => {
   const messages = path.join(SCRATCH, 'recovering')
   fs.mkdirSync(path.join(messages, 'en'), { recursive: true })
   const file = path.join(messages, 'en', 'messages.json')
   fs.writeFileSync(file, '{ "a": ')
   const output = path.join(SCRATCH, 'recovering.d.ts')
-  const warn = console.warn
-  console.warn = () => {}
+  const watcher = catalogWatcher(t, file)
+  const previous = process.env
+  t.after(() => (process.env = previous))
+  process.env = { ...previous, NODE_ENV: 'development' }
+  const warn = t.mock.method(console, 'warn', () => {})
+  assert.equal(typegen.setupTypes({ messages, defaultLocale: 'en', types: { output } }, { watch: true }), null)
+  assert.ok(warn.mock.calls.some((call) => call.arguments[0].includes(file)), 'warning should name the invalid catalog')
+  assert.ok(!fs.existsSync(output))
+  watcher.regenerateAfter(() => fs.writeFileSync(file, JSON.stringify({ a: 'Hi {who}' })))
+  assert.ok(fs.existsSync(output), 'declarations were not generated after the catalog was fixed')
+  assert.ok(fs.readFileSync(output, 'utf8').includes('"a": { params: { "who": string | number }'))
+})
+
+function openSharedWatcher(dir) {
   try {
-    assert.equal(typegen.setupTypes({ messages, defaultLocale: 'en', types: { output } }, { watch: true }), null)
-    assert.ok(!fs.existsSync(output))
-    await regenerationAfter(t, file, () => fs.writeFileSync(file, JSON.stringify({ a: 'Hi {who}' })))
-    assert.ok(fs.existsSync(output), 'declarations were not generated after the catalog was fixed')
-    assert.ok(fs.readFileSync(output, 'utf8').includes('"a": { params: { "who": string | number }'))
-  } finally {
-    console.warn = warn
+    return fs.watch(dir)
+  } catch (error) {
+    if (error.code === 'EMFILE') return null
+    throw error
   }
+}
+
+test('dev mode regenerates when the operating system reports a write to the catalog', async (t) => {
+  const messages = path.join(SCRATCH, 'written')
+  const folder = path.join(messages, 'en')
+  fs.mkdirSync(folder, { recursive: true })
+  const file = path.join(folder, 'messages.json')
+  fs.writeFileSync(file, JSON.stringify({ a: 'A' }))
+  const sharedWatcher = openSharedWatcher(folder)
+  if (!sharedWatcher) return t.skip('every file watcher this user may open is in use')
+  t.after(() => sharedWatcher.close())
+  const output = path.join(SCRATCH, 'written.d.ts')
+  typegen.setupTypes({ messages, defaultLocale: 'en', types: { output } }, { watch: true })
+  assert.ok(!fs.readFileSync(output, 'utf8').includes('"b"'))
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const reported = once(sharedWatcher, 'change')
+  fs.writeFileSync(file, JSON.stringify({ a: 'A', b: 'B' }))
+  await reported
+  await new Promise(setImmediate)
+  t.mock.timers.runAll()
+  assert.ok(fs.readFileSync(output, 'utf8').includes('"b"'), 'declarations were not regenerated')
 })
 
 const TEMPLATE_USAGE = [
