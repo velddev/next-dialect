@@ -5,7 +5,7 @@ export interface DialectTypesOptions {
 }
 
 export interface DialectOptions {
-  locales: string[]
+  locales: readonly string[]
   defaultLocale?: string
   messages?: string
   messagesPattern?: string
@@ -30,7 +30,7 @@ export type TurbopackRule = Exclude<TurbopackRules[string], unknown[]>
 export interface DialectLoaderOptions {
   messages?: string
   messagesPattern?: string
-  locales?: string[]
+  locales?: readonly string[]
   defaultLocale?: string
   localeParam?: string
   trackOnly?: boolean
