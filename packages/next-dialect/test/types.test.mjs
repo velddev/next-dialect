@@ -19,7 +19,7 @@ after(() => fs.rmSync(SCRATCH, { recursive: true, force: true }))
 const TYPE_CHECK_BUDGETS = [
   { keys: 500, compilerCalls: 17_000_000 },
   { keys: 1000, compilerCalls: 38_000_000 },
-  { keys: 5000, types: 220_000, instantiations: 2_200_000 },
+  { keys: 5000, types: 150_000, instantiations: 1_200_000 },
 ]
 
 process.env.DIALECT_MESSAGES_PATTERN = '{locale}/messages.json'
@@ -98,6 +98,24 @@ test('declarations list every key with its params and tags', () => {
   assert.ok(!out.includes('next-intl'))
 })
 
+test('short repeated signatures stay inline when an alias would increase declaration size', () => {
+  const out = typegen.renderDeclarations({ a: '{count, plural, other {#}}', b: '{count, number}' })
+  assert.ok(out.includes('"a": { params: { "count": number }; tags: never };'))
+  assert.ok(out.includes('"b": { params: { "count": number }; tags: never };'))
+  assert.ok(!out.includes('MessageSignature'))
+})
+
+test('equal signatures share one declaration regardless of message text or key order', () => {
+  const catalog = { b: 'Hi {name}', a: 'Welcome {name}', c: '<b>{name}</b>', d: 'Bye {name}' }
+  const out = typegen.renderDeclarations(catalog)
+  assert.equal(out, typegen.renderDeclarations({ d: catalog.d, a: catalog.a, c: catalog.c, b: catalog.b }))
+  assert.match(out, /type MessageSignature0 = { params: { "name": string \| number }; tags: never }/)
+  assert.match(out, /"a": MessageSignature0;/)
+  assert.match(out, /"b": MessageSignature0;/)
+  assert.match(out, /"d": MessageSignature0;/)
+  assert.match(out, /"c": { params: { "name": string \| number }; tags: "b" };/)
+})
+
 test('the committed type-test declarations match the fixture catalog', () => {
   const catalog = loadResolved(FIXTURE, 'en', 'en')
   assert.equal(fs.readFileSync(COMMITTED, 'utf8'), typegen.renderDeclarations(catalog))
@@ -127,6 +145,25 @@ test('generateTypes writes only when the content changes', () => {
   assert.equal(typegen.generateTypes(options).changed, true)
   assert.ok(!fs.readFileSync(output, 'utf8').includes('stale'))
   assert.deepEqual(fs.readdirSync(path.dirname(output)), ['dialect-messages.d.ts'])
+})
+
+test('unchanged generation skips both reads and invalidates on source or output changes', (t) => {
+  const messagesDir = path.join(SCRATCH, 'cached')
+  fs.mkdirSync(messagesDir)
+  const source = path.join(messagesDir, 'en.json')
+  const output = path.join(messagesDir, 'messages.d.ts')
+  const options = { messagesDir, defaultLocale: 'en', messagesPattern: '{locale}.json', output }
+  fs.writeFileSync(source, JSON.stringify({ greeting: 'Hello' }))
+  assert.equal(typegen.generateTypes(options).changed, true)
+  const read = t.mock.method(fs, 'readFileSync')
+  assert.deepEqual(typegen.generateTypes(options), { output, changed: false, keys: 1 })
+  assert.equal(read.mock.callCount(), 0)
+  read.mock.restore()
+  fs.writeFileSync(source, JSON.stringify({ greeting: 'Hi {name}', title: 'Title' }))
+  assert.deepEqual(typegen.generateTypes(options), { output, changed: true, keys: 2 })
+  fs.unlinkSync(output)
+  assert.equal(typegen.generateTypes(options).changed, true)
+  assert.match(fs.readFileSync(output, 'utf8'), /"name": string \| number/)
 })
 
 test('withDialect generates the declarations, honours output and types: false', async () => {
@@ -225,8 +262,19 @@ function largeNamespaceProgram(ts, keys) {
   for (let i = 0; i < keys; i++) {
     catalog[`big.k${i}`] = i % 2 ? `Hi {name}, {count, plural, one {# item} other {# items}} <b>${i}</b>` : `Plain ${i} {name} {count, number}`
   }
+  const calls = [TEMPLATE_USAGE]
+  if (keys === 5000) {
+    for (let i = 0; i < 40; i++) {
+      catalog[`other.label${i}`] = 'Hi {name}'
+      calls.push('t(`${s}.label' + i + '`, { name: 1 })')
+      catalog[`group${i}.plain`] = 'Hi {name}'
+      catalog[`group${i}.rich`] = '<b>{count, number}</b>'
+      calls.push('t(`group' + i + '.${s}`, { name: 1 })')
+      calls.push('t.rich(`group' + i + '.${s}`, { name: 1, count: 2, b: (c) => c })')
+    }
+  }
   fs.writeFileSync(path.join(dir, 'dialect-messages.d.ts'), typegen.renderDeclarations(catalog))
-  fs.writeFileSync(path.join(dir, 'usage.ts'), TEMPLATE_USAGE)
+  fs.writeFileSync(path.join(dir, 'usage.ts'), calls.join('\n'))
   const config = {
     extends: path.join(HERE, 'types', 'tsconfig.json'),
     compilerOptions: { paths: { 'next-dialect': [PACKAGE_TYPES] } },

@@ -260,7 +260,9 @@ export function createDialectProxy(options = {}) {
     if (prefixMode === 'as-needed' && prefixed === defaultLocale) {
       const url = request.nextUrl.clone()
       url.pathname = '/' + segments.slice(1).join('/')
-      return remember(request, NextResponse.redirect(url, 308), prefixed)
+      const redirect = NextResponse.redirect(url, 308)
+      redirect.headers.set('Cache-Control', 'private, no-store')
+      return remember(request, redirect, prefixed)
     }
     if (segments[0] !== prefixed) {
       const url = request.nextUrl.clone()
