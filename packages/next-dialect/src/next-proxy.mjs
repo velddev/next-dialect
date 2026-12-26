@@ -184,16 +184,22 @@ export function createDialectProxy(options = {}) {
     return defaultLocale
   }
 
+  function isFetchOrPrefetch(request) {
+    return (
+      request.headers.get('sec-fetch-dest') === 'empty' ||
+      request.headers.has('next-router-segment-prefetch') ||
+      request.headers.has('next-router-prefetch') ||
+      request.headers.get('purpose') === 'prefetch' ||
+      request.headers.get('sec-purpose')?.includes('prefetch')
+    )
+  }
+
   function remember(request, response, locale, negotiated = false) {
     if (negotiated) {
       response.headers.set('cache-control', COOKIE_VARIANT_CACHE_CONTROL)
       response.headers.append('vary', acceptLanguage ? 'Cookie, Accept-Language' : 'Cookie')
     }
-    if (
-      request.headers.has('next-router-prefetch') ||
-      request.headers.get('purpose') === 'prefetch' ||
-      request.headers.get('sec-purpose')?.includes('prefetch')
-    ) return response
+    if (isFetchOrPrefetch(request)) return response
     response.cookies.set(cookieName, locale, {
       path: '/',
       maxAge: COOKIE_MAX_AGE,
@@ -257,12 +263,19 @@ export function createDialectProxy(options = {}) {
     }
 
     const segments = pathname.split('/').filter(Boolean)
-    if (prefixMode === 'as-needed' && prefixed === defaultLocale) {
+    const stripDefault = prefixMode === 'as-needed' && prefixed === defaultLocale && !languages.has(segments[1]?.toLowerCase())
+    if (stripDefault) {
       const url = request.nextUrl.clone()
-      url.pathname = '/' + segments.slice(1).join('/')
-      const redirect = NextResponse.redirect(url, 308)
-      redirect.headers.set('Cache-Control', 'private, no-store')
-      return remember(request, redirect, prefixed)
+      let response
+      if (isFetchOrPrefetch(request)) {
+        url.pathname = '/' + [prefixed, ...segments.slice(1)].join('/')
+        response = segments[0] === prefixed ? NextResponse.next() : NextResponse.rewrite(url)
+      } else {
+        url.pathname = '/' + segments.slice(1).join('/')
+        response = NextResponse.redirect(url, 308)
+      }
+      response.headers.set('Cache-Control', 'private, no-store')
+      return remember(request, response, prefixed)
     }
     if (segments[0] !== prefixed) {
       const url = request.nextUrl.clone()
@@ -273,7 +286,11 @@ export function createDialectProxy(options = {}) {
     // Already on a locale-prefixed URL: make the cookie agree, so the chunks
     // this page is about to request resolve to the same locale. This is the
     // step that replaces rewriting asset URLs into the HTML.
-    return remember(request, NextResponse.next(), prefixed)
+    const response = NextResponse.next()
+    if (prefixMode === 'as-needed' && request.headers.get('sec-fetch-dest') === 'document' && cookieLocale(request) !== prefixed) {
+      response.headers.set('Cache-Control', 'private, no-store')
+    }
+    return remember(request, response, prefixed)
   }
 }
 

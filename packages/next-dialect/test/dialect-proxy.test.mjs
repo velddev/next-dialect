@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { register } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { localeHref } from 'next-dialect'
 import { withDialect } from '../src/config.mjs'
 import { productionCompileHook } from '../src/production-compile.mjs'
 import { scratchParent } from './scratch.mjs'
@@ -166,7 +167,7 @@ for (const [localePrefix, url, status, location] of REDIRECTS) {
 
 test('switching back to the default locale always reaches the proxy to reset the cookie', () => {
   const proxy = proxyWith({ localePrefix: 'as-needed' })
-  const response = proxy(request('/en/news', { cookie: 'DIALECT_LOCALE=nl' }))
+  const response = proxy(request('/en/news', { cookie: 'DIALECT_LOCALE=nl', 'sec-fetch-dest': 'document' }))
   assert.equal(response.status, 308)
   assert.equal(new URL(response.headers.get('location')).pathname, '/news')
   assert.equal(response.cookies.get('DIALECT_LOCALE').value, 'en')
@@ -223,6 +224,46 @@ const origin = 'https://pages.example'
 const urlProxy = createUrlLocaleProxy(routing)
 const intlProxy = (options) => createMiddleware({ ...options, localeCookie: { name: 'DIALECT_LOCALE' } })
 const target = (response) => response.headers.get('location') ?? response.headers.get('x-middleware-rewrite')
+
+test('default locale links retain a page segment that would become a locale prefix', (t) => {
+  const locales = Object.freeze(['en', 'nl', 'pt', 'pt-BR'])
+  const proxy = createDialectProxy({ locales, localePrefix: 'as-needed' })
+  const paths = process.env.DIALECT_PATH_LOCALES
+  t.after(() => {
+    if (paths === undefined) delete process.env.DIALECT_PATH_LOCALES
+    else process.env.DIALECT_PATH_LOCALES = paths
+  })
+  process.env.DIALECT_PATH_LOCALES = locales.join(',')
+  for (const segment of ['nl', 'en', 'pt', 'PT-br']) {
+    const page = '/' + segment + '/café%2Ftea/?q=%26&q=+#top'
+    const href = localeHref('/pt-BR' + page, 'en')
+    assert.equal(href, '/en' + page)
+    const req = new NextRequest(origin + '/store' + href, {
+      nextConfig: { basePath: '/store', trailingSlash: true },
+      headers: { cookie: 'DIALECT_LOCALE=nl' },
+    })
+    const response = proxy(req)
+    assert.equal(response.status, 200)
+    assert.equal(target(response), null)
+    assert.equal(response.cookies.get('DIALECT_LOCALE').value, 'en')
+  }
+})
+
+test('prefetching the explicit default stays on that page without changing the cookie', () => {
+  const proxy = proxyWith({ localePrefix: 'as-needed' })
+  for (const hint of [{ 'sec-fetch-dest': 'empty' }, { 'next-router-prefetch': '1' }, { purpose: 'prefetch' }, { 'sec-purpose': 'prefetch' }]) {
+    const headers = { cookie: 'DIALECT_LOCALE=nl', rsc: '1', ...hint }
+    const response = proxy(request('/en/news?_rsc=a&x=1', headers))
+    assert.equal(response.headers.get('set-cookie'), null)
+    assert.equal(response.headers.get('cache-control'), 'private, no-store')
+    assert.equal(response.status, 200)
+    assert.equal(target(response), null)
+    const mixed = proxy(new NextRequest(origin + '/EN/news?_rsc=a&x=1', { headers }))
+    assert.equal(target(mixed), new URL('/en/news?_rsc=a&x=1', origin).href)
+    assert.equal(mixed.headers.get('set-cookie'), null)
+    assert.equal(mixed.headers.get('cache-control'), 'private, no-store')
+  }
+})
 
 for (const localePrefix of ['always', 'as-needed']) {
   const options = { ...routing, localePrefix }
@@ -302,7 +343,7 @@ for (const localePrefix of ['always', 'as-needed']) {
     for (const [method, headers] of [['POST', {}], ['HEAD', {}], ['GET', { rsc: '1' }]]) {
       for (const prefix of ['EN', 'pt-br', 'nl']) {
         const locale = prefix === 'EN' ? 'en' : prefix === 'nl' ? 'nl' : 'pt-BR'
-        const rest = '/nl/caf%c3%a9%2Fx?a=%2F&b=+'
+        const rest = '/news/caf%c3%a9%2Fx?a=%2F&b=+'
         const req = new NextRequest(origin + '/' + prefix + rest, {
           method, headers: { cookie: 'DIALECT_LOCALE=stale', ...headers },
         })
@@ -322,7 +363,13 @@ for (const localePrefix of ['always', 'as-needed']) {
   })
 
   test(`${localePrefix} prefetches do not change the current page language`, () => {
-    for (const headers of [{ purpose: 'prefetch' }, { 'next-router-prefetch': '1' }, { 'sec-purpose': 'prefetch' }]) {
+    for (const headers of [
+      { 'sec-fetch-dest': 'empty' },
+      { 'next-router-segment-prefetch': '/news', rsc: '1' },
+      { purpose: 'prefetch' },
+      { 'next-router-prefetch': '1' },
+      { 'sec-purpose': 'prefetch' },
+    ]) {
       const req = new NextRequest(origin + '/nl', { headers: { cookie: 'DIALECT_LOCALE=en', ...headers } })
       assert.equal(proxy(req).headers.get('set-cookie'), null)
       const negotiated = proxy(new NextRequest(origin + '/news', { headers }))
@@ -416,6 +463,19 @@ test('URL proxy follows a next-intl never rewrite under the app base path', () =
   assert.equal(target(upstream), origin + '/store/nl/docs/next.js?x=1')
   assert.equal(urlProxy(req, upstream), upstream)
   assert.equal(upstream.headers.get('content-language'), 'nl')
+})
+
+test('as-needed document switches reach the proxy again on Back', () => {
+  const proxy = createDialectProxy({ ...routing, localePrefix: 'as-needed' })
+  const visit = (locale, destination) => proxy(request('/nl/plain', {
+    cookie: 'DIALECT_LOCALE=' + locale,
+    'sec-fetch-dest': destination,
+  }))
+  const switched = visit('en', 'document')
+  assert.equal(switched.headers.get('cache-control'), 'private, no-store')
+  assert.equal(switched.cookies.get('DIALECT_LOCALE').value, 'nl')
+  assert.equal(visit('nl', 'document').headers.get('cache-control'), null)
+  assert.equal(visit('en', 'empty').headers.get('cache-control'), null)
 })
 
 test('a static prefixed page keeps its cache headers when the proxy remembers the locale', (t) => {

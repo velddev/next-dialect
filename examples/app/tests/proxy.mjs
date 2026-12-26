@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url'
 
 register(new URL('./next-server-hook.mjs', import.meta.url))
 
+const { localeHref } = await import('next-dialect')
 const { NextRequest } = await import('next/server')
 const { createDialectProxy } = await import('next-dialect/proxy')
 const { TOKEN_RE } = (await import('node:module')).createRequire(import.meta.url)(
@@ -170,12 +171,44 @@ await test('as-needed: the default locale is rewritten, not redirected', async (
   assert.equal(r.status, 200)
   assert.match(r.headers.get('x-middleware-rewrite'), /\/en$/)
 })
+await test('a mixed-case prefix is replaced before switching to the default', async () => {
+  const previous = process.env.DIALECT_PATH_LOCALES
+  try {
+    process.env.DIALECT_PATH_LOCALES = settings.locales.join(',')
+    const href = localeHref('/NL//dynamic', 'en')
+    assert.equal(href, '/en/dynamic')
+    const r = await asNeeded(req(href))
+    assert.equal(new URL(r.headers.get('location')).pathname, '/dynamic')
+  } finally {
+    if (previous === undefined) delete process.env.DIALECT_PATH_LOCALES
+    else process.env.DIALECT_PATH_LOCALES = previous
+  }
+})
 await test('as-needed: the prefixed default locale redirects to the canonical URL', async () => {
   const r = await asNeeded(req('/en/dynamic'))
   assert.equal(r.status, 308)
   assert.match(r.headers.get('location'), /\/dynamic$/)
+  const nested = await asNeeded(req('/en/nl/dynamic', { cookie: 'DIALECT_LOCALE=nl' }))
+  assert.equal(nested.status, 200)
+  assert.match(nested.headers.get('set-cookie'), /DIALECT_LOCALE=en/)
+})
+await test('a segment prefetch leaves the Dutch cookie alone', async () => {
+  const request = req('/en/dynamic?_rsc=abc', { cookie: 'DIALECT_LOCALE=nl' })
+  request.headers.set('next-router-segment-prefetch', '/dynamic')
+  request.headers.set('rsc', '1')
+  const response = await asNeeded(request)
+  assert.equal(response.headers.get('set-cookie'), null)
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('cache-control'), 'private, no-store')
+  request.nextUrl.pathname = '/EN/dynamic'
+  const mixed = await asNeeded(request)
+  assert.match(mixed.headers.get('x-middleware-rewrite'), /\/en\/dynamic\?_rsc=abc$/)
 })
 await test('as-needed: a non-default locale keeps its prefix', async () => {
+  const request = req('/nl/plain', { cookie: 'DIALECT_LOCALE=en' })
+  request.headers.set('sec-fetch-dest', 'document')
+  const switched = await asNeeded(request)
+  assert.equal(switched.headers.get('cache-control'), 'private, no-store')
   const r = await asNeeded(req('/nl/dynamic'))
   assert.equal(r.headers.get('location'), null)
 })

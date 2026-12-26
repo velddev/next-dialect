@@ -203,6 +203,30 @@ test('next start: no chunk is requested under two URLs over a first page, prefet
   expect(requests.localesOfChunks()).toEqual(['en'])
 })
 
+test('next start: prefetching another locale leaves the cookie with the current document', { tag: '@cross-browser' }, async ({ page, context }) => {
+  const localeCookie = async () => (await context.cookies(base)).find(cookie => cookie.name === 'DIALECT_LOCALE')?.value
+  const checkPage = async (locale) => {
+    await expect(page).toHaveURL(`${base}/${locale}/plain`)
+    await expect(page.getByTestId('plain-visitor')).toHaveText(TEXT[locale].visitor)
+    await hydrated(page.getByTestId('plain-toggle'))
+    expect(await localeCookie()).toBe(locale)
+  }
+  expect(await localeCookie()).toBeUndefined()
+  const prefetch = page.waitForResponse(response =>
+    response.request().resourceType() === 'fetch' && response.url().startsWith(`${base}/nl/plain?`) && response.ok()
+  )
+  await page.goto(`${base}/en/plain`)
+  const response = await prefetch
+  expect(await response.headerValue('set-cookie')).toBeNull()
+  await checkPage('en')
+  for (const locale of ['nl', 'en', 'nl', 'en']) {
+    await page.getByTestId('switch-link').click()
+    await checkPage(locale)
+  }
+  await page.goBack()
+  await checkPage('nl')
+})
+
 test('next start: switching locale with next/link and Back shows only the language of the address', { tag: '@cross-browser' }, async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 180 })
   const errors = trackErrors(page)
