@@ -263,6 +263,11 @@ export function createDialectProxy(options = {}) {
 
     const segments = pathname.split('/').filter(Boolean)
     if (prefixMode === 'as-needed' && prefixed === defaultLocale && !languages.has(segments[1]?.toLowerCase())) {
+      if (isPrefetch(request)) {
+        const response = NextResponse.next()
+        response.headers.set('Cache-Control', 'private, no-store')
+        return response
+      }
       const url = request.nextUrl.clone()
       url.pathname = '/' + segments.slice(1).join('/')
       const redirect = NextResponse.redirect(url, 308)

@@ -196,6 +196,8 @@ await test('a segment prefetch leaves the Dutch cookie alone', async () => {
   request.headers.set('rsc', '1')
   const response = await asNeeded(request)
   assert.equal(response.headers.get('set-cookie'), null)
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('cache-control'), 'private, no-store')
 })
 await test('as-needed: a non-default locale keeps its prefix', async () => {
   const r = await asNeeded(req('/nl/dynamic'))

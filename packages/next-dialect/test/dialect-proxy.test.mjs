@@ -249,6 +249,18 @@ test('default locale links retain a page segment that would become a locale pref
   }
 })
 
+test('prefetching the explicit default stays on that page without changing the cookie', () => {
+  const proxy = proxyWith({ localePrefix: 'as-needed' })
+  for (const hint of [{ 'next-router-prefetch': '1' }, { purpose: 'prefetch' }, { 'sec-purpose': 'prefetch' }]) {
+    const headers = { cookie: 'DIALECT_LOCALE=nl', rsc: '1', ...hint }
+    const response = proxy(request('/en/news?_rsc=a&x=1', headers))
+    assert.equal(response.headers.get('set-cookie'), null)
+    assert.equal(response.headers.get('cache-control'), 'private, no-store')
+    assert.equal(response.status, 200)
+    assert.equal(target(response), null)
+  }
+})
+
 for (const localePrefix of ['always', 'as-needed']) {
   const options = { ...routing, localePrefix }
   const proxy = createDialectProxy(options)
