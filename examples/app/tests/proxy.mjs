@@ -190,6 +190,13 @@ await test('as-needed: the prefixed default locale redirects to the canonical UR
   assert.equal(nested.status, 200)
   assert.match(nested.headers.get('set-cookie'), /DIALECT_LOCALE=en/)
 })
+await test('a segment prefetch leaves the Dutch cookie alone', async () => {
+  const request = req('/en/dynamic?_rsc=abc', { cookie: 'DIALECT_LOCALE=nl' })
+  request.headers.set('next-router-segment-prefetch', '/dynamic')
+  request.headers.set('rsc', '1')
+  const response = await asNeeded(request)
+  assert.equal(response.headers.get('set-cookie'), null)
+})
 await test('as-needed: a non-default locale keeps its prefix', async () => {
   const r = await asNeeded(req('/nl/dynamic'))
   assert.equal(r.headers.get('location'), null)

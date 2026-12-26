@@ -184,16 +184,21 @@ export function createDialectProxy(options = {}) {
     return defaultLocale
   }
 
+  function isPrefetch(request) {
+    return (
+      request.headers.has('next-router-segment-prefetch') ||
+      request.headers.has('next-router-prefetch') ||
+      request.headers.get('purpose') === 'prefetch' ||
+      request.headers.get('sec-purpose')?.includes('prefetch')
+    )
+  }
+
   function remember(request, response, locale, negotiated = false) {
     if (negotiated) {
       response.headers.set('cache-control', COOKIE_VARIANT_CACHE_CONTROL)
       response.headers.append('vary', acceptLanguage ? 'Cookie, Accept-Language' : 'Cookie')
     }
-    if (
-      request.headers.has('next-router-prefetch') ||
-      request.headers.get('purpose') === 'prefetch' ||
-      request.headers.get('sec-purpose')?.includes('prefetch')
-    ) return response
+    if (isPrefetch(request)) return response
     response.cookies.set(cookieName, locale, {
       path: '/',
       maxAge: COOKIE_MAX_AGE,

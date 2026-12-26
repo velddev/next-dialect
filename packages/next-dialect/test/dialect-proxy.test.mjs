@@ -347,7 +347,12 @@ for (const localePrefix of ['always', 'as-needed']) {
   })
 
   test(`${localePrefix} prefetches do not change the current page language`, () => {
-    for (const headers of [{ purpose: 'prefetch' }, { 'next-router-prefetch': '1' }, { 'sec-purpose': 'prefetch' }]) {
+    for (const headers of [
+      { 'next-router-segment-prefetch': '/news', rsc: '1' },
+      { purpose: 'prefetch' },
+      { 'next-router-prefetch': '1' },
+      { 'sec-purpose': 'prefetch' },
+    ]) {
       const req = new NextRequest(origin + '/nl', { headers: { cookie: 'DIALECT_LOCALE=en', ...headers } })
       assert.equal(proxy(req).headers.get('set-cookie'), null)
       const negotiated = proxy(new NextRequest(origin + '/news', { headers }))
