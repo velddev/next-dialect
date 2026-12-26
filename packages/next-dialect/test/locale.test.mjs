@@ -37,6 +37,9 @@ test('as-needed keeps an explicit switch to the default visible to the cookie pr
   assert.equal(render('en'), '/news /en/news?x#y')
   assert.equal(render('nl'), '/nl/news /en/news?x#y')
   assert.equal(serverHref('/nl', 'en'), '/en')
+  for (const href of [localeHref, serverHref]) {
+    assert.equal(href('/nl//news///café%2Ftea/?url=https://a.test#//top', 'en'), '/en/news/café%2Ftea/?url=https://a.test#//top')
+  }
 })
 
 test('as-needed in URL mode omits the default prefix without cookie negotiation', () => {

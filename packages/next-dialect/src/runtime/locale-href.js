@@ -18,5 +18,6 @@ export function hrefForLocale(href, locale, currentLocale) {
     if (rest.startsWith('//') || rest.startsWith('/\\')) return href
     if (!prefixLength(rest)) return rest.startsWith('/') ? rest : '/' + rest
   }
-  return '/' + target + rest.replace(/^\/(?=[?#]|$)/, '')
+  const normalized = rest.includes('//') ? rest.replace(/^[^?#]+/, (path) => path.replace(/\/{2,}/g, '/')) : rest
+  return '/' + target + normalized.replace(/^\/(?=[?#]|$)/, '')
 }

@@ -175,7 +175,9 @@ await test('a mixed-case prefix is replaced before switching to the default', as
   const previous = process.env.DIALECT_PATH_LOCALES
   try {
     process.env.DIALECT_PATH_LOCALES = settings.locales.join(',')
-    const r = await asNeeded(req(localeHref('/NL/dynamic', 'en')))
+    const href = localeHref('/NL//dynamic', 'en')
+    assert.equal(href, '/en/dynamic')
+    const r = await asNeeded(req(href))
     assert.equal(new URL(r.headers.get('location')).pathname, '/dynamic')
   } finally {
     if (previous === undefined) delete process.env.DIALECT_PATH_LOCALES
