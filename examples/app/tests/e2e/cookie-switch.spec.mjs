@@ -210,7 +210,7 @@ test('next start: switching locale with next/link and Back shows only the langua
   await page.addInitScript(() => {
     const report = () => {
       const visitor = document.querySelector('[data-testid=plain-visitor]')
-      if (visitor && document.documentElement.style.visibility !== 'hidden') window.reportShown(location.pathname, visitor.textContent)
+      if (visitor?.getClientRects().length) window.reportShown(location.pathname, visitor.textContent)
     }
     window.recordVisibleLocale = report
     requestAnimationFrame(function frame() {

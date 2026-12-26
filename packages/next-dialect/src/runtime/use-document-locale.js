@@ -27,9 +27,10 @@ function loadChunksInDocumentLocale() {
 
 function hideUntilReload() {
   const { style } = document.documentElement
-  if (style.visibility === 'hidden') return
-  style.visibility = 'hidden'
-  setTimeout(() => (style.visibility = ''), RELOAD_WAIT_MS)
+  const display = style.display
+  if (display === 'none') return
+  style.display = 'none'
+  setTimeout(() => (style.display = display), RELOAD_WAIT_MS)
 }
 
 function hideOnLocaleTraversal() {
