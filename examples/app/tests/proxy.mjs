@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url'
 
 register(new URL('./next-server-hook.mjs', import.meta.url))
 
+const { localeHref } = await import('next-dialect')
 const { NextRequest } = await import('next/server')
 const { createDialectProxy } = await import('next-dialect/proxy')
 const { TOKEN_RE } = (await import('node:module')).createRequire(import.meta.url)(
@@ -169,6 +170,17 @@ await test('as-needed: the default locale is rewritten, not redirected', async (
   const r = await asNeeded(req('/'))
   assert.equal(r.status, 200)
   assert.match(r.headers.get('x-middleware-rewrite'), /\/en$/)
+})
+await test('a mixed-case prefix is replaced before switching to the default', async () => {
+  const previous = process.env.DIALECT_PATH_LOCALES
+  try {
+    process.env.DIALECT_PATH_LOCALES = settings.locales.join(',')
+    const r = await asNeeded(req(localeHref('/NL/dynamic', 'en')))
+    assert.equal(new URL(r.headers.get('location')).pathname, '/dynamic')
+  } finally {
+    if (previous === undefined) delete process.env.DIALECT_PATH_LOCALES
+    else process.env.DIALECT_PATH_LOCALES = previous
+  }
 })
 await test('as-needed: the prefixed default locale redirects to the canonical URL', async () => {
   const r = await asNeeded(req('/en/dynamic'))

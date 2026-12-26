@@ -24,6 +24,7 @@ test('localized paths replace only a complete leading locale and preserve the su
     assert.equal(href('/en?next=/en#nl', 'nl'), '/nl?next=/en#nl')
     assert.equal(href('/nl#top', 'pt-BR'), '/pt-BR#top')
     assert.equal(href('/pt-BR/a%2Fb?x=%23&x=2#top', 'nl'), '/nl/a%2Fb?x=%23&x=2#top')
+    assert.equal(href('/PT-br/news?x#top', 'nl'), '/nl/news?x#top')
     assert.equal(href('/english/en', 'nl'), '/nl/english/en')
     assert.equal(href('/shop', 'unknown'), '/shop')
   }
