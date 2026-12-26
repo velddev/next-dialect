@@ -43,7 +43,10 @@ function intersect(a, b) {
 }
 
 function messageSignature(message) {
-  const { ast } = analyze(message)
+  return signatureFromAst(analyze(message).ast)
+}
+
+function signatureFromAst(ast) {
   const params = new Map()
   const tags = new Set()
   ;(function walk(nodes) {
@@ -75,12 +78,42 @@ function renderSignature({ params, tags }) {
   return `{ params: ${paramType}; tags: ${tagType} }`
 }
 
+const renderedSignatures = new WeakMap()
+
+function signatureFor(message) {
+  const analysis = analyze(message)
+  if (!renderedSignatures.has(analysis)) {
+    renderedSignatures.set(analysis, renderSignature(signatureFromAst(analysis.ast)))
+  }
+  return renderedSignatures.get(analysis)
+}
+
 function renderDeclarations(catalog) {
   const keys = Object.keys(catalog).sort()
-  const messages = keys.map((key) => `    ${quote(key)}: ${renderSignature(messageSignature(catalog[key]))};`)
+  const signatures = keys.map((key) => signatureFor(catalog[key]))
+  const counts = new Map()
+  for (const signature of signatures) {
+    counts.set(signature, (counts.get(signature) || 0) + 1)
+  }
+  const aliases = new Map()
+  const declarations = []
+  for (const [signature, count] of counts) {
+    if (count === 1) continue
+    const alias = `MessageSignature${aliases.size}`
+    const declaration = `type ${alias} = ${signature}`
+    const savedBytes = count * (Buffer.byteLength(signature) - alias.length)
+    if (savedBytes <= Buffer.byteLength(declaration) + 1) continue
+    aliases.set(signature, alias)
+    declarations.push(declaration)
+  }
+  const messages = keys.map((key, index) => {
+    const signature = signatures[index]
+    return `    ${quote(key)}: ${aliases.get(signature) || signature};`
+  })
   return [
     "import 'next-dialect'",
     '',
+    ...declarations,
     "declare module 'next-dialect' {",
     '  interface DialectMessages {',
     ...messages,
@@ -109,10 +142,29 @@ function writeIfChanged(file, content) {
   return true
 }
 
+const generated = new Map()
+
+function fileVersion(file) {
+  const stat = fs.statSync(file, { bigint: true, throwIfNoEntry: false })
+  return stat && [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':')
+}
+
 function generateTypes({ messagesDir, defaultLocale, messagesPattern, output }) {
+  const source = path.resolve(localeFile(messagesDir, defaultLocale, messagesPattern))
+  const destination = path.resolve(output)
+  const version = fileVersion(source)
+  const previous = generated.get(destination)
+  if (
+    version && previous?.source === source && previous.version === version &&
+    previous.outputVersion && previous.outputVersion === fileVersion(output)
+  ) {
+    return { output, changed: false, keys: previous.keys }
+  }
   const catalog = loadResolved(messagesDir, defaultLocale, defaultLocale, messagesPattern)
   const changed = writeIfChanged(output, renderDeclarations(catalog))
-  return { output, changed, keys: Object.keys(catalog).length }
+  const keys = Object.keys(catalog).length
+  generated.set(destination, { source, version, outputVersion: fileVersion(output), keys })
+  return { output, changed, keys }
 }
 
 const watched = new Set()
