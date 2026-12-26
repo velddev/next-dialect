@@ -7,13 +7,22 @@
 const { analyze } = require('./icu.cjs')
 
 const TOKEN_CHAR = '\u0001'
-const TOK = (key) => TOKEN_CHAR + key + TOKEN_CHAR
+const PLAIN_KEY = /[@A-Za-z0-9_.$-]+/
+const IS_PLAIN = new RegExp('^' + PLAIN_KEY.source + '$')
+const TOKEN_KEY = '(' + PLAIN_KEY.source + '|~[A-Za-z0-9_-]*)'
+const TOKEN_IN_VALUE = new RegExp(TOKEN_CHAR + TOKEN_KEY + TOKEN_CHAR)
+const encodeKey = (key) => IS_PLAIN.test(key) ? key : '~' + Buffer.from(key, 'utf16le').toString('base64url')
+const decodeKey = (key) => key[0] === '~' ? Buffer.from(key.slice(1), 'base64url').toString('utf16le') : key
+const TOK = (key) => TOKEN_CHAR + encodeKey(key) + TOKEN_CHAR
 const LOCALE_KEY = '@locale'
 const LOCALE_TOK = TOK(LOCALE_KEY)
 
 // Minifiers re-emit the sentinel as an escape sequence, so match the raw
 // control character and both textual spellings.
-const TOKEN_RE = /(?:\\(?<=(?<!\\)(?:\\\\)*\\)(?:u0001|x01)|\u0001)([@A-Za-z0-9_.$-]+)(?:\\u0001|\\x01|\u0001)/g
+const TOKEN_RE = new RegExp(
+  /(?:\\(?<=(?<!\\)(?:\\\\)*\\)(?:u0001|x01)|\u0001)/.source + TOKEN_KEY + /(?:\\u0001|\\x01|\u0001)/.source,
+  'g'
+)
 
 function jsEscape(s) {
   // Valid inside double-quoted, single-quoted, and template literals alike.
@@ -49,7 +58,7 @@ function replaceTokens(content, { catalog, locale, escape = jsEscape }) {
   const errors = []
   let count = 0
   const out = content.replace(TOKEN_RE, (match, key, offset) => {
-    const { value, error } = resolveToken(key, { catalog, locale })
+    const { value, error } = resolveToken(decodeKey(key), { catalog, locale })
     if (error) {
       errors.push(error)
       return match
@@ -62,12 +71,14 @@ function replaceTokens(content, { catalog, locale, escape = jsEscape }) {
 }
 
 function tokenKeys(content) {
-  return new Set([...content.matchAll(TOKEN_RE)].map(([, key]) => key))
+  return new Set([...content.matchAll(TOKEN_RE)].map(([, key]) => decodeKey(key)))
 }
 
 module.exports = {
   TOKEN_CHAR,
   TOKEN_RE,
+  TOKEN_IN_VALUE,
+  decodeKey,
   TOK,
   LOCALE_KEY,
   LOCALE_TOK,

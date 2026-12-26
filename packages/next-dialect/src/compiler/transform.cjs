@@ -21,7 +21,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { assertNoSentinel, loadLocale, localeFile } = require('./catalog.cjs')
 const { analyze } = require('./icu.cjs')
-const { TOK, LOCALE_TOK } = require('./tokens.cjs')
+const { TOK, TOKEN_CHAR, LOCALE_KEY, LOCALE_TOK } = require('./tokens.cjs')
 const createTranslatorRefs = require('./translator-refs.cjs')
 const checkStaticParams = require('./static-params.cjs')
 
@@ -376,7 +376,7 @@ function createDialectTransform(api, options = {}) {
     return (
       !!b &&
       b.path.isImportSpecifier() &&
-      b.path.node.imported.name === 't' &&
+      translatorRefs.isTranslatorName(b.path.node.imported) &&
       b.path.parentPath.node.source.value === PKG
     )
   }
@@ -397,15 +397,22 @@ function createDialectTransform(api, options = {}) {
     return t.identifier(state.__dialectImports[exported])
   }
 
-  function tokenObject(entries, prefixLen, suffixLen) {
+  function messageToken(callPath, key) {
+    if (key === LOCALE_KEY || key.includes(TOKEN_CHAR)) {
+      throw callPath.buildCodeFrameError(
+        `[next-dialect] Reserved message key ${JSON.stringify(key)}. Rename it to avoid "@locale" and the U+0001 sentinel.`
+      )
+    }
+    return t.stringLiteral(TOK(key))
+  }
+
+  function tokenObject(callPath, entries, prefixLen, suffixLen) {
     return t.objectExpression([
       t.objectProperty(t.identifier('__proto__'), t.nullLiteral()),
-      ...entries.map((k) =>
-        t.objectProperty(
-          t.stringLiteral(k.slice(prefixLen, suffixLen ? k.length - suffixLen : undefined)),
-          t.stringLiteral(TOK(k))
-        )
-      ),
+      ...entries.map((key) => {
+        const name = key.slice(prefixLen, suffixLen ? key.length - suffixLen : undefined)
+        return t.objectProperty(t.stringLiteral(name), messageToken(callPath, key), name === '__proto__')
+      }),
     ])
   }
 
@@ -419,7 +426,7 @@ function createDialectTransform(api, options = {}) {
     const key = t.identifier('key')
     const prefix = t.identifier('prefix')
     const startsWith = t.memberExpression(t.callExpression(t.identifier('String'), [key]), t.identifier('startsWith'))
-    const bounded = t.conditionalExpression(t.callExpression(startsWith, [prefix]), table, tokenObject([], 0, 0))
+    const bounded = t.conditionalExpression(t.callExpression(startsWith, [prefix]), table, tokenObject(callPath, [], 0, 0))
     const parameters = [key, t.assignmentPattern(prefix, t.stringLiteral(''))]
     return t.callExpression(t.arrowFunctionExpression(parameters, lookupOrKey(callPath, state, bounded, key)), [keyArg, prefixArg])
   }
@@ -429,13 +436,14 @@ function createDialectTransform(api, options = {}) {
     const assertKnown = (path, key) => {
       if (Object.hasOwn(catalog, key)) return
       throw path.buildCodeFrameError(
-        `[next-dialect] Unknown message key "${key}" (checked the default-locale catalog with fallbacks resolved).`
+        `[next-dialect] Unknown message key "${key}" (checked the default-locale catalog with fallbacks resolved). Add it to the catalog or fix the key.`
       )
     }
 
-    if (t.isStringLiteral(keyArg)) {
-      assertKnown(callPath, keyArg.value)
-      return { expr: t.stringLiteral(TOK(keyArg.value)), kinds: [kindInAnyLocale(keyArg.value, catalog, settings)] }
+    if (t.isStringLiteral(keyArg) || (t.isTemplateLiteral(keyArg) && !keyArg.expressions.length)) {
+      const key = t.isStringLiteral(keyArg) ? keyArg.value : keyArg.quasis[0].value.cooked
+      assertKnown(callPath, key)
+      return { expr: messageToken(callPath, key), kinds: [kindInAnyLocale(key, catalog, settings)] }
     }
 
     if (t.isTemplateLiteral(keyArg)) {
@@ -452,7 +460,7 @@ function createDialectTransform(api, options = {}) {
         )
       }
       const entries = Object.keys(catalog).filter(
-        (k) => k.startsWith(pre) && k.endsWith(post) && k.length > pre.length + post.length
+        (k) => k.startsWith(pre) && k.endsWith(post) && k.length >= pre.length + post.length
       )
       if (entries.length === 0) {
         throw callPath.buildCodeFrameError(
@@ -463,7 +471,7 @@ function createDialectTransform(api, options = {}) {
         expr: lookupOrKey(
           callPath,
           state,
-          tokenObject(entries, pre.length, post.length),
+          tokenObject(callPath, entries, pre.length, post.length),
           keyArg.expressions[0],
           pre,
           post
@@ -477,7 +485,7 @@ function createDialectTransform(api, options = {}) {
       for (const arg of passedKeys) assertKnown(arg, arg.node.value)
       const entries = [...new Set(passedKeys.map((arg) => arg.node.value))]
       return {
-        expr: t.memberExpression(tokenObject(entries, 0, 0), keyArg, true),
+        expr: t.memberExpression(tokenObject(callPath, entries, 0, 0), keyArg, true),
         kinds: entries.map((k) => kindInAnyLocale(k, catalog, settings)),
       }
     }
@@ -494,6 +502,10 @@ function createDialectTransform(api, options = {}) {
         if (isProduction) translatorRefs.normalize(programPath)
       },
 
+      ImportExpression(path) {
+        if (isProduction && t.isStringLiteral(path.node.source, { value: PKG })) throw translatorRefs.importError(path)
+      },
+
       // t.locale -> a constant per locale
       MemberExpression(mp) {
         if (!isProduction) return
@@ -507,6 +519,12 @@ function createDialectTransform(api, options = {}) {
         if (!isProduction) return
         const node = callPath.node
         const callee = node.callee
+        if (
+          t.isStringLiteral(node.arguments[0], { value: PKG }) &&
+          (t.isImport(callee) || (t.isIdentifier(callee, { name: 'require' }) && !callPath.scope.getBinding('require')))
+        ) {
+          throw translatorRefs.importError(callPath)
+        }
 
         let mode = null
         if (t.isIdentifier(callee)) {
@@ -561,7 +579,7 @@ function createDialectTransform(api, options = {}) {
             )
           }
           // Keys stay full so callers pass the same key they would to t().
-          const table = tokenObject(entries, 0, 0)
+          const table = tokenObject(callPath, entries, 0, 0)
           const prefixAtRuntime = prefixArg && !t.isStringLiteral(prefixArg)
           const lookup = prefixAtRuntime
             ? lookupWithinPrefix(callPath, state, table, keyArg, prefixArg)
