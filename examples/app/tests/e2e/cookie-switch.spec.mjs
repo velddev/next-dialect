@@ -203,7 +203,7 @@ test('next start: no chunk is requested under two URLs over a first page, prefet
   expect(requests.localesOfChunks()).toEqual(['en'])
 })
 
-test('next start: switching locale with next/link and Back shows only the language of the address (Chromium can briefly show Dutch at /en/plain on Back)', { tag: '@cross-browser' }, async ({ page, browserName }) => {
+test('next start: switching locale with next/link and Back shows only the language of the address', { tag: '@cross-browser' }, async ({ page }) => {
   const errors = trackErrors(page)
   const shown = new Set()
   await page.exposeFunction('reportShown', (address, text) => shown.add(`${address} ${text}`))
@@ -211,17 +211,19 @@ test('next start: switching locale with next/link and Back shows only the langua
     const report = () => {
       const visitor = document.querySelector('[data-testid=plain-visitor]')
       if (visitor && document.documentElement.style.visibility !== 'hidden') window.reportShown(location.pathname, visitor.textContent)
-      requestAnimationFrame(report)
     }
-    requestAnimationFrame(report)
+    window.recordVisibleLocale = report
+    requestAnimationFrame(function frame() {
+      report()
+      requestAnimationFrame(frame)
+    })
   })
   const showsPlainPage = async (locale) => {
     await expect(page).toHaveURL(`${base}/${locale}/plain`)
     await expect(page.getByTestId('plain-visitor')).toHaveText(TEXT[locale].visitor)
-    await expect(async () => {
-      await page.getByTestId('plain-toggle').click()
-      await expect(page.getByTestId('plain-toggle')).toHaveText(TEXT[locale].opened, { timeout: 1_000 })
-    }).toPass()
+    const toggle = await hydrated(page.getByTestId('plain-toggle'))
+    await toggle.click()
+    await expect(toggle).toHaveText(TEXT[locale].opened)
   }
   await page.goto(`${base}/en/plain`)
   await showsPlainPage('en')
@@ -229,12 +231,9 @@ test('next start: switching locale with next/link and Back shows only the langua
   await showsPlainPage('nl')
   const expected = [`/en/plain ${TEXT.en.visitor}`, `/nl/plain ${TEXT.nl.visitor}`]
   await expect.poll(() => [...shown].sort()).toEqual(expected)
+  await page.evaluate(() => window.addEventListener('popstate', window.recordVisibleLocale))
   await page.goBack()
   await showsPlainPage('en')
   expect(errors).toEqual([])
-  test.fail(
-    browserName === 'chromium' && shown.size === 3 && shown.has(`/en/plain ${TEXT.nl.visitor}`),
-    'Back can restore the English URL one frame before the Dutch document is hidden'
-  )
   expect([...shown].sort()).toEqual(expected)
 })
