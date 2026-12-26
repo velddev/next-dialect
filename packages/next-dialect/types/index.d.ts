@@ -124,3 +124,5 @@ export interface Translate {
 }
 
 export declare const t: Translate
+
+export declare function localeHref(href: string, locale?: string): string
