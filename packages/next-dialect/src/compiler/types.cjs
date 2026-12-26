@@ -90,12 +90,21 @@ function signatureFor(message) {
 
 function renderDeclarations(catalog) {
   const keys = Object.keys(catalog).sort()
-  const aliases = new Map()
   const signatures = keys.map((key) => signatureFor(catalog[key]))
-  const seen = new Set()
+  const counts = new Map()
   for (const signature of signatures) {
-    if (seen.has(signature) && !aliases.has(signature)) aliases.set(signature, `MessageSignature${aliases.size}`)
-    seen.add(signature)
+    counts.set(signature, (counts.get(signature) || 0) + 1)
+  }
+  const aliases = new Map()
+  const declarations = []
+  for (const [signature, count] of counts) {
+    if (count === 1) continue
+    const alias = `MessageSignature${aliases.size}`
+    const declaration = `type ${alias} = ${signature}`
+    const savedBytes = count * (Buffer.byteLength(signature) - alias.length)
+    if (savedBytes <= Buffer.byteLength(declaration) + 1) continue
+    aliases.set(signature, alias)
+    declarations.push(declaration)
   }
   const messages = keys.map((key, index) => {
     const signature = signatures[index]
@@ -104,7 +113,7 @@ function renderDeclarations(catalog) {
   return [
     "import 'next-dialect'",
     '',
-    ...Array.from(aliases, ([signature, alias]) => `type ${alias} = ${signature}`),
+    ...declarations,
     "declare module 'next-dialect' {",
     '  interface DialectMessages {',
     ...messages,

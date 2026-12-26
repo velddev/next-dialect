@@ -89,23 +89,30 @@ test('declarations list every key with its params and tags', () => {
   })
   assert.match(out, /^import 'next-dialect'\n/)
   assert.ok(out.includes(`declare module 'next-dialect' {`))
-  assert.ok(out.includes(`type MessageSignature0 = { params: {}; tags: never }`))
-  assert.ok(out.includes(`"home.title": MessageSignature0;`))
+  assert.ok(out.includes(`"home.title": { params: {}; tags: never };`))
   assert.ok(out.includes(`"home.cart.items": { params: { "count": number }; tags: never };`))
   assert.ok(out.includes(`"plan.current": { params: { "tier": "pro" | (string & {}) }; tags: never };`))
   assert.ok(out.includes(`"legal.terms": { params: { "name": string | number }; tags: "link" };`))
-  assert.ok(out.includes(`"root": MessageSignature0;`))
+  assert.ok(out.includes(`"root": { params: {}; tags: never };`))
   assert.ok(!out.includes('Namespaces'))
   assert.ok(!out.includes('next-intl'))
 })
 
+test('short repeated signatures stay inline when an alias would increase declaration size', () => {
+  const out = typegen.renderDeclarations({ a: '{count, plural, other {#}}', b: '{count, number}' })
+  assert.ok(out.includes('"a": { params: { "count": number }; tags: never };'))
+  assert.ok(out.includes('"b": { params: { "count": number }; tags: never };'))
+  assert.ok(!out.includes('MessageSignature'))
+})
+
 test('equal signatures share one declaration regardless of message text or key order', () => {
-  const catalog = { b: 'Hi {name}', a: 'Welcome {name}', c: '<b>{name}</b>' }
+  const catalog = { b: 'Hi {name}', a: 'Welcome {name}', c: '<b>{name}</b>', d: 'Bye {name}' }
   const out = typegen.renderDeclarations(catalog)
-  assert.equal(out, typegen.renderDeclarations({ a: catalog.a, c: catalog.c, b: catalog.b }))
+  assert.equal(out, typegen.renderDeclarations({ d: catalog.d, a: catalog.a, c: catalog.c, b: catalog.b }))
   assert.match(out, /type MessageSignature0 = { params: { "name": string \| number }; tags: never }/)
   assert.match(out, /"a": MessageSignature0;/)
   assert.match(out, /"b": MessageSignature0;/)
+  assert.match(out, /"d": MessageSignature0;/)
   assert.match(out, /"c": { params: { "name": string \| number }; tags: "b" };/)
 })
 
