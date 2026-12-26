@@ -131,24 +131,75 @@ export function createDialectProxy(options = {}) {
     return value && locales.includes(value) ? value : defaultLocale
   }
 
+  const urlLocale = createUrlLocaleProxy({ locales })
+  const languages = new Map(locales.map((locale) => [locale.toLowerCase(), locale]))
+  function likelyLocale(code) {
+    try {
+      return new Intl.Locale(code).maximize()
+    } catch {
+      return null
+    }
+  }
+
+  const candidates = locales.map((locale) => ({ locale, likely: likelyLocale(locale) }))
+  const languageRange = /^([a-z]{1,8}(?:-[a-z0-9]{1,8})*|\*)(?:\s*;\s*q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?$/
+
   function negotiate(request) {
     const fromCookie = request.cookies.get(cookieName)?.value
     if (fromCookie && locales.includes(fromCookie)) return fromCookie
-    if (acceptLanguage) {
-      for (const part of (request.headers.get('accept-language') || '').split(',')) {
-        const code = part.split(';')[0].trim().toLowerCase()
-        if (locales.includes(code)) return code
-        const base = code.split('-')[0]
-        if (locales.includes(base)) return base
+    if (!acceptLanguage) return defaultLocale
+
+    const preferences = new Map()
+    for (const part of (request.headers.get('accept-language') || '').toLowerCase().split(',')) {
+      const match = languageRange.exec(part.trim())
+      if (match) preferences.set(match[1], Number(match[2] ?? 1))
+    }
+    for (const [range, quality] of [...preferences].sort((a, b) => b[1] - a[1])) {
+      if (!quality) break
+      if (range === '*') {
+        const available = [defaultLocale, ...locales].find((locale) => {
+          const language = locale.toLowerCase()
+          return !preferences.has(language) && !preferences.has(language.split('-')[0])
+        })
+        if (available) return available
+        continue
       }
+      const base = range.split('-')[0]
+      if (languages.has(range)) return languages.get(range)
+      if (preferences.get(base) === 0) continue
+      const requested = likelyLocale(range)
+      if (!requested) continue
+      let best
+      let bestScore = -1
+      for (const { locale, likely } of candidates) {
+        if (likely?.language !== requested.language || preferences.get(locale.toLowerCase()) === 0) continue
+        const score = (likely.script === requested.script ? 2 : 0) + (likely.region === requested.region ? 1 : 0)
+        if (score > bestScore) {
+          best = locale
+          bestScore = score
+        }
+      }
+      if (best) return best
     }
     return defaultLocale
   }
 
-  function remember(response, locale, negotiated = false) {
+  function isFetchOrPrefetch(request) {
+    return (
+      request.headers.get('sec-fetch-dest') === 'empty' ||
+      request.headers.has('next-router-segment-prefetch') ||
+      request.headers.has('next-router-prefetch') ||
+      request.headers.get('purpose') === 'prefetch' ||
+      request.headers.get('sec-purpose')?.includes('prefetch')
+    )
+  }
+
+  function remember(request, response, locale, negotiated = false) {
     if (negotiated) {
       response.headers.set('cache-control', COOKIE_VARIANT_CACHE_CONTROL)
+      response.headers.append('vary', acceptLanguage ? 'Cookie, Accept-Language' : 'Cookie')
     }
+    if (isFetchOrPrefetch(request)) return response
     response.cookies.set(cookieName, locale, {
       path: '/',
       maxAge: COOKIE_MAX_AGE,
@@ -196,36 +247,50 @@ export function createDialectProxy(options = {}) {
     }
 
     // ---- pages ------------------------------------------------------------
-    const segments = pathname.split('/').filter(Boolean)
-    const prefixed = locales.includes(segments[0]) ? segments[0] : null
+    if (/^\/(?:api|_next)(?:\/|$)/.test(pathname)) return
+    const prefixed = urlLocale.localeOf(request)
 
     if (!prefixed) {
       const locale = negotiate(request)
+      const url = request.nextUrl.clone()
+      url.pathname = '/' + locale + (pathname === '/' ? '' : pathname)
       if (prefixMode === 'as-needed' && locale === defaultLocale) {
         // The default locale is canonical at un-prefixed URLs; rewrite rather
         // than redirect so the address bar keeps the short form.
-        const url = request.nextUrl.clone()
-        url.pathname = '/' + defaultLocale + (pathname === '/' ? '' : pathname)
-        return remember(NextResponse.rewrite(url), locale, true)
+        return remember(request, NextResponse.rewrite(url), locale, true)
       }
-      const url = request.nextUrl.clone()
-      url.pathname = '/' + locale + (pathname === '/' ? '' : pathname)
-      return remember(NextResponse.redirect(url, 307), locale, true)
+      return remember(request, NextResponse.redirect(url, 307), locale, true)
     }
 
-    if (prefixMode === 'as-needed' && prefixed === defaultLocale) {
-      const rest = '/' + segments.slice(1).join('/')
+    const segments = pathname.split('/').filter(Boolean)
+    const stripDefault = prefixMode === 'as-needed' && prefixed === defaultLocale && !languages.has(segments[1]?.toLowerCase())
+    if (stripDefault) {
       const url = request.nextUrl.clone()
-      url.pathname = rest === '/' ? '/' : rest
-      const redirect = NextResponse.redirect(url, 308)
-      redirect.headers.set('Cache-Control', 'private, no-store')
-      return remember(redirect, prefixed)
+      let response
+      if (isFetchOrPrefetch(request)) {
+        url.pathname = '/' + [prefixed, ...segments.slice(1)].join('/')
+        response = segments[0] === prefixed ? NextResponse.next() : NextResponse.rewrite(url)
+      } else {
+        url.pathname = '/' + segments.slice(1).join('/')
+        response = NextResponse.redirect(url, 308)
+      }
+      response.headers.set('Cache-Control', 'private, no-store')
+      return remember(request, response, prefixed)
+    }
+    if (segments[0] !== prefixed) {
+      const url = request.nextUrl.clone()
+      url.pathname = '/' + [prefixed, ...segments.slice(1)].join('/')
+      return remember(request, NextResponse.redirect(url, 307), prefixed)
     }
 
     // Already on a locale-prefixed URL: make the cookie agree, so the chunks
     // this page is about to request resolve to the same locale. This is the
     // step that replaces rewriting asset URLs into the HTML.
-    return remember(NextResponse.next(), prefixed)
+    const response = NextResponse.next()
+    if (prefixMode === 'as-needed' && request.headers.get('sec-fetch-dest') === 'document' && cookieLocale(request) !== prefixed) {
+      response.headers.set('Cache-Control', 'private, no-store')
+    }
+    return remember(request, response, prefixed)
   }
 }
 

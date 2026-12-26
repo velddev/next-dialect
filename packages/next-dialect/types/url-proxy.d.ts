@@ -1,13 +1,13 @@
 import type { NextRequest } from 'next/server'
 
 export interface UrlLocaleProxyOptions {
-  locales?: string[]
+  locales?: readonly string[]
 }
 
 export interface UrlLocaleProxy {
-  (request: NextRequest, upstream?: Response): Response
-  (request: NextRequest, upstream: Promise<Response>): Promise<Response>
-  (request: NextRequest, upstream?: Response | Promise<Response>): Response | Promise<Response>
+  (request: NextRequest, upstream?: Response | void): Response
+  (request: NextRequest, upstream: Promise<Response | void>): Promise<Response>
+  (request: NextRequest, upstream?: Response | void | Promise<Response | void>): Response | Promise<Response>
   localeOf(request: NextRequest, response?: Response): string | null
 }
 

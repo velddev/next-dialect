@@ -2,7 +2,7 @@ import type { NextRequest, NextResponse } from 'next/server'
 import type { UrlLocaleProxy } from 'next-dialect/url-proxy'
 
 export interface DialectProxyOptions {
-  locales?: string[]
+  locales?: readonly string[]
   defaultLocale?: string
   localePrefix?: 'always' | 'as-needed'
   cookie?: string

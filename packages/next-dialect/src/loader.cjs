@@ -14,6 +14,7 @@ const { getBabel } = require('./compiler/babel.cjs')
 const createDialectTransform = require('./compiler/transform.cjs')
 const { babelStamp } = require('./compiler/babel-stamp.cjs')
 
+const COMPUTED_LOAD = /(?<!\.)\b(?:import|require)\s*(?:\?\.)?\s*\((?!\s*(?:'[^']*'|"[^"]*")\s*\))/
 const BROWSER_LAYERS = new Set(['app-pages-browser', 'client', 'pages-dir-browser'])
 
 function serverGenerator() {
@@ -67,21 +68,24 @@ function babelCacheStamp(options, catalogs) {
 
 module.exports = function dialectLoader(source, inputSourceMap) {
   const callback = this.async()
-  compile(this, source).then((code) => callback(null, code, inputSourceMap), callback)
+  compile(this, source, inputSourceMap).then(({ code, map }) => callback(null, code, map), callback)
 }
 
-async function compile(loaderContext, source) {
+async function compile(loaderContext, source, inputSourceMap) {
   const options = (loaderContext.getOptions && loaderContext.getOptions()) || {}
   const settings = loaderSettings(options)
   const file = loaderContext.resourcePath || ''
-  if (!createDialectTransform.mayNeedTransform(source, file, settings)) return source
-
   const isServer = bundleTarget(loaderContext, options) === 'server'
-  const catalogs = createDialectTransform.catalogFiles(settings)
+  const checkOnly = !createDialectTransform.mayNeedTransform(source, file, settings)
+  if (checkOnly && (isServer || process.env.NODE_ENV !== 'production' || !COMPUTED_LOAD.test(source))) {
+    return { code: source, map: inputSourceMap }
+  }
+
+  const catalogs = checkOnly ? [] : createDialectTransform.catalogFiles(settings)
   for (const catalog of catalogs) {
     if (!options.target || (await trackableByTurbopack(loaderContext, catalog))) loaderContext.addDependency(catalog)
   }
-  if (options.trackOnly) return source + babelCacheStamp(options, catalogs)
+  if (!checkOnly && options.trackOnly) return { code: source + babelCacheStamp(options, catalogs), map: inputSourceMap }
 
   const isTs = /\.[cm]?tsx?$/.test(file)
   const isJsx = /x$/.test(file) || /\.[cm]?jsx?$/.test(file)
@@ -91,12 +95,15 @@ async function compile(loaderContext, source) {
   if (isJsx || /\.tsx$/.test(file)) parserPlugins.push('jsx')
 
   const babel = getBabel()
+  const priorMap = checkOnly ? false : inputSourceMap || undefined
   const babelOptions = {
     filename: file,
     configFile: false,
     babelrc: false,
     compact: false,
-    sourceMaps: false,
+    code: !checkOnly,
+    sourceMaps: !checkOnly && Boolean(loaderContext.sourceMap || inputSourceMap),
+    inputSourceMap: typeof priorMap === 'string' ? JSON.parse(priorMap) : priorMap,
     // No presets: syntax is preserved and handed to SWC afterwards; this
     // pass only rewrites t(...) call sites and wraps [locale] entries.
     parserOpts: { sourceType: 'module', plugins: parserPlugins },
@@ -104,16 +111,28 @@ async function compile(loaderContext, source) {
   }
   if (isServer && !createDialectTransform.isServerEntry(file, settings) && !source.includes('sourceMappingURL')) {
     const generate = serverGenerator()
-    if (generate) return generate(babel.parseSync(source, babelOptions), babelOptions.generatorOpts, source).code
+    if (generate) {
+      const { generatorOpts, sourceMaps, inputSourceMap } = babelOptions
+      const options = { ...generatorOpts, sourceMaps, inputSourceMap, sourceFileName: path.basename(file) }
+      const { code, map } = generate(babel.parseSync(source, babelOptions), options, source)
+      return { code, map }
+    }
   }
-  const result = babel.transformSync(source, {
+  const transformOptions = {
     ...babelOptions,
     plugins: [
       function dialectPlugin(api) {
         return createDialectTransform(api, { isServer, filename: file, settings })
       },
     ],
-  })
-  const code = result && result.code != null ? result.code : source
-  return code + devCatalogStamp(isServer, file, settings)
+  }
+  let result
+  try {
+    result = babel.transformSync(source, transformOptions)
+  } catch (error) {
+    if (!checkOnly || error.code === 'NEXT_DIALECT_MODULE_LOAD') throw error
+    return { code: source, map: inputSourceMap }
+  }
+  if (result?.code == null) return { code: source, map: inputSourceMap }
+  return { code: result.code + devCatalogStamp(isServer, file, settings), map: result.map }
 }

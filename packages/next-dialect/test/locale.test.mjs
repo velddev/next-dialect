@@ -24,6 +24,7 @@ test('localized paths replace only a complete leading locale and preserve the su
     assert.equal(href('/en?next=/en#nl', 'nl'), '/nl?next=/en#nl')
     assert.equal(href('/nl#top', 'pt-BR'), '/pt-BR#top')
     assert.equal(href('/pt-BR/a%2Fb?x=%23&x=2#top', 'nl'), '/nl/a%2Fb?x=%23&x=2#top')
+    assert.equal(href('/PT-br/news?x#top', 'nl'), '/nl/news?x#top')
     assert.equal(href('/english/en', 'nl'), '/nl/english/en')
     assert.equal(href('/shop', 'unknown'), '/shop')
   }
@@ -36,6 +37,9 @@ test('as-needed keeps an explicit switch to the default visible to the cookie pr
   assert.equal(render('en'), '/news /en/news?x#y')
   assert.equal(render('nl'), '/nl/news /en/news?x#y')
   assert.equal(serverHref('/nl', 'en'), '/en')
+  for (const href of [localeHref, serverHref]) {
+    assert.equal(href('/nl//news///café%2Ftea/?url=https://a.test#//top', 'en'), '/en/news/café%2Ftea/?url=https://a.test#//top')
+  }
 })
 
 test('as-needed in URL mode omits the default prefix without cookie negotiation', () => {
@@ -46,6 +50,7 @@ test('as-needed in URL mode omits the default prefix without cookie negotiation'
   assert.equal(localeHref('/nl#top', 'en'), '/#top')
   assert.equal(localeHref('/nl', 'en'), '/')
   assert.equal(localeHref('/en/news', 'nl'), '/nl/news')
+  assert.equal(localeHref('/nl/pt-BR/news', 'en'), '/en/pt-BR/news')
   assert.equal(localeHref('/nl//outside.test', 'en'), '/nl//outside.test')
 })
 

@@ -203,38 +203,66 @@ test('next start: no chunk is requested under two URLs over a first page, prefet
   expect(requests.localesOfChunks()).toEqual(['en'])
 })
 
-test('next start: switching locale with next/link and Back shows only the language of the address (Chromium can briefly show Dutch at /en/plain on Back)', { tag: '@cross-browser' }, async ({ page, browserName }) => {
+test('next start: prefetching another locale leaves the cookie with the current document', { tag: '@cross-browser' }, async ({ page, context }) => {
+  const localeCookie = async () => (await context.cookies(base)).find(cookie => cookie.name === 'DIALECT_LOCALE')?.value
+  const checkPage = async (locale) => {
+    await expect(page).toHaveURL(`${base}/${locale}/plain`)
+    await expect(page.getByTestId('plain-visitor')).toHaveText(TEXT[locale].visitor)
+    await hydrated(page.getByTestId('plain-toggle'))
+    expect(await localeCookie()).toBe(locale)
+  }
+  expect(await localeCookie()).toBeUndefined()
+  const prefetch = page.waitForResponse(response =>
+    response.request().resourceType() === 'fetch' && response.url().startsWith(`${base}/nl/plain?`) && response.ok()
+  )
+  await page.goto(`${base}/en/plain`)
+  const response = await prefetch
+  expect(await response.headerValue('set-cookie')).toBeNull()
+  await checkPage('en')
+  for (const locale of ['nl', 'en', 'nl', 'en']) {
+    await page.getByTestId('switch-link').click()
+    await checkPage(locale)
+  }
+  await page.goBack()
+  await checkPage('nl')
+})
+
+test('next start: switching locale with next/link and Back shows only the language of the address', { tag: '@cross-browser' }, async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 180 })
   const errors = trackErrors(page)
   const shown = new Set()
   await page.exposeFunction('reportShown', (address, text) => shown.add(`${address} ${text}`))
   await page.addInitScript(() => {
     const report = () => {
       const visitor = document.querySelector('[data-testid=plain-visitor]')
-      if (visitor && document.documentElement.style.visibility !== 'hidden') window.reportShown(location.pathname, visitor.textContent)
-      requestAnimationFrame(report)
+      if (visitor?.getClientRects().length) window.reportShown(location.pathname, visitor.textContent)
     }
-    requestAnimationFrame(report)
+    window.recordVisibleLocale = report
+    requestAnimationFrame(function frame() {
+      report()
+      requestAnimationFrame(frame)
+    })
   })
-  const showsPlainPage = async (locale) => {
+  const showsPlainPage = async (locale, restoredScroll) => {
     await expect(page).toHaveURL(`${base}/${locale}/plain`)
     await expect(page.getByTestId('plain-visitor')).toHaveText(TEXT[locale].visitor)
-    await expect(async () => {
-      await page.getByTestId('plain-toggle').click()
-      await expect(page.getByTestId('plain-toggle')).toHaveText(TEXT[locale].opened, { timeout: 1_000 })
-    }).toPass()
+    const toggle = await hydrated(page.getByTestId('plain-toggle'))
+    if (restoredScroll !== undefined) await expect.poll(() => page.evaluate(() => scrollY)).toBe(restoredScroll)
+    await toggle.click()
+    await expect(toggle).toHaveText(TEXT[locale].opened)
   }
   await page.goto(`${base}/en/plain`)
   await showsPlainPage('en')
+  const scroll = 30
+  await page.evaluate(y => scrollTo(0, y), scroll)
+  expect(await page.evaluate(() => scrollY)).toBe(scroll)
   await page.getByTestId('switch-link').click()
   await showsPlainPage('nl')
   const expected = [`/en/plain ${TEXT.en.visitor}`, `/nl/plain ${TEXT.nl.visitor}`]
   await expect.poll(() => [...shown].sort()).toEqual(expected)
+  await page.evaluate(() => window.addEventListener('popstate', window.recordVisibleLocale))
   await page.goBack()
-  await showsPlainPage('en')
+  await showsPlainPage('en', scroll)
   expect(errors).toEqual([])
-  test.fail(
-    browserName === 'chromium' && shown.size === 3 && shown.has(`/en/plain ${TEXT.nl.visitor}`),
-    'Back can restore the English URL one frame before the Dutch document is hidden'
-  )
   expect([...shown].sort()).toEqual(expected)
 })

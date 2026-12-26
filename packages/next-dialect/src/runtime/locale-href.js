@@ -6,12 +6,18 @@ export function hrefForLocale(href, locale, currentLocale) {
 
   const target = locale ?? currentLocale()
   if (!locales.includes(target)) return href
-  const first = href.slice(1).split(/[/?#]/, 1)[0]
-  const rest = locales.includes(first) ? href.slice(first.length + 1) : href
+  function prefixLength(path) {
+    if (!path.startsWith('/')) return 0
+    const first = path.slice(1).split(/[/?#]/, 1)[0]
+    const lower = first.toLowerCase()
+    return locales.some((code) => code.toLowerCase() === lower) ? first.length + 1 : 0
+  }
+  const rest = href.slice(prefixLength(href))
   const explicitCookieLocale = locale !== undefined && !process.env.DIALECT_URL_TABLES
   if (target === process.env.DIALECT_UNPREFIXED && !explicitCookieLocale) {
     if (rest.startsWith('//') || rest.startsWith('/\\')) return href
-    return rest.startsWith('/') ? rest : '/' + rest
+    if (!prefixLength(rest)) return rest.startsWith('/') ? rest : '/' + rest
   }
-  return '/' + target + rest.replace(/^\/(?=[?#]|$)/, '')
+  const normalized = rest.includes('//') ? rest.replace(/^[^?#]+/, (path) => path.replace(/\/{2,}/g, '/')) : rest
+  return '/' + target + normalized.replace(/^\/(?=[?#]|$)/, '')
 }
