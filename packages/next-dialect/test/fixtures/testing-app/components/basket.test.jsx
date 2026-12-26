@@ -1,5 +1,7 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { t } from 'next-dialect'
+import { useMemo } from 'react'
+import { summary } from './summary.cjs'
 import Basket from './Basket'
 import { labelOutsidePrefix, labels, labelWithPrefix, localeOfLabels, richLabel } from './labels'
 import ReceiptPage from '../app/[locale]/page'
@@ -39,6 +41,14 @@ test('the next test can render another locale', () => {
   expect(text('time')).toBe('Geplukt om 09:00')
   expect(text('template')).toBe('Zuur')
   expect(text('fallback')).toBe('Only in English')
+})
+
+test('a hook and a CommonJS helper see changes to the document locale', () => {
+  const { result, rerender } = renderHook(() => useMemo(() => summary(2), [t.locale]))
+  expect(result.current).toEqual(['en', '2 apples', 'Added'])
+  document.documentElement.lang = 'nl'
+  rerender()
+  expect(result.current).toEqual(['nl', '2 appels', 'Toegevoegd'])
 })
 
 test('event handlers read messages', () => {
