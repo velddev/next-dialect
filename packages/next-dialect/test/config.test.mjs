@@ -297,7 +297,7 @@ test('compiled settings: every setting the segment runtime reads is replaced, so
   }
 })
 
-function runLoader(context, source) {
+function runLoader(context, source, inputMap) {
   const dialectLoader = require_('../src/loader.cjs')
   const dependencies = []
   return new Promise((resolve, reject) => {
@@ -310,10 +310,11 @@ function runLoader(context, source) {
           return file
         },
         addDependency: (f) => dependencies.push(f),
-        async: () => (err, code) => (err ? reject(err) : resolve({ code, dependencies })),
+        async: () => (err, code, map) => (err ? reject(err) : resolve({ code, map, dependencies })),
         ...context,
       },
-      source
+      source,
+      inputMap
     )
   })
 }
@@ -327,6 +328,54 @@ test('loader: turbopack options pick the client bundle and keep TS syntax for SW
   assert.match(code, /const n: number = 1/)
   assert.deepEqual(dependencies, [path.join(FIXTURES, 'en.json'), path.join(FIXTURES, 'nl.json')])
 })
+
+test('loader: computed browser imports cannot bypass compilation by splitting the package name', async () => {
+  process.env.NODE_ENV = 'production'
+  const context = { getOptions: () => ({ ...LOADER_OPTIONS, target: 'client' }) }
+  for (const load of ["require('next-' + 'dialect')", "import(`next-${part}`)", "require(name)"]) {
+    const source = `const part = 'dialect', name = 'next-' + part; const { t } = await ${load}`
+    await assert.rejects(runLoader(context, source), /Use a static import/)
+  }
+  const other = "const name = 'other'; const data = await import(name)"
+  const { code, dependencies } = await runLoader(context, other)
+  assert.equal(code, other)
+  assert.deepEqual(dependencies, [])
+})
+
+test('loader: unrelated computed loads preserve incompatible syntax and input maps', async () => {
+  process.env.NODE_ENV = 'production'
+  const context = {
+    resourcePath: '/app/widget.cjs',
+    sourceMap: true,
+    getOptions: () => ({ ...LOADER_OPTIONS, target: 'client' }),
+  }
+  for (const [source, input] of [
+    ['if (enabled) return require(name)', undefined],
+    ['module.exports = require(name)', 'opaque map'],
+  ]) {
+    const { code, map, dependencies } = await runLoader(context, source, input)
+    assert.equal(code, source)
+    assert.equal(map, input)
+    assert.deepEqual(dependencies, [])
+  }
+})
+
+for (const target of ['client', 'server']) {
+  test(`loader: a ${target} call maps through formatting and an earlier transform`, async () => {
+    const { SourceMap } = await import('node:module')
+    process.env.NODE_ENV = 'production'
+    const context = { sourceMap: true, getOptions: () => ({ ...dialect, defaultLocale: 'en', localeParam: 'locale', target }) }
+    const source = CLIENT_SOURCE.replace("t('plain')", "[\n  t('plain')\n]")
+    const input = { version: 3, sources: ['Widget.tsx'], names: [], mappings: 'AAAA;AACA;AACA;AACA;AAKA' }
+    for (const [prior, expectedLine] of [[undefined, 5], ['', 5], [input, 9]]) {
+      const { code, map } = await runLoader(context, source, prior)
+      const lines = code.split('\n')
+      const line = lines.findIndex((text) => text.includes('plain'))
+      const entry = new SourceMap(map).findEntry(line, lines[line].indexOf('plain'))
+      assert.equal(entry.originalLine + 1, expectedLine)
+    }
+  })
+}
 
 test('loader: turbopack server option leaves t() for the server runtime', async () => {
   const { code } = await runLoader({ getOptions: () => ({ target: 'server' }) }, CLIENT_SOURCE)

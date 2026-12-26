@@ -5,6 +5,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import vm from 'node:vm'
+import { createTranslator } from '../src/testing/translator.js'
 import * as format from '../src/runtime/format.js'
 import { scratchParent } from './scratch.mjs'
 
@@ -59,6 +60,46 @@ function run(source, locale = 'nl', settings = SETTINGS) {
   return JSON.parse(JSON.stringify(context.out))
 }
 
+test('literal templates and TypeScript assertions keep the same key', () => {
+  assert.deepEqual(run(IMPORT + "export const out = [t(`home.title`), t('home.title' as const satisfies string)]"), [
+    'Welkom',
+    'Welkom',
+  ])
+})
+
+test('plain messages still evaluate params once, after the key', () => {
+  const source = "let i = 0; export const out = [t(`home.status.${++i === 1 ? 'active' : 'closed'}`, { n: ++i }), i]"
+  assert.deepEqual(run(IMPORT + source, 'en'), ['Active', 2])
+})
+
+test('a runtime prefix runs after the key and params', () => {
+  const source = "let i = 0; export const out = t.dynamic((++i, 'home.greeting'), { name: ++i }, (++i, 'home.'))"
+  const translate = createTranslator(JSON.stringify(SETTINGS))
+  let i = 0
+  const expected = translate.dynamic((++i, 'home.greeting'), { name: ++i }, (++i, 'home.'))
+  assert.equal(run(IMPORT + source, 'en'), expected)
+})
+
+test('a local binding cannot intercept an imported formatter', () => {
+  const code = compile(IMPORT + "function f(__dialect_fmt) { return t('home.greeting', { name: 'Sam' }) }")
+  assert.doesNotMatch(code, /return __dialect_fmt\(/)
+  assert.match(code, /__fmt as (\w+)[^]*return \1\(/)
+})
+
+test('missing keys, extra arguments and spreads cannot leave or distort translator calls', () => {
+  for (const call of ["t()", "t.rich()", "t.dynamic()", "t('home.title', {}, f())", "t(...args)", "t.rich('home.terms', ...args)"]) {
+    assert.throws(() => compile(IMPORT + call), /expects a key and optional params/)
+  }
+})
+
+test('browser code must import the translator statically', () => {
+  assert.throws(() => compile("import d = require('next-dialect'); d.t('home.title')"), /Use a static import/)
+  for (const load of ["require('next-dialect')", "require?.(`next-dialect`)", "await import('next-dialect' as const)"]) {
+    assert.throws(() => compile(`const { t } = ${load}; t('home.title')`), /Use a static import/)
+  }
+  assert.match(compile("function f(require) { return require('next-dialect') }"), /return require/)
+})
+
 const COMPILED = {
   'a const alias': ["const translate = t\nexport const out = translate('home.title')", 'Welkom'],
   'an alias of an alias, cast': [
@@ -92,6 +133,10 @@ const COMPILED = {
   'a helper called with literal keys': [
     "const label = (translate, key) => translate(key)\nexport const out = [label(t, 'home.title'), label(t, 'home.onlyEn')]",
     ['Welkom', 'English only'],
+  ],
+  'a helper with assertions on its key and literal argument': [
+    "const label = (key: string) => t(key as any)\nexport const out = label('home.title' as const)",
+    'Welkom',
   ],
   'a helper that closes over t, called with literal keys': [
     "const label = (key) => t(key)\nexport const out = [label('home.title'), label('home.onlyEn')]",
@@ -343,6 +388,14 @@ test('t.dynamic keeps to its prefix in compiled code, also when the prefix is on
     assert.equal(dynamic('home.title', prefix), 'home.title', prefix)
   }
   assert.equal(dynamic('home.title', 'undefined'), 'Welkom')
+})
+
+test('production browser: an uncompiled translator without a catalog cannot render raw keys', async (t) => {
+  const { translate } = await browserRuntime(t, 'production')
+  __setClientState('en', null)
+  for (const call of [translate, translate.rich, translate.dynamic]) {
+    assert.throws(() => call('home.title'), /Uncompiled browser translation.*static import/)
+  }
 })
 
 test('production browser: nothing is logged', async (t) => {
