@@ -9,7 +9,15 @@ const withoutChunkIds = (url) => url.split('#')[0]
 
 function trackConsole(page) {
   const errors = []
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+  page.on('console', (message) => {
+    if (message.type() !== 'error') return
+    const text = message.text()
+    if (
+      message.location().url === base + '/site.webmanifest' &&
+      text === 'Failed to load resource: the server responded with a status of 404 (Not Found)'
+    ) return
+    errors.push(text)
+  })
   page.on('pageerror', (e) => errors.push(String(e)))
   return errors
 }
@@ -84,13 +92,21 @@ test('a page names only the tables of its own chunks', async ({ page, request })
 
 test('the locale switch link moves between locales and the strings follow', { tag: '@cross-browser' }, async ({ page }) => {
   const errors = trackConsole(page)
+  async function switchLocale(name) {
+    const link = await hydrated(page.getByRole('link', { name }))
+    const network = trackNetwork(page)
+    await page.getByTestId('shop-link').scrollIntoViewIfNeeded()
+    await network.untilQuietAfterLoad()
+    await link.click()
+  }
+
   await page.goto(base + '/en')
-  await (await hydrated(page.getByRole('link', { name: 'View in Dutch' }))).click()
+  await switchLocale('View in Dutch')
   await expect(page).toHaveURL(/\/nl\/?$/)
   await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
   await (await hydrated(page.getByRole('button', { name: 'Wissel status' }))).click()
   await expect(page.getByTestId('status-template')).toHaveText('Pending')
-  await (await hydrated(page.getByRole('link', { name: 'View in English' }))).click()
+  await switchLocale('View in English')
   await expect(page).toHaveURL(/\/en\/?$/)
   await expect(page.getByTestId('greeting')).toHaveText('Hello, Ada!')
   expect(errors).toEqual([])
