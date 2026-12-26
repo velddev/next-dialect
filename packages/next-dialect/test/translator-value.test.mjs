@@ -27,20 +27,20 @@ const SETTINGS = {
 }
 const IMPORT = "import { t } from 'next-dialect'\n"
 
-function compile(source, { isServer = false, isProduction = true, filename = '/repo/components/Shelf.tsx' } = {}) {
+function compile(source, { isServer = false, isProduction = true, filename = '/repo/components/Shelf.tsx', settings = SETTINGS } = {}) {
   return babel.transformSync(source, {
     filename,
     configFile: false,
     babelrc: false,
     parserOpts: { sourceType: 'module', plugins: ['typescript', 'jsx'] },
-    plugins: [(api) => createDialectTransform(api, { isServer, isProduction, settings: SETTINGS, filename })],
+    plugins: [(api) => createDialectTransform(api, { isServer, isProduction, settings, filename })],
   }).code
 }
 
-function run(source, locale = 'nl') {
-  const compiled = compile(source)
+function run(source, locale = 'nl', settings = SETTINGS) {
+  const compiled = compile(source, { settings })
   assert.doesNotMatch(compiled, /\b_?t\d*\(/, compiled)
-  const catalog = loadResolved(FIXTURES, locale, 'en', SETTINGS.messagesPattern)
+  const catalog = loadResolved(settings.messages, locale, 'en', settings.messagesPattern)
   const { out, errors } = tokens.replaceTokens(compiled, { catalog, locale })
   assert.deepEqual(errors, [])
   const plain = babel.transformSync(out.replace(/^import .*$/gm, '').replace('export const out', 'globalThis.out'), {
@@ -186,6 +186,7 @@ const REJECTED = {
   'a destructured method': "const { rich } = t\nrich('home.title')",
   'a method next-dialect does not have': "export const out = t.has('home.title')",
   'the namespace': "import * as dialect from 'next-dialect'\nregister(dialect)",
+  'an unknown namespace property': "import * as dialect from 'next-dialect'\nexport const out = dialect[name]('home.title')",
   'an array for a custom hook that may read it': "useTranslator('home', [t])",
 }
 
@@ -206,10 +207,95 @@ test('the error names the line that passes t', () => {
   assert.throws(() => compile(IMPORT + "import { label } from './label'\n\nexport const out = label(t)"), /on line 4,/)
 })
 
-const UNTOUCHED = {
-  're-exports': "export { t } from 'next-dialect'\nexport * from 'next-dialect'",
+const REEXPORTS = {
+  'a named re-export': "export { t } from 'next-dialect'",
+  'a renamed re-export': "export { t as translate } from 'next-dialect'",
+  'a quoted re-export': "export { 't' as translate } from 'next-dialect'",
+  'a default re-export': "export { t as default } from 'next-dialect'",
+  'a star re-export': "export * from 'next-dialect'",
+  'a namespace re-export': "export * as dialect from 'next-dialect'",
   'a re-export through a local import': "import { t } from 'next-dialect'\nexport { t, t as translate }",
-  'a default re-export': "import { t } from 'next-dialect'\nexport default t",
+  'a local default re-export': "import { t as tr } from 'next-dialect'\nexport default tr",
+  'a local namespace re-export': "import * as dialect from 'next-dialect'\nexport { dialect }",
+  'a default namespace member': "import * as dialect from 'next-dialect'\nexport default dialect.t",
+}
+
+for (const [name, source] of Object.entries(REEXPORTS)) {
+  test(`rejected only for the production browser: ${name}`, () => {
+    assert.throws(() => compile(source), /Shelf\.tsx: \[next-dialect\].*re-export.*import \{ t \} from 'next-dialect'/)
+    assert.doesNotThrow(() => compile(source, { isServer: true }))
+    assert.doesNotThrow(() => compile(source, { isProduction: false }))
+  })
+}
+
+for (const source of [
+  "module.exports = require('next-dialect')",
+  "const { t } = await import('next-dialect')",
+  "import dialect = require('next-dialect')",
+]) {
+  test(`unsupported browser import names the fix: ${source}`, () => {
+    assert.throws(() => compile(source), /Shelf\.tsx: .*import \{ t \} from 'next-dialect'/)
+    assert.doesNotThrow(() => compile(source, { isServer: true }))
+    assert.doesNotThrow(() => compile(source, { isProduction: false }))
+  })
+}
+
+test('a quoted import compiles like a named import', () => {
+  assert.equal(run("import { 't' as translate } from 'next-dialect'\nexport const out = translate('home.title')"), 'Welkom')
+})
+
+function catalogSettings(t, catalog) {
+  fs.mkdirSync(scratchParent(), { recursive: true })
+  const messages = fs.mkdtempSync(path.join(scratchParent(), 'keys-'))
+  t.after(() => fs.rmSync(messages, { recursive: true, force: true }))
+  fs.writeFileSync(path.join(messages, 'en.json'), JSON.stringify(catalog))
+  return { ...SETTINGS, locales: ['en'], messages, messagesPattern: '{locale}.json' }
+}
+
+test('unusual keys work in direct, template, dynamic, rich and local helper calls', (t) => {
+  const settings = catalogSettings(t, { 'menu / café: 梨': 'Dessert', 'menu / __proto__': 'Special' })
+  const source = IMPORT + [
+    "const item = 'café: 梨'",
+    "const key = 'menu / ' + item",
+    "const label = k => t(k)",
+    "export const out = [t('menu / café: 梨'), t(`menu / ${item}`), t.dynamic(key),",
+    "  t.dynamic(key, undefined, 'menu / '), t.rich('menu / café: 梨').props.children, label('menu / café: 梨'),",
+    "  t(`menu / ${'__proto__'}`)]",
+  ].join('\n')
+  assert.deepEqual(run(source, 'en', settings), [...Array(6).fill('Dessert'), 'Special'])
+})
+
+test('the testing compiler reads the same unusual key as production', (t) => {
+  const { compileForTests } = require_('../src/testing/compile.cjs')
+  const settings = catalogSettings(t, { 'menu / café: 梨': 'Dessert' })
+  const { code } = compileForTests(IMPORT + "export const out = t('menu / café: 梨')", '/repo/Test.jsx', settings)
+  assert.match(code, /_message\("menu \/ café: 梨"\)/)
+})
+
+test('literal templates and an empty interpolation can name the same message', (t) => {
+  const settings = catalogSettings(t, { 'menu / ': 'Menu', 'menu / café': 'Cafe' })
+  const source = IMPORT + "export const out = [t(`menu / `), t(`menu / ${''}`)]"
+  assert.deepEqual(run(source, 'en', settings), ['Menu', 'Menu'])
+})
+
+for (const key of ['@locale', 'a\x01b']) {
+  test(`reserved key ${JSON.stringify(key)} fails at the call that would emit it`, (t) => {
+    const settings = catalogSettings(t, { [key]: 'Reserved' })
+    for (const call of [`t(${JSON.stringify(key)})`, 't.dynamic(key)']) {
+      assert.throws(() => compile(IMPORT + call, { settings }), (error) => {
+        assert.match(error.message, /Shelf\.tsx: .*Reserved message key .*Rename/)
+        assert.ok(error.message.includes(JSON.stringify(key)))
+        return true
+      })
+    }
+  })
+}
+
+const UNTOUCHED = {
+  'a shadowed require': "const read = require => require('next-dialect')",
+  'other exports': "export { other as t } from 'next-dialect'\nexport * from './other'",
+  'type-only re-exports': "export type { t } from 'next-dialect'\nexport { type t as T } from 'next-dialect'",
+  'a local type-only re-export': "import { t } from 'next-dialect'\nexport type { t }",
   'type-only uses': [
     "import type { t as T } from 'next-dialect'",
     "import { t, type Translate } from 'next-dialect'",
@@ -377,4 +463,10 @@ test('production browser on webpack: the missing-key report is an unused export,
   const usedExports = [...moduleGraph.getUsedExports(runtime, 'main')]
   assert.ok(usedExports.includes('__icu'))
   assert.ok(!usedExports.includes('reportMissingKey'))
+})
+
+test('unknown literal keys use the same diagnostic for built-in names', () => {
+  for (const key of ['constructor', 'toString', '__proto__']) {
+    assert.throws(() => compile(IMPORT + `t('${key}')`), /Unknown message key/)
+  }
 })

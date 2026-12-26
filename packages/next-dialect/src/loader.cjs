@@ -17,6 +17,14 @@ const { babelStamp } = require('./compiler/babel-stamp.cjs')
 const COMPUTED_LOAD = /(?<!\.)\b(?:import|require)\s*(?:\?\.)?\s*\((?!\s*(?:'[^']*'|"[^"]*")\s*\))/
 const BROWSER_LAYERS = new Set(['app-pages-browser', 'client', 'pages-dir-browser'])
 
+function serverGenerator() {
+  try {
+    return require('next/dist/compiled/babel/generator').default
+  } catch {
+    return null
+  }
+}
+
 function loaderSettings({ target, trackOnly, compilerFingerprint, messages, ...settings }) {
   if (messages === undefined) return createDialectTransform.settingsFromEnv()
   return { ...settings, messages: path.resolve(__dirname, messages) }
@@ -86,8 +94,9 @@ async function compile(loaderContext, source, inputSourceMap) {
   if (isTs) parserPlugins.push('typescript')
   if (isJsx || /\.tsx$/.test(file)) parserPlugins.push('jsx')
 
+  const babel = getBabel()
   const priorMap = checkOnly ? false : inputSourceMap || undefined
-  const transformOptions = {
+  const babelOptions = {
     filename: file,
     configFile: false,
     babelrc: false,
@@ -99,6 +108,18 @@ async function compile(loaderContext, source, inputSourceMap) {
     // pass only rewrites t(...) call sites and wraps [locale] entries.
     parserOpts: { sourceType: 'module', plugins: parserPlugins },
     generatorOpts: { jsescOption: { minimal: true } },
+  }
+  if (isServer && !createDialectTransform.isServerEntry(file, settings) && !source.includes('sourceMappingURL')) {
+    const generate = serverGenerator()
+    if (generate) {
+      const { generatorOpts, sourceMaps, inputSourceMap } = babelOptions
+      const options = { ...generatorOpts, sourceMaps, inputSourceMap, sourceFileName: path.basename(file) }
+      const { code, map } = generate(babel.parseSync(source, babelOptions), options, source)
+      return { code, map }
+    }
+  }
+  const transformOptions = {
+    ...babelOptions,
     plugins: [
       function dialectPlugin(api) {
         return createDialectTransform(api, { isServer, filename: file, settings })
@@ -107,7 +128,7 @@ async function compile(loaderContext, source, inputSourceMap) {
   }
   let result
   try {
-    result = getBabel().transformSync(source, transformOptions)
+    result = babel.transformSync(source, transformOptions)
   } catch (error) {
     if (!checkOnly || error.code === 'NEXT_DIALECT_MODULE_LOAD') throw error
     return { code: source, map: inputSourceMap }

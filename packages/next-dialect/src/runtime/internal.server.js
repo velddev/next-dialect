@@ -66,7 +66,13 @@ export function bindPageMetadata(generate, param) {
 export function withBoundLocale(props, params, param, bound) {
   if (!params || params[param] === bound) return props
   const boundParams = { ...params, [param]: bound }
-  return { ...props, params: typeof props.params.then === 'function' ? Promise.resolve(boundParams) : boundParams }
+  const boundProps = { ...props, params: typeof props.params.then === 'function' ? Promise.resolve(boundParams) : boundParams }
+  const router = props.children?.props
+  if (router?.parallelRouterKey === 'children') {
+    if (router.notFound == null) notFound()
+    boundProps.children = router.notFound
+  }
+  return boundProps
 }
 
 export function notFoundDigest(locale, bound) {

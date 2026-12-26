@@ -28,7 +28,9 @@ module.exports = function createTranslatorRefs(t) {
     !computed && t.isIdentifier(property) ? property.name : t.isStringLiteral(property) ? property.value : null
 
   const isErased = (path) =>
-    !!path.findParent((p) => p.isTSTypeQuery() || p.isTSInterfaceDeclaration() || p.isTSTypeAliasDeclaration())
+    !!path.findParent((p) =>
+      p.node.exportKind === 'type' || p.isTSTypeQuery() || p.isTSInterfaceDeclaration() || p.isTSTypeAliasDeclaration()
+    )
 
   function functionBinding(fn) {
     if (fn.isFunctionDeclaration()) return fn.node.id && fn.parentPath.scope.getBinding(fn.node.id.name)
@@ -86,12 +88,44 @@ module.exports = function createTranslatorRefs(t) {
 
   const isArgument = (value) => value.listKey === 'arguments' && value.parentPath.isCallExpression()
 
+  const isTranslatorName = (node) => (node.name || node.value) === 't'
+
+  function checkModuleLoad(source) {
+    if (!source.node) return
+    const { confident, value } = uncast(source).evaluate()
+    if (!confident || value !== PKG) return
+    const error = source.buildCodeFrameError(
+      "[next-dialect] Cannot compile this 'next-dialect' import in a browser bundle. " +
+        "Use a static import such as import { t } from 'next-dialect' in the module that calls it."
+    )
+    error.code = 'NEXT_DIALECT_MODULE_LOAD'
+    throw error
+  }
+
+  function reexportError(path) {
+    return path.buildCodeFrameError(
+      "[next-dialect] Cannot re-export `t` from 'next-dialect' in a browser bundle. " +
+        "Use import { t } from 'next-dialect' in the module that calls it so its messages can be compiled."
+    )
+  }
+
   function importedReferences(programPath) {
     const direct = []
     const viaNamespace = []
     const strayNamespaces = []
     for (const declaration of programPath.get('body')) {
-      if (!declaration.isImportDeclaration() || declaration.node.source.value !== PKG) continue
+      if (declaration.node.source?.value !== PKG || declaration.node.exportKind === 'type') continue
+      if (declaration.isExportAllDeclaration()) throw reexportError(declaration)
+      if (declaration.isExportNamedDeclaration()) {
+        for (const specifier of declaration.get('specifiers')) {
+          if (specifier.node.exportKind === 'type') continue
+          if (specifier.isExportNamespaceSpecifier() || (specifier.isExportSpecifier() && isTranslatorName(specifier.node.local))) {
+            throw reexportError(specifier)
+          }
+        }
+        continue
+      }
+      if (!declaration.isImportDeclaration()) continue
       if (declaration.node.importKind === 'type') continue
       for (const specifier of declaration.get('specifiers')) {
         if (specifier.node.importKind === 'type') continue
@@ -100,12 +134,14 @@ module.exports = function createTranslatorRefs(t) {
           .referencePaths.filter((ref) => !isErased(ref))
         if (specifier.isImportSpecifier()) {
           const { imported } = specifier.node
-          if ((imported.name || imported.value) === 't') direct.push(...refs)
+          if (isTranslatorName(imported)) direct.push(...refs)
         } else if (specifier.isImportNamespaceSpecifier()) {
           for (const ref of refs) {
             const member = ref.parentPath
-            if (!isMember(member) || ref.key !== 'object') strayNamespaces.push(ref)
-            else if (memberName(member.node) === 't') viaNamespace.push(member)
+            if (member.isExportSpecifier() || member.isExportDefaultDeclaration()) throw reexportError(ref)
+            const name = isMember(member) && ref.key === 'object' ? memberName(member.node) : null
+            if (name === null) strayNamespaces.push(ref)
+            else if (name === 't') viaNamespace.push(member)
           }
         }
       }
@@ -227,7 +263,9 @@ module.exports = function createTranslatorRefs(t) {
           const locale = t.memberExpression(t.cloneNode(canonical), t.identifier('locale'))
           value.replaceWith(t.objectExpression([t.objectProperty(t.identifier('locale'), locale)]))
         })
-      } else if (!direct.includes(ref) || !(parent.isExportSpecifier() || parent.isExportDefaultDeclaration())) {
+      } else if (parent.isExportSpecifier() || parent.isExportDefaultDeclaration()) {
+        throw reexportError(ref)
+      } else {
         throw valueUseError(ref)
       }
     }
@@ -248,5 +286,5 @@ module.exports = function createTranslatorRefs(t) {
     return passed
   }
 
-  return { normalize, literalArguments, uncast }
+  return { normalize, literalArguments, uncast, isTranslatorName, checkModuleLoad }
 }

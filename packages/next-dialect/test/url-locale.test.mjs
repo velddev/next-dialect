@@ -1271,3 +1271,13 @@ test('createDialectProxy({ localeSource: "url" }) is the URL-segment proxy', () 
   assert.equal(root.headers.get('set-cookie'), null)
   assert.equal(proxy(req('/_next/static/chunks/a.js')).headers.get('content-language'), null)
 })
+
+test('configured locales survive table serialization as own properties', (t) => {
+  const locales = ['__proto__', 'constructor', 'toString']
+  const messages = fakeBuild(Object.fromEntries(locales.map((locale) => [locale + '.json', '{"title":"Title"}'])))
+  t.after(() => fs.rmSync(messages, { recursive: true, force: true }))
+  const built = buildLocaleTables({ messages, locales, chunkKeys: { 'page.js': ['title'] } })
+  for (const table of [built.bases, built.entries, built.tables, built.chunkTables]) {
+    assert.deepEqual(Object.keys(JSON.parse(JSON.stringify(table))), locales)
+  }
+})
