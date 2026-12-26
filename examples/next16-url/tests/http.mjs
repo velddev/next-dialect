@@ -161,9 +161,11 @@ try {
   })
 
   const shipped = walk(distDir).filter(
-    (f) => !f.startsWith(path.join(distDir, 'cache') + path.sep) && path.basename(f) !== 'dialect-url-locale.json'
+    (f) => !f.startsWith(path.join(distDir, 'cache') + path.sep) &&
+      f !== path.join(distDir, 'diagnostics', 'route-bundle-stats.json') &&
+      f !== path.join(distDir, 'dialect-url-locale.json')
   )
-  await test('no file of the finished build, prerendered ones included, names a tokenized chunk', () => {
+  await test('no shipped file, prerendered ones included, names a tokenized chunk', () => {
     const tokenized = Object.keys(manifest.servedAs).flatMap((r) => [r, encodeURI(r)])
     for (const f of shipped) {
       const content = fs.readFileSync(f, 'utf8')
@@ -286,13 +288,19 @@ try {
     ...chunkUrls(nlHtml).map((u) => [decodeURI(u), {}]),
   ]
 
-  const rscRedirect = await get('/nl', { rsc: '1' })
-  await test('an RSC request is redirected to its own cache-busted URL, without a cookie', () => {
-    assert.equal(rscRedirect.status, 307)
-    assert.match(rscRedirect.headers.location, /^\/nl\?_rsc/)
-    assert.equal(rscRedirect.headers['set-cookie'], undefined)
+  const { config } = JSON.parse(fs.readFileSync(path.join(distDir, 'required-server-files.json'), 'utf8'))
+  await test('RSC cache busting follows the Next server configuration without a cookie', async () => {
+    const rsc = await get('/nl', { rsc: '1' })
+    assert.equal(rsc.headers['set-cookie'], undefined)
+    if (config.experimental.validateRSCRequestHeaders === false) {
+      assert.equal(rsc.status, 200)
+      cacheable.push(['/nl', { rsc: '1' }])
+    } else {
+      assert.equal(rsc.status, 307)
+      assert.match(rsc.headers.location, /^\/nl\?_rsc/)
+      cacheable.push([rsc.headers.location, { rsc: '1' }])
+    }
   })
-  cacheable.push([rscRedirect.headers.location, { rsc: '1' }])
 
   for (const [url, extra] of cacheable) {
     await test(`${url}${extra.rsc ? ' (RSC)' : ''}: same bytes for any cookie / Accept-Language, no Vary: Cookie`, async () => {
@@ -300,6 +308,7 @@ try {
       for (const headers of Object.values(VARIANTS)) responses.push(await get(url, { ...extra, ...headers }))
       for (const r of responses) {
         assert.equal(r.status, 200)
+        if (extra.rsc) assert.match(r.headers['content-type'], /^text\/x-component\b/)
         assert.ok(!/cookie/i.test(r.headers.vary || ''), `vary: ${r.headers.vary}`)
         assert.equal(r.headers['set-cookie'], undefined)
         assert.ok(r.body.equals(responses[0].body), 'body differs between header variants')
