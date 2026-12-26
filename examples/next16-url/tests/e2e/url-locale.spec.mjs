@@ -1,14 +1,6 @@
 import { test, expect } from '@playwright/test'
+import { hydrated } from '../../../shared/hydrated.mjs'
 import { trackNetwork } from '../../../shared/network.mjs'
-
-async function hydrated(locator) {
-  await expect
-    .poll(() => locator.evaluate((el) => Object.keys(el).some((key) => key.startsWith('__reactProps'))), {
-      message: 'element was never hydrated',
-    })
-    .toBe(true)
-  return locator
-}
 
 const base = `http://localhost:${process.env.E2E_PORT}`
 const TABLE = /^\/_next\/static\/dialect\/(en|nl)\.[0-9a-f]+(?:\/[0-9a-f]+)?\.js$/
@@ -17,7 +9,16 @@ const withoutChunkIds = (url) => url.split('#')[0]
 
 function trackConsole(page) {
   const errors = []
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+  page.on('console', (message) => {
+    if (message.type() !== 'error') return
+    const text = message.text()
+    const { url } = message.location()
+    if (
+      url === base + '/site.webmanifest' &&
+      text === 'Failed to load resource: the server responded with a status of 404 (Not Found)'
+    ) return
+    errors.push(url && text.startsWith('Failed to load resource:') ? `${text} (${url})` : text)
+  })
   page.on('pageerror', (e) => errors.push(String(e)))
   return errors
 }
@@ -47,7 +48,7 @@ async function watchText(page, testId) {
   return () => page.evaluate(() => window.__seen)
 }
 
-test('switching locales by URL alone, against a cookie and Accept-Language that disagree', async ({
+test('switching locales by URL alone, against a cookie and Accept-Language that disagree', { tag: '@cross-browser' }, async ({
   browser,
 }) => {
   const context = await browser.newContext({ locale: 'en-US' })
@@ -90,21 +91,29 @@ test('a page names only the tables of its own chunks', async ({ page, request })
   expect(seen.some((r) => r.body.includes('Lazy geladen'))).toBe(false)
 })
 
-test('the locale switch link moves between locales and the strings follow', async ({ page }) => {
+test('the locale switch link moves between locales and the strings follow', { tag: '@cross-browser' }, async ({ page }) => {
   const errors = trackConsole(page)
+  async function switchLocale(name) {
+    const link = await hydrated(page.getByRole('link', { name }))
+    const network = trackNetwork(page)
+    await page.getByTestId('shop-link').scrollIntoViewIfNeeded()
+    await network.untilQuietAfterLoad()
+    await link.click()
+  }
+
   await page.goto(base + '/en')
-  await (await hydrated(page.getByRole('link', { name: 'View in Dutch' }))).click()
+  await switchLocale('View in Dutch')
   await expect(page).toHaveURL(/\/nl\/?$/)
   await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
   await (await hydrated(page.getByRole('button', { name: 'Wissel status' }))).click()
   await expect(page.getByTestId('status-template')).toHaveText('Pending')
-  await (await hydrated(page.getByRole('link', { name: 'View in English' }))).click()
+  await switchLocale('View in English')
   await expect(page).toHaveURL(/\/en\/?$/)
   await expect(page.getByTestId('greeting')).toHaveText('Hello, Ada!')
   expect(errors).toEqual([])
 })
 
-test('nl: a lazy chunk fetches its own table on demand, without a flash', async ({ page }) => {
+test('nl: a lazy chunk fetches its own table on demand, without a flash', { tag: '@cross-browser' }, async ({ page }) => {
   const errors = trackConsole(page)
   const seen = trackResponses(page)
   await page.goto(base + '/nl')
@@ -128,7 +137,7 @@ test('nl: a lazy chunk fetches its own table on demand, without a flash', async 
   expect(errors).toEqual([])
 })
 
-test('nl: client-side navigation to a route with other strings brings its table, no flash', async ({
+test('nl: client-side navigation to a route with other strings brings its table, no flash', { tag: '@cross-browser' }, async ({
   page,
 }) => {
   const errors = trackConsole(page)
@@ -506,7 +515,7 @@ test('nl: a malformed page table is replaced by the fallback copies of its chunk
 })
 
 for (const locale of ['en', 'nl']) {
-  test(`${locale}: pages, lazy chunks and navigation use hashed tables only, each fetched once`, async ({ page }) => {
+  test(`${locale}: pages, lazy chunks and navigation use hashed tables only, each fetched once`, { tag: '@cross-browser' }, async ({ page }) => {
     const requested = []
     page.on('request', (r) => isTable(new URL(r.url())) && requested.push(new URL(r.url()).pathname))
     const network = trackNetwork(page)

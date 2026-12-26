@@ -126,6 +126,8 @@ export function withDialect(nextConfig = {}, dialect = {}) {
       ...nextConfig.compiler,
       define: {
         ...nextConfig.compiler?.define,
+        'process.env.DIALECT_PATH_LOCALES': d.localePrefix === 'never' ? '' : settings.DIALECT_LOCALES,
+        'process.env.DIALECT_UNPREFIXED': d.localePrefix === 'as-needed' ? d.defaultLocale : '',
         'process.env.DIALECT_TURBOPACK_CHUNKS': nextConfig.turbopack?.chunkLoadingGlobal || 'TURBOPACK',
         'process.env.DIALECT_URL_TABLES': d.localeSource === 'url' ? '1' : '',
       },
