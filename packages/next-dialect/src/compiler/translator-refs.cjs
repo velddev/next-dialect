@@ -90,11 +90,16 @@ module.exports = function createTranslatorRefs(t) {
 
   const isTranslatorName = (node) => (node.name || node.value) === 't'
 
-  function importError(path) {
-    return path.buildCodeFrameError(
+  function checkModuleLoad(source) {
+    if (!source.node) return
+    const { confident, value } = uncast(source).evaluate()
+    if (!confident || value !== PKG) return
+    const error = source.buildCodeFrameError(
       "[next-dialect] Cannot compile this 'next-dialect' import in a browser bundle. " +
-        "Use import { t } from 'next-dialect' in the module that calls it."
+        "Use a static import such as import { t } from 'next-dialect' in the module that calls it."
     )
+    error.code = 'NEXT_DIALECT_MODULE_LOAD'
+    throw error
   }
 
   function reexportError(path) {
@@ -109,13 +114,6 @@ module.exports = function createTranslatorRefs(t) {
     const viaNamespace = []
     const strayNamespaces = []
     for (const declaration of programPath.get('body')) {
-      if (
-        declaration.isTSImportEqualsDeclaration() &&
-        declaration.node.importKind !== 'type' &&
-        declaration.node.moduleReference.expression?.value === PKG
-      ) {
-        throw importError(declaration)
-      }
       if (declaration.node.source?.value !== PKG || declaration.node.exportKind === 'type') continue
       if (declaration.isExportAllDeclaration()) throw reexportError(declaration)
       if (declaration.isExportNamedDeclaration()) {
@@ -283,10 +281,10 @@ module.exports = function createTranslatorRefs(t) {
   }
 
   function literalArguments(identifierPath) {
-    const passed = argumentsPassedTo(identifierPath.scope.getBinding(identifierPath.node.name))
+    const passed = argumentsPassedTo(identifierPath.scope.getBinding(identifierPath.node.name))?.map(uncast)
     if (!passed || !passed.every((arg) => arg.isStringLiteral())) return null
     return passed
   }
 
-  return { normalize, literalArguments, isTranslatorName, importError }
+  return { normalize, literalArguments, uncast, isTranslatorName, checkModuleLoad }
 }

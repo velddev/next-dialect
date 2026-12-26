@@ -14,6 +14,9 @@ function lookup(key, prefix = '') {
   const state = localeState()
   const { locale } = state
   const messages = state.messages || (typeof window === 'undefined' && globalThis.__DIALECT_MSGS__?.[locale])
+  if (process.env.NODE_ENV === 'production' && typeof window !== 'undefined' && !messages) {
+    throw new Error("[next-dialect] Uncompiled browser translation. Use a static import from 'next-dialect'.")
+  }
   const entry = messages && String(key).startsWith(prefix) && !isBuiltIn(messages, key) ? messages[key] : undefined
   if (typeof window === 'undefined' || process.env.NODE_ENV === 'development') {
     if (messages && entry == null) reportMissingKey(key, locale)
