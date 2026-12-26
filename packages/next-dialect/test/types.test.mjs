@@ -2,6 +2,7 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { once } from 'node:events'
 import { createRequire } from 'node:module'
 import { Session } from 'node:inspector/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -236,6 +237,36 @@ test('dev mode recovers when the catalog starts out invalid', (t) => {
   } finally {
     console.warn = warn
   }
+})
+
+function openSharedWatcher(dir) {
+  try {
+    return fs.watch(dir)
+  } catch (error) {
+    if (error.code === 'EMFILE') return null
+    throw error
+  }
+}
+
+test('dev mode regenerates when the operating system reports a write to the catalog', async (t) => {
+  const messages = path.join(SCRATCH, 'written')
+  const folder = path.join(messages, 'en')
+  fs.mkdirSync(folder, { recursive: true })
+  const file = path.join(folder, 'messages.json')
+  fs.writeFileSync(file, JSON.stringify({ a: 'A' }))
+  const sharedWatcher = openSharedWatcher(folder)
+  if (!sharedWatcher) return t.skip('every file watcher this user may open is in use')
+  t.after(() => sharedWatcher.close())
+  const output = path.join(SCRATCH, 'written.d.ts')
+  typegen.setupTypes({ messages, defaultLocale: 'en', types: { output } }, { watch: true })
+  assert.ok(!fs.readFileSync(output, 'utf8').includes('"b"'))
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const reported = once(sharedWatcher, 'change')
+  fs.writeFileSync(file, JSON.stringify({ a: 'A', b: 'B' }))
+  await reported
+  await new Promise(setImmediate)
+  t.mock.timers.runAll()
+  assert.ok(fs.readFileSync(output, 'utf8').includes('"b"'), 'declarations were not regenerated')
 })
 
 const TEMPLATE_USAGE = [
