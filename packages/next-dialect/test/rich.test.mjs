@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createElement, isValidElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import icu from '../src/compiler/icu.cjs'
 import { __fmt, __icu } from '../src/runtime/format.js'
 import { __icuRich } from '../src/runtime/rich.js'
@@ -69,4 +70,15 @@ test('arguments inherited from a class are shown', () => {
   assert.equal(__icu(ast, new User(), 'en'), 'Ada')
   assert.equal(textOf(__icuRich('{name}', new User(), 'en')), 'Ada')
   assert.equal(textOf(__icuRich(ast, new User(), 'en')), 'Ada')
+})
+
+test('long rich messages preserve all children', () => {
+  const count = 70000
+  assert.equal(textOf(__icuRich('{n} '.repeat(count), { n: 1 }, 'en')), '1 '.repeat(count))
+})
+
+test('rich arguments remain text inside a supplied React element', () => {
+  const { ast } = icu.analyze('<b>{name}</b>', 'en')
+  const result = __icuRich(ast, { name: '<i>&</i>', b: (kids) => createElement('b', null, kids) }, 'en')
+  assert.equal(renderToStaticMarkup(result), '<b>&lt;i&gt;&amp;&lt;/i&gt;</b>')
 })

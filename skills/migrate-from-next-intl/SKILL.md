@@ -32,7 +32,7 @@ t.locale                                          // current locale string
 
 ## Phase 1: Discovery
 
-Run the scanner shipped with this skill against the app source. It needs only Node.
+Run the scanner shipped with this skill against the app source. It uses Node and resolves TypeScript 5.4 or newer from the skill or project. If unavailable, npm exec caches TypeScript 5.9.3 without changing project dependencies. The first download needs registry access.
 
 ```bash
 node <skill-dir>/scripts/scan.mjs <app-root>/src \
@@ -54,7 +54,7 @@ The report lists, per file:
 - the rest of the next-intl surface: `NextIntlClientProvider`, `getMessages`/`useMessages`, `useLocale`/`getLocale`, `useFormatter`/`getFormatter`, `useNow`, `useTimeZone`, `setRequestLocale`, `getRequestConfig`, `createNavigation`, `defineRouting`, `hasLocale`, `createMiddleware`, `createNextIntlPlugin`;
 - with `--messages`, a catalog check: `unknown-key`, `no-matches` (template matches nothing), `raw-object` (`t.raw` on an object/array), `has-true`/`has-false`.
 
-The scanner is regex-based. After running it, also grep for what it can miss and add the hits to the inventory by hand:
+The scanner follows imported project files and translator assignments. Review unresolved runtime module choices and computed assignments listed under `reviews` before treating the inventory as complete. After running it, also grep for what it can miss and add the hits to the inventory by hand:
 
 ```bash
 grep -rnE "next-intl|NextIntl|useTranslations|getTranslations" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.mjs' <app-root> | grep -v node_modules

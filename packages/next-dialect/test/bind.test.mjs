@@ -77,6 +77,23 @@ test('a layout of an unknown segment receives the bound locale, so its own local
   assert.equal(withBoundLocale(props, { lang: 'nl' }, 'lang', 'nl'), props)
 })
 
+test('an unknown locale gives the layout its not-found content even when the page hydrates on the client', () => {
+  const missing = createElement('h1', null, 'Niet gevonden')
+  const children = createElement('div', { parallelRouterKey: 'children', notFound: missing })
+  const params = { lang: 'none.png' }
+  const props = { params, children }
+  assert.equal(withBoundLocale(props, params, 'lang', 'nl').children, missing)
+  assert.equal(props.children, children)
+  const known = { params: { lang: 'en' }, children }
+  assert.equal(withBoundLocale(known, known.params, 'lang', 'en'), known)
+})
+
+test('an unknown locale without a local not-found boundary falls through to the parent', () => {
+  const params = { lang: 'none.png' }
+  const children = createElement('div', { parallelRouterKey: 'children' })
+  assert.throws(() => withBoundLocale({ params, children }, params, 'lang', 'nl'), isNotFound)
+})
+
 test('the server render of an unknown segment fails with the 404 digest before anything streams', () => {
   const digest = notFoundDigest('none.png', 'nl')
   assert.throws(() => DialectProvider({ locale: 'nl', notFoundDigest: digest }), isNotFound)

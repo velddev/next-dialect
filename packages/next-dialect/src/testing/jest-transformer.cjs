@@ -14,9 +14,9 @@ function cacheKeyWithoutTransformer(source, file, optionsOrConfigString, jest26O
   return digest([source, file, configString, instrument, supportsStaticESM, supportsDynamicImport, process.env.NODE_ENV])
 }
 
-function createTransformer({ transformer, settings }) {
+function createTransformer({ transformer = [], settings }) {
   const [, transformerConfig = {}] = transformer
-  const next = loadTransformer([transformer[0], transformerConfig])
+  const next = transformer.length ? loadTransformer([transformer[0], transformerConfig]) : { process: (code) => ({ code }) }
   const optionsForNext = (options) =>
     options.map((option) => (option && option.transformerConfig ? { ...option, transformerConfig } : option))
   const compiled = (source, file) => (usesDialect(source, file) ? compileForTests(source, file, settings).code : source)

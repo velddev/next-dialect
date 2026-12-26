@@ -37,7 +37,8 @@ function walk(dir, out = []) {
   if (!fs.existsSync(dir)) return out
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name)
-    e.isDirectory() ? walk(p, out) : out.push(p)
+    if (e.isDirectory()) walk(p, out)
+    else if (e.isFile()) out.push(p)
   }
   return out
 }
@@ -111,7 +112,8 @@ export function createDialectProxy(options = {}) {
     const hit = rendered.get(key)
     if (hit) return hit
     const file = path.join(/*turbopackIgnore: true*/ staticDir, rel)
-    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return null
+    if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) return null
+    if (fs.realpathSync(file) !== path.join(fs.realpathSync(staticDir), rel)) return null
     const { out, errors } = replaceTokens(fs.readFileSync(file, 'utf8'), {
       catalog: catalogFor(locale),
       locale,
@@ -143,7 +145,10 @@ export function createDialectProxy(options = {}) {
     return defaultLocale
   }
 
-  function remember(response, locale) {
+  function remember(response, locale, negotiated = false) {
+    if (negotiated) {
+      response.headers.set('cache-control', COOKIE_VARIANT_CACHE_CONTROL)
+    }
     response.cookies.set(cookieName, locale, {
       path: '/',
       maxAge: COOKIE_MAX_AGE,
@@ -201,18 +206,20 @@ export function createDialectProxy(options = {}) {
         // than redirect so the address bar keeps the short form.
         const url = request.nextUrl.clone()
         url.pathname = '/' + defaultLocale + (pathname === '/' ? '' : pathname)
-        return remember(NextResponse.rewrite(url), locale)
+        return remember(NextResponse.rewrite(url), locale, true)
       }
       const url = request.nextUrl.clone()
       url.pathname = '/' + locale + (pathname === '/' ? '' : pathname)
-      return remember(NextResponse.redirect(url, 307), locale)
+      return remember(NextResponse.redirect(url, 307), locale, true)
     }
 
     if (prefixMode === 'as-needed' && prefixed === defaultLocale) {
       const rest = '/' + segments.slice(1).join('/')
       const url = request.nextUrl.clone()
       url.pathname = rest === '/' ? '/' : rest
-      return remember(NextResponse.redirect(url, 308), prefixed)
+      const redirect = NextResponse.redirect(url, 308)
+      redirect.headers.set('Cache-Control', 'private, no-store')
+      return remember(redirect, prefixed)
     }
 
     // Already on a locale-prefixed URL: make the cookie agree, so the chunks

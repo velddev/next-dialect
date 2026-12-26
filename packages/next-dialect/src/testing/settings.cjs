@@ -25,8 +25,12 @@ async function loadSettings(dir) {
   const relativeToWorkingDir = settingsIn(process.cwd())
   const missing = missingCatalogs(relativeToConfig)
   if (!missing.length) return relativeToConfig
-  if (!missingCatalogs(relativeToWorkingDir).length) return relativeToWorkingDir
-  throw new Error(`[next-dialect] Message catalogs not found: ${missing.join(', ')}.`)
+  const missingFromWorkingDir = missingCatalogs(relativeToWorkingDir)
+  if (!missingFromWorkingDir.length) return relativeToWorkingDir
+  const files = [...new Set([...missing, ...missingFromWorkingDir])]
+  throw new Error(
+    `[next-dialect] Message catalogs not found: ${files.join(', ')}. Check messages and messagesPattern in withDialect. ${CONFIG_HINT}`
+  )
 }
 
 module.exports = { loadSettings }

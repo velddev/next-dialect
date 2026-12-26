@@ -51,6 +51,16 @@ async function checkSite(site) {
   const tableUrls = (rel) => assetUrls(rel).filter((url) => url.includes('/_next/static/dialect/'))
   const label = (name) => `${site.name}: ${name}`
 
+  await test(label('server and client components prerender localized dates, numbers and links'), () => {
+    for (const [locale, month, number] of [['en', 'January', '1,234.5'], ['nl', 'januari', '1.234,5']]) {
+      const html = read(locale + '/locale.html')
+      const href = `/${locale}/plain?from=locale#top`
+      assert.ok(html.includes(`<main lang="${locale}" data-href="${href}"><h1>${month}</h1>`))
+      assert.ok(html.includes(` href="${mount}${href}"`))
+      assert.ok(html.includes(`>${number}</a>`))
+    }
+  })
+
   await test(label('one folder holds every locale, and nothing decides what / is'), () => {
     for (const locale of LOCALES) for (const page of PAGES) assert.ok(pages.includes(locale + page + '.html'), locale + page)
     assert.ok(pages.includes('404.html'))

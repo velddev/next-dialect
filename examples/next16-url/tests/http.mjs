@@ -170,6 +170,16 @@ try {
       for (const from of tokenized) assert.ok(!content.includes(from), `${f} names ${from}`)
     }
   })
+  await test('server and client components prerender localized dates, numbers and links', () => {
+    for (const [locale, month, number] of [['en', 'January', '1,234.5'], ['nl', 'januari', '1.234,5']]) {
+      const html = fs.readFileSync(path.join(distDir, 'server/app', locale, 'locale.html'), 'utf8')
+      const href = `/${locale}/plain?from=locale#top`
+      assert.ok(html.includes(`<main lang="${locale}" data-href="${href}"><h1>${month}</h1>`))
+      assert.ok(html.includes(` href="${href}"`))
+      assert.ok(html.includes(`>${number}</a>`))
+    }
+  })
+
   await test('prerendered HTML and RSC payloads name existing files, and their own locale table', () => {
     const prerendered = shipped.filter((f) => /server[\\/]app[\\/].*\.(html|rsc)$/.test(f))
     for (const locale of ['en', 'nl']) {
