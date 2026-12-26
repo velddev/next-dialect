@@ -139,7 +139,7 @@
     "@formatjs/icu-messageformat-parser": "^2.9.0"
   },
   "peerDependencies": {
-    "next": ">=16",
+    "next": ">=16.1.0 <17",
     "react": ">=19"
   },
   "devDependencies": {
