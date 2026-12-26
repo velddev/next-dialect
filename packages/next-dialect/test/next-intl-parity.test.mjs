@@ -21,7 +21,7 @@ const createDialectTransform = require_('../src/compiler/transform.cjs')
 const { replaceTokens } = require_('../src/compiler/tokens.cjs')
 
 const SCRATCH = scratchParent()
-const LOCALES = ['en', 'nl', 'de', 'ar', 'ja']
+const LOCALES = ['en', 'nl', 'de', 'ar', 'ja', 'pl', 'ru', 'cy']
 const NEW_YEAR_UTC = 1767225600000
 const VALUES = {
   name: 'Ada',
@@ -32,11 +32,23 @@ const VALUES = {
   tier: 'pro',
   day: NEW_YEAR_UTC,
   empty: null,
+  off: false,
+  on: true,
+  zero: 0,
+  padded: '01',
+  timestamp: String(NEW_YEAR_UTC),
+  large: 9007199254740993n,
+  negative: -1.5,
   user_name: 'ada',
   prénom: 'Zoë',
   0: 'zero',
 }
-const TAGS = { b: (chunks) => createElement('b', null, chunks), i: (chunks) => createElement('i', null, chunks) }
+const TAGS = {
+  b: (chunks) => createElement('b', null, chunks),
+  i: (chunks) => createElement('i', null, chunks),
+  join: (chunks) => chunks.join('|'),
+  pass: (chunks) => chunks,
+}
 
 const DATE_STYLES = ['', ', short', ', medium', ', long', ', full', ', ::yyyyMMMdd', ', ::EEEEdMMMM', ', ::jmm', ', ::Hmm']
 
@@ -58,6 +70,18 @@ const WITH_VALUES = [
   '{name}{name}{ n }',
   '{user_name} {prénom} {0}',
   '[{empty}]',
+  '[{off}][{zero}]',
+  '{on}',
+  '{tier, select, pro {[{off}]} other {}}',
+  '{off, plural, =0 {exact} other {#}}',
+  '{count, plural, =0 {{missing}} other {#}}',
+  '{empty, plural, =0 {exact} other {#}}',
+  '{padded, selectordinal, offset:1 =1 {exact} other {#}}',
+  '{zero, plural, offset:1 =0 {exact #} other {#}}',
+  '{negative, plural, one {one #} few {few #} many {many #} other {other #}}',
+  "{count, plural, offset:1 other {# {tier, select, pro {# {n, selectordinal, one {#st} other {#}}} other {}} '#' #}}",
+  '{large, number, ::scale/2}',
+  '{timestamp, date, short} {timestamp, time, ::HHmmssz}',
   "$& $1 {name} \\ \" ` '</script>'",
   "C''est tout",
   "{n, plural, one {It''s # '{'thing'}' for { name }} other {They''re # things}}",
@@ -85,6 +109,15 @@ const WITHOUT_VALUES = [
 ]
 
 const RICH = [
+  '[]',
+  '["text"]',
+  '{on}',
+  '[{on}][{off}]',
+  '<b>{on} {off} {zero}</b>',
+  '{tier, select, pro {<b>{name}</b>} other {<unused>{missing}</unused>}}',
+  '<join>one</join><join>Hello <pass>{name}</pass>!</join>',
+  '<b>שלום\u00a0<i>{name}</i> 👋</b>\n<b>مرحبا</b>',
+  '{count, plural, offset:1 other {<b># <i>{n, plural, other {#}}</i> #</b>}}',
   "It''s <b>{ name }</b>",
   "<b>It''s '{'{name}'}'</b> and <i>{count, plural, one {#} other {# ''more''}}</i>",
   '{tier, select, pro {<b>{day, date, long}</b>} other {none}}',
@@ -223,4 +256,62 @@ test('a message with parameters in one locale only keeps its quoting in the othe
     const expected = createTranslator({ locale: 'en', messages: { message } })('message', { name: 'Ada' })
     assert.equal(shown(message), expected, message)
   }
+})
+
+test('missing arguments keep the simple placeholder or omit the ICU argument', () => {
+  const { analyze } = require_('../src/compiler/icu.cjs')
+  const messages = { simple: 'Hi {name}', nested: '{n, plural, other {Hi {name}}}' }
+  const errors = []
+  const t = createTranslator({ locale: 'en', messages, onError: (error) => errors.push(error.code) })
+  const values = { n: 2 }
+  assert.equal(t('simple', values), 'simple')
+  assert.equal(t('nested', values), 'nested')
+  assert.deepEqual(errors, ['FORMATTING_ERROR', 'FORMATTING_ERROR'])
+  assert.equal(__fmt(messages.simple, values), 'Hi {name}')
+  assert.equal(html(__icuRich(messages.simple, values, 'en')), html('Hi {name}'))
+  const { ast } = analyze(messages.nested, 'en')
+  for (const entry of [ast, JSON.stringify(ast)]) {
+    assert.equal(__icu(entry, values, 'en'), 'Hi ')
+    assert.equal(html(__icuRich(entry, values, 'en')), html('Hi '))
+  }
+})
+
+test('a true value in surrounding text requires rich translation in next-intl', () => {
+  const messages = { flag: '[{on}]' }
+  const errors = []
+  const t = createTranslator({ locale: 'en', messages, onError: (error) => errors.push(error.code) })
+  assert.equal(t('flag', VALUES), 'flag')
+  assert.deepEqual(errors, ['INVALID_MESSAGE'])
+  assert.equal(__fmt(messages.flag, VALUES), '[true]')
+})
+
+test('both formatters reject a fractional scale for a BigInt', () => {
+  const { analyze } = require_('../src/compiler/icu.cjs')
+  const messages = { scale: '{large, number, ::scale/0.1}' }
+  const t = createTranslator({ locale: 'en', messages, onError(error) { throw error } })
+  assert.throws(() => t('scale', VALUES), /fractional scale/)
+  assert.throws(() => __icu(analyze(messages.scale, 'en').ast, VALUES, 'en'), /BigInt/)
+})
+
+test('messages rejected by next-intl name the file, key and ICU problem before build', (t) => {
+  const { assertNoBrokenMessages } = require_('../src/compiler/broken-messages.cjs')
+  fs.mkdirSync(SCRATCH, { recursive: true })
+  const messages = fs.mkdtempSync(path.join(SCRATCH, 'skeleton-'))
+  t.after(() => fs.rmSync(messages, { recursive: true, force: true }))
+  const catalog = {
+    width: '{n, number, ::integer-width/+000}',
+    quote: "{n, plural, other {'#}}",
+    tag: '<b>hi {name}',
+  }
+  const translate = createTranslator({ locale: 'en', messages: catalog, onError(error) { throw error } })
+  for (const key of Object.keys(catalog)) {
+    assert.throws(() => translate.rich(key, { ...VALUES, ...TAGS }), { code: 'INVALID_MESSAGE' })
+  }
+  fs.writeFileSync(path.join(messages, 'en.json'), JSON.stringify(catalog))
+  assert.throws(() => assertNoBrokenMessages({ messages, locales: ['en'] }), (error) => {
+    assert.match(error.message, /en\.json \(en\) "width": .*exact integer digits/)
+    assert.match(error.message, /en\.json \(en\) "quote": .*no matching "}" at character 19/)
+    assert.match(error.message, /en\.json \(en\) "tag": a tag is never closed at character 1/)
+    return true
+  })
 })
