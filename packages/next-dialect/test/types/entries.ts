@@ -6,6 +6,7 @@ import {
   TURBOPACK_GLOB,
   turbopackRules,
 } from 'next-dialect/config'
+import createMiddleware from 'next-intl/middleware'
 import { createDialectProxy } from 'next-dialect/proxy'
 // @ts-expect-error
 import { __icu } from 'next-dialect/format'
@@ -55,16 +56,31 @@ const viaDialect: UrlLocaleProxy = createDialectProxy({ localeSource: 'url', loc
 const urlProxy = createUrlLocaleProxy({ locales: ['en', 'nl'] })
 createUrlLocaleProxy()
 export async function middleware(request: NextRequest) {
+  const unprefixed = createMiddleware({ locales: ['en', 'nl'], defaultLocale: 'en', localePrefix: 'never' })
+  const composed: Response = urlProxy(request, unprefixed(request))
+  const empty: Promise<Response> = urlProxy(request, Promise.resolve())
   const direct: Response = urlProxy(request)
   const wrapped: Response = urlProxy(request, NextResponse.rewrite(new URL('/en', request.url)))
   const awaited: Response = await urlProxy(request, Promise.resolve(NextResponse.next()))
   // @ts-expect-error
   const notAwaited: Response = urlProxy(request, Promise.resolve(NextResponse.next()))
   const locale: string | null = urlProxy.localeOf(request, wrapped)
-  return [direct, awaited, notAwaited, locale, viaDialect.localeOf(request)]
+  return [composed, await empty, direct, awaited, notAwaited, locale, viaDialect.localeOf(request)]
 }
 // @ts-expect-error
 createUrlLocaleProxy({ locales: 'en' })
+
+const readonlyRouting: Readonly<{ locales: readonly ['en', 'nl'] }> = { locales: ['en', 'nl'] }
+const mutableLocales: string[] = ['en', 'nl']
+withDialect({}, { locales: readonlyRouting.locales })
+withDialect({}, { locales: mutableLocales })
+createUrlLocaleProxy({ locales: readonlyRouting.locales })
+createUrlLocaleProxy({ locales: mutableLocales })
+createDialectProxy({ locales: readonlyRouting.locales })
+createDialectProxy({ locales: mutableLocales })
+createDialectProxy({ localeSource: 'url', locales: readonlyRouting.locales })
+turbopackRules({ locales: readonlyRouting.locales })
+turbopackRules({ locales: mutableLocales })
 
 const id: string = chunkId('chunks/app/page.js')
 const urls: string[] = segmentTableUrls(currentUrlLocaleState(), 'en', '[locale]/page')

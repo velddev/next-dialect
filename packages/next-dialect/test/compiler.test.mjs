@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import './minified-values.test.mjs'
 
 const require_ = createRequire(import.meta.url)
 const tokens = require_('../src/compiler/tokens.cjs')
@@ -199,6 +200,13 @@ test('__icu accepts a raw pattern too (the dev/runtime path)', () => {
   assert.equal(__icu('Hello, {name}!', { name: 'Ada' }, 'en'), 'Hello, Ada!')
   assert.equal(__fmt('Hello, {name}!', { name: 'Ada' }), 'Hello, Ada!')
   assert.equal(__fmt('no params here', null), 'no params here')
+})
+
+test('text that reads as a JSON array is shown as written, not evaluated as an AST', () => {
+  for (const text of ['[]', '[1, 2]', '["a"]', '[null]', '[[]]']) {
+    assert.equal(icu.analyze(text, 'en').kind, 'static')
+    assert.equal(__icu(text, undefined, 'en'), text)
+  }
 })
 
 // --- the hole this suite exists to catch -----------------------------------

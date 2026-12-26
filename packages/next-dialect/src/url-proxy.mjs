@@ -15,13 +15,20 @@ export function createUrlLocaleProxy(options = {}) {
 
   function localeOfPath(pathname) {
     const first = pathname.split('/')[1]
-    return locales.includes(first) ? first : null
+    return locales.find((locale) => locale.toLowerCase() === first?.toLowerCase()) ?? null
   }
 
   function localeOf(request, response) {
     const rewrite = response && response.headers.get('x-middleware-rewrite')
     if (rewrite) {
-      const rewritten = localeOfPath(new URL(rewrite, request.url).pathname)
+      let { pathname } = new URL(rewrite, request.url)
+      const { basePath, buildId } = request.nextUrl
+      if (basePath && pathname.startsWith(basePath + '/')) pathname = pathname.slice(basePath.length)
+      const dataPath = '/_next/data/' + buildId + '/'
+      if (buildId && pathname.startsWith(dataPath) && pathname.endsWith('.json')) {
+        pathname = pathname.slice(dataPath.length - 1, -5)
+      }
+      const rewritten = localeOfPath(pathname)
       if (rewritten) return rewritten
     }
     return localeOfPath(request.nextUrl.pathname)
@@ -32,7 +39,7 @@ export function createUrlLocaleProxy(options = {}) {
 
   function apply(request, upstream) {
     const response = isResponse(upstream) ? upstream : NextResponse.next()
-    if (response.headers.has('location')) return response
+    if (response.headers.has('location') || response.headers.has('content-language')) return response
     const locale = localeOf(request, response)
     if (locale) response.headers.set('content-language', locale)
     return response

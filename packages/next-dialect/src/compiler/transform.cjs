@@ -17,9 +17,8 @@
 // bound before render; t stays a runtime lookup there, so server-rendered
 // HTML always contains real strings (required for streaming, ISR and
 // force-dynamic).
-const fs = require('node:fs')
 const path = require('node:path')
-const { assertNoSentinel, loadLocale, localeFile } = require('./catalog.cjs')
+const { assertNoSentinel, loadLocale, localeFile, catalogVersion } = require('./catalog.cjs')
 const { analyze } = require('./icu.cjs')
 const { TOK, TOKEN_CHAR, LOCALE_KEY, LOCALE_TOK } = require('./tokens.cjs')
 const createTranslatorRefs = require('./translator-refs.cjs')
@@ -41,10 +40,6 @@ const catalogLocales = ({ defaultLocale, locales }) => [...new Set([defaultLocal
 
 function catalogFiles(settings = settingsFromEnv()) {
   return catalogLocales(settings).map((locale) => localeFile(settings.messages, locale, settings.messagesPattern))
-}
-
-function catalogVersion(files) {
-  return files.map((f) => f + '@' + fs.statSync(f, { throwIfNoEntry: false })?.mtimeMs).join('|')
 }
 
 const catalogCaches = new Map()
@@ -385,6 +380,9 @@ function createDialectTransform(api, options = {}) {
     state.__dialectImports = state.__dialectImports || {}
     if (!state.__dialectImports[exported]) {
       const program = callPath.findParent((pp) => pp.isProgram())
+      if (program.scope.hasReference(localName) || program.scope.hasGlobal(localName)) {
+        localName = program.scope.generateUid(localName)
+      }
       program.unshiftContainer(
         'body',
         t.importDeclaration(
@@ -422,17 +420,42 @@ function createDialectTransform(api, options = {}) {
     return t.callExpression(lookup, [table, name, ...missingKeyParts.map((part) => t.stringLiteral(part))])
   }
 
-  function lookupWithinPrefix(callPath, state, table, keyArg, prefixArg) {
+  function formatDynamic(icu, lookup, params) {
+    return t.callExpression(icu, [lookup, params, t.stringLiteral(LOCALE_TOK)])
+  }
+
+  function formatWithinPrefix(callPath, state, table, icu) {
     const key = t.identifier('key')
     const prefix = t.identifier('prefix')
+    const params = t.identifier('params')
     const startsWith = t.memberExpression(t.callExpression(t.identifier('String'), [key]), t.identifier('startsWith'))
     const bounded = t.conditionalExpression(t.callExpression(startsWith, [prefix]), table, tokenObject(callPath, [], 0, 0))
-    const parameters = [key, t.assignmentPattern(prefix, t.stringLiteral(''))]
-    return t.callExpression(t.arrowFunctionExpression(parameters, lookupOrKey(callPath, state, bounded, key)), [keyArg, prefixArg])
+    const parameters = [key, params, t.assignmentPattern(prefix, t.stringLiteral(''))]
+    const lookup = lookupOrKey(callPath, state, bounded, key)
+    const format = formatDynamic(icu, lookup, params)
+    return t.callExpression(t.arrowFunctionExpression(parameters, format), callPath.node.arguments)
+  }
+
+  function replaceExpression(path, replacement) {
+    replacement.loc = path.node.loc
+    path.replaceWith(replacement)
+  }
+
+  function deferConstantFolding(path, expr) {
+    if (!t.isStringLiteral(expr)) return expr
+    while (
+      path.parentPath.isTemplateLiteral() ||
+      (path.parentPath.isConditionalExpression() && path.key !== 'test')
+    ) {
+      path = path.parentPath
+    }
+    if (path.parentPath.isJSXExpressionContainer()) return expr
+    return t.callExpression(t.memberExpression(expr, t.identifier('slice')), [])
   }
 
   // Resolves the key argument to { expr, kinds } or throws with guidance.
-  function resolveKey(callPath, state, keyArg, catalog, calleeLabel) {
+  function resolveKey(callPath, state, keyPath, catalog, calleeLabel) {
+    const keyArg = keyPath.node
     const assertKnown = (path, key) => {
       if (Object.hasOwn(catalog, key)) return
       throw path.buildCodeFrameError(
@@ -480,7 +503,7 @@ function createDialectTransform(api, options = {}) {
       }
     }
 
-    const passedKeys = t.isIdentifier(keyArg) && translatorRefs.literalArguments(callPath.get('arguments.0'))
+    const passedKeys = t.isIdentifier(keyArg) && translatorRefs.literalArguments(keyPath)
     if (passedKeys) {
       for (const arg of passedKeys) assertKnown(arg, arg.node.value)
       const entries = [...new Set(passedKeys.map((arg) => arg.node.value))]
@@ -502,29 +525,34 @@ function createDialectTransform(api, options = {}) {
         if (isProduction) translatorRefs.normalize(programPath)
       },
 
-      ImportExpression(path) {
-        if (isProduction && t.isStringLiteral(path.node.source, { value: PKG })) throw translatorRefs.importError(path)
-      },
-
       // t.locale -> a constant per locale
       MemberExpression(mp) {
         if (!isProduction) return
         const n = mp.node
         if (n.computed || !t.isIdentifier(n.property, { name: 'locale' })) return
         if (!t.isIdentifier(n.object) || !isTImport(n.object.name, mp.scope)) return
-        mp.replaceWith(t.stringLiteral(LOCALE_TOK))
+        replaceExpression(mp, deferConstantFolding(mp, t.stringLiteral(LOCALE_TOK)))
       },
 
-      CallExpression(callPath, state) {
+      TSExternalModuleReference(ref) {
+        if (isProduction && ref.parent.importKind !== 'type') translatorRefs.checkModuleLoad(ref.get('expression'))
+      },
+
+      ImportExpression(ref) {
+        if (isProduction) translatorRefs.checkModuleLoad(ref.get('source'))
+      },
+
+      'CallExpression|OptionalCallExpression'(callPath, state) {
         if (!isProduction) return
         const node = callPath.node
         const callee = node.callee
         if (
-          t.isStringLiteral(node.arguments[0], { value: PKG }) &&
-          (t.isImport(callee) || (t.isIdentifier(callee, { name: 'require' }) && !callPath.scope.getBinding('require')))
+          t.isImport(callee) ||
+          (t.isIdentifier(callee, { name: 'require' }) && !callPath.scope.getBinding('require'))
         ) {
-          throw translatorRefs.importError(callPath)
+          translatorRefs.checkModuleLoad(callPath.get('arguments.0'))
         }
+        if (callPath.isOptionalCallExpression()) return
 
         let mode = null
         if (t.isIdentifier(callee)) {
@@ -542,16 +570,27 @@ function createDialectTransform(api, options = {}) {
         if (!mode) return
 
         const catalog = state.__dialectCatalog || (state.__dialectCatalog = getCatalog(settings))
-        const [keyArg, paramsArg] = node.arguments
-        if (!keyArg) return
+        const maxArgs = mode === 'dynamic' ? 3 : 2
+        if (
+          !node.arguments.length ||
+          node.arguments.length > maxArgs ||
+          node.arguments.some((arg) => t.isSpreadElement(arg))
+        ) {
+          throw callPath.buildCodeFrameError(
+            `[next-dialect] ${mode === 'plain' ? 't' : 't.' + mode} expects a key and optional params${mode === 'dynamic' ? ' and prefix' : ''}. Pass arguments without spreads.`
+          )
+        }
+        const keyPath = translatorRefs.uncast(callPath.get('arguments.0'))
+        const paramsArg = node.arguments[1]
         const params = paramsArg || t.unaryExpression('void', t.numericLiteral(0))
 
         // t.rich: always routed through the rich evaluator, which returns
         // React children so tag callbacks can wrap them.
         if (mode === 'rich') {
-          const { expr } = resolveKey(callPath, state, keyArg, catalog, 't.rich')
+          const { expr } = resolveKey(callPath, state, keyPath, catalog, 't.rich')
           const rich = ensureImport(callPath, state, '__icuRich', '__dialect_rich', PKG + '/rich')
-          callPath.replaceWith(
+          replaceExpression(
+            callPath,
             t.callExpression(rich, [expr, params, t.stringLiteral(LOCALE_TOK)])
           )
           return
@@ -581,28 +620,33 @@ function createDialectTransform(api, options = {}) {
           // Keys stay full so callers pass the same key they would to t().
           const table = tokenObject(callPath, entries, 0, 0)
           const prefixAtRuntime = prefixArg && !t.isStringLiteral(prefixArg)
-          const lookup = prefixAtRuntime
-            ? lookupWithinPrefix(callPath, state, table, keyArg, prefixArg)
-            : lookupOrKey(callPath, state, table, keyArg)
           const icu = ensureImport(callPath, state, '__icu', '__dialect_icu', PKG + '/format')
-          callPath.replaceWith(
-            t.callExpression(icu, [lookup, params, t.stringLiteral(LOCALE_TOK)])
+          replaceExpression(
+            callPath,
+            prefixAtRuntime
+              ? formatWithinPrefix(callPath, state, table, icu)
+              : formatDynamic(icu, lookupOrKey(callPath, state, table, keyPath.node), params)
           )
           return
         }
 
         // plain t(): emit the cheapest runtime the message kinds allow.
-        const { expr, kinds } = resolveKey(callPath, state, keyArg, catalog, 't()')
+        const { expr, kinds } = resolveKey(callPath, state, keyPath, catalog, 't()')
         if (kinds.includes('icu')) {
           const icu = ensureImport(callPath, state, '__icu', '__dialect_icu', PKG + '/format')
-          callPath.replaceWith(
+          replaceExpression(
+            callPath,
             t.callExpression(icu, [expr, params, t.stringLiteral(LOCALE_TOK)])
           )
         } else if (kinds.includes('params') && paramsArg) {
           const fmt = ensureImport(callPath, state, '__fmt', '__dialect_fmt', PKG + '/format')
-          callPath.replaceWith(t.callExpression(fmt, [expr, paramsArg]))
+          replaceExpression(callPath, t.callExpression(fmt, [expr, paramsArg]))
         } else {
-          callPath.replaceWith(expr)
+          const value = deferConstantFolding(callPath, expr)
+          const result = paramsArg
+            ? t.memberExpression(t.arrayExpression([value, paramsArg]), t.numericLiteral(0), true)
+            : value
+          replaceExpression(callPath, result)
         }
       },
     },
