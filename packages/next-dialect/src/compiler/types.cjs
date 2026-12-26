@@ -1,7 +1,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { analyze } = require('./icu.cjs')
-const { loadResolved, localeFile } = require('./catalog.cjs')
+const { assertNoSentinel, flatten, localeFile } = require('./catalog.cjs')
 
 const DEFAULT_OUTPUT = 'dialect-messages.d.ts'
 const NODE = { literal: 0, argument: 1, number: 2, date: 3, time: 4, select: 5, plural: 6, pound: 7, tag: 8 }
@@ -142,29 +142,17 @@ function writeIfChanged(file, content) {
   return true
 }
 
-const generated = new Map()
-
-function fileVersion(file) {
-  const stat = fs.statSync(file, { bigint: true, throwIfNoEntry: false })
-  return stat && [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':')
-}
+let lastGeneration
 
 function generateTypes({ messagesDir, defaultLocale, messagesPattern, output }) {
-  const source = path.resolve(localeFile(messagesDir, defaultLocale, messagesPattern))
-  const destination = path.resolve(output)
-  const version = fileVersion(source)
-  const previous = generated.get(destination)
-  if (
-    version && previous?.source === source && previous.version === version &&
-    previous.outputVersion && previous.outputVersion === fileVersion(output)
-  ) {
-    return { output, changed: false, keys: previous.keys }
+  const file = localeFile(messagesDir, defaultLocale, messagesPattern)
+  const source = fs.readFileSync(file, 'utf8')
+  if (lastGeneration?.source !== source) {
+    const catalog = assertNoSentinel(flatten(JSON.parse(source), ''), defaultLocale)
+    lastGeneration = { source, declarations: renderDeclarations(catalog), keys: Object.keys(catalog).length }
   }
-  const catalog = loadResolved(messagesDir, defaultLocale, defaultLocale, messagesPattern)
-  const changed = writeIfChanged(output, renderDeclarations(catalog))
-  const keys = Object.keys(catalog).length
-  generated.set(destination, { source, version, outputVersion: fileVersion(output), keys })
-  return { output, changed, keys }
+  const changed = writeIfChanged(output, lastGeneration.declarations)
+  return { output, changed, keys: lastGeneration.keys }
 }
 
 const watched = new Set()
