@@ -621,9 +621,12 @@ for (const [path, title, body, retry, searched] of [
   ['/none.png/gone', 'Page not found', 'There is nothing at this address.', 'Search again', 'Still nothing'],
   ['/none.png/literals', 'Page not found', 'There is nothing at this address.', 'Search again', 'Still nothing'],
   ['/pictures/none.png', 'Page not found', 'There is nothing at this address.', 'Search again', 'Still nothing'],
+  ['/en/nope', 'Page not found', 'There is nothing at this address.', 'Search again', 'Still nothing'],
+  ['/en/gone', 'Page not found', 'There is nothing at this address.', 'Search again', 'Still nothing'],
+  ['/nl/gone', 'Pagina niet gevonden', 'Op dit adres staat niets.', 'Zoek opnieuw', 'Nog steeds niets'],
   ['/nl/nope', 'Pagina niet gevonden', 'Op dit adres staat niets.', 'Zoek opnieuw', 'Nog steeds niets'],
 ]) {
-  test(`${path} renders the app's not-found page with working strings`, async ({ page }) => {
+  test(`${path} renders the app's not-found page with working strings`, { tag: '@cross-browser' }, async ({ page }) => {
     const pageErrors = []
     page.on('pageerror', (error) => pageErrors.push(error.message))
     const network = trackNetwork(page)
@@ -633,12 +636,10 @@ for (const [path, title, body, retry, searched] of [
     await expect(page.locator('html')).toHaveAttribute('lang', path.startsWith('/nl/') ? 'nl' : 'en')
     await expect(page.getByText(body)).toBeVisible()
     await expect(page.getByTestId('search-again')).toHaveText(retry)
-    await page.getByTestId('search-again').click()
+    await (await hydrated(page.getByTestId('search-again'))).click()
     await expect(page.getByTestId('search-again')).toHaveText(searched)
-    if (!path.startsWith('/nl/')) {
-      await network.untilQuietAfterLoad()
-      expect(await page.title()).toBe(`${title} | next-dialect`)
-    }
+    await network.untilQuietAfterLoad()
+    expect(await page.title()).toBe(`${title} | next-dialect`)
     expect(pageErrors).toEqual([])
   })
 }
@@ -661,21 +662,5 @@ for (const [locale, { section, streamed, title, browse }] of Object.entries({
     await expect(page.getByTestId('template')).toHaveText(section)
     expect(await page.evaluate(() => window.__softNav)).toBe(true)
     expect(errors).toEqual([])
-  })
-}
-
-for (const [locale, title, searched] of [
-  ['en', 'Page not found', 'Still nothing'],
-  ['nl', 'Pagina niet gevonden', 'Nog steeds niets'],
-]) {
-  test(`${locale}: a missing page keeps its not-found title after hydration`, { tag: '@cross-browser' }, async ({ page }) => {
-    const response = await page.goto(`${base}/${locale}/missing`)
-    expect(response.status()).toBe(404)
-    await expect(page.locator('html')).toHaveAttribute('lang', locale)
-    await expect(page.getByTestId('not-found')).toHaveText(title)
-    const search = await hydrated(page.getByTestId('search-again'))
-    await search.click()
-    await expect(search).toHaveText(searched)
-    await expect(page).toHaveTitle(`${title} | next-dialect`)
   })
 }
