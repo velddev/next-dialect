@@ -1073,6 +1073,7 @@ test('the byte estimate of a tokenized build predicts the chunks, segment tables
   const chunks = {
     'chunks/0aaaaaaaaaaa1.js': `x("\\x01plain\\x01","\\x01@locale\\x01")`,
     'chunks/0bbbbbbbbbbb1.js': `y("\\x01plural\\x01")`,
+    'chunks/0bbbbbbbbbbb2.js': `x("\\x01@locale\\x01")`,
   }
   const lazy = { 'chunks/0ccccccccccc1.js': `z("\\x01plain\\x01")` }
   const distDir = fakeBuild({
@@ -1081,7 +1082,9 @@ test('the byte estimate of a tokenized build predicts the chunks, segment tables
       entryJSFiles: { '[project]/app/[locale]/page': Object.keys(chunks).map((rel) => 'static/' + rel) },
     }),
   })
-  const { files } = await measureTranslationBytes(settings(distDir))
+  const { files, lazyChunks, pages } = await measureTranslationBytes(settings(distDir))
+  assert.deepEqual(Object.keys(lazyChunks), Object.keys(lazy))
+  assert.equal(pages['[project]/app/[locale]/page'].en.localeOnlyChunks, 1)
   emitUrlLocaleAssets(settings(distDir))
   const { servedAs } = urlLocaleState(settings(distDir))
   const digest = (rel) => crypto.createHash('sha256').update(fs.readFileSync(path.join(distDir, 'static', rel))).digest('hex')
