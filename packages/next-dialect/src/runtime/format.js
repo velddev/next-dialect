@@ -2,7 +2,7 @@
 // this file. Parameterized messages use __fmt. ICU messages arrive as
 // precompiled ASTs — the evaluator below walks them with native Intl, so no
 // ICU parser ever ships to a browser.
-import { __fmt, isBuiltIn } from './fill.js'
+import { __fmt, argument } from './fill.js'
 
 export { __fmt, __lookup } from './fill.js'
 
@@ -20,11 +20,10 @@ export function reportMissingKey(key, locale) {
 const astCache = new Map()
 const fmtCache = new Map()
 
-const isSerializedAst = (value) => Array.isArray(value) && typeof value[0]?.type === 'number'
-
 // Compiled call sites pass the inlined per-locale AST JSON; dev/runtime
 // lookups may pass a raw pattern instead.
 export function parseAst(serialized) {
+  if (Array.isArray(serialized)) return serialized
   if (astCache.has(serialized)) return astCache.get(serialized)
   let ast
   try {
@@ -32,14 +31,13 @@ export function parseAst(serialized) {
   } catch {
     ast = null
   }
-  if (!isSerializedAst(ast)) ast = null
+  if (!Array.isArray(ast) || typeof ast[0]?.type !== 'number') ast = null
   astCache.set(serialized, ast)
   return ast
 }
 
 export function __icu(serialized, params, locale) {
   if (serialized == null) return ''
-  if (Array.isArray(serialized)) return evalNodes(serialized, params, locale)
   const ast = parseAst(serialized)
   return ast ? evalNodes(ast, params, locale) : __fmt(serialized, params)
 }
@@ -55,13 +53,13 @@ export function formatter(intl, locale, options) {
 // semantics (exact =n matches against the raw value; rule selection and #
 // against the offset-adjusted value).
 export function selectChoice(node, params) {
-  const v = params ? params[node.value] : undefined
+  const v = params?.[node.value]
   return Object.hasOwn(node.options, v) ? node.options[v] : node.options.other
 }
 
 export function pluralChoice(node, params, locale) {
-  const raw = Number(params ? params[node.value] : NaN)
-  const num = raw - (node.offset || 0)
+  const raw = params?.[node.value]
+  const num = Number(raw) - (node.offset || 0)
   const opt =
     node.options['=' + raw] ||
     node.options[formatter('PluralRules', locale, { type: node.pluralType }).select(num)] ||
@@ -78,20 +76,19 @@ export function evalNodes(nodes, params, locale, pound) {
       case 0:
         out += n.value
         break
-      case 1: {
-        const v = params && !isBuiltIn(params, n.value) ? params[n.value] : undefined
-        out += v == null ? '' : String(v)
+      case 1:
+        out += argument(params, n.value)
         break
-      }
       case 2: {
-        const v = params ? params[n.value] : undefined
-        const scale = n.style && n.style.scale
-        out += formatter('NumberFormat', locale, n.style).format(scale ? v * scale : v)
+        let v = params?.[n.value]
+        const scale = n.style?.scale
+        if (scale) v *= typeof v === 'bigint' ? BigInt(scale) : scale
+        out += formatter('NumberFormat', locale, n.style).format(v)
         break
       }
       case 3:
       case 4:
-        out += formatter('DateTimeFormat', locale, n.style).format(new Date(params ? params[n.value] : 0))
+        out += formatter('DateTimeFormat', locale, n.style).format(params?.[n.value] ?? 0)
         break
       case 5: {
         const opt = selectChoice(n, params)
