@@ -184,8 +184,9 @@ export function createDialectProxy(options = {}) {
     return defaultLocale
   }
 
-  function isPrefetch(request) {
+  function isFetchOrPrefetch(request) {
     return (
+      request.headers.get('sec-fetch-dest') === 'empty' ||
       request.headers.has('next-router-segment-prefetch') ||
       request.headers.has('next-router-prefetch') ||
       request.headers.get('purpose') === 'prefetch' ||
@@ -198,7 +199,7 @@ export function createDialectProxy(options = {}) {
       response.headers.set('cache-control', COOKIE_VARIANT_CACHE_CONTROL)
       response.headers.append('vary', acceptLanguage ? 'Cookie, Accept-Language' : 'Cookie')
     }
-    if (isPrefetch(request)) return response
+    if (isFetchOrPrefetch(request)) return response
     response.cookies.set(cookieName, locale, {
       path: '/',
       maxAge: COOKIE_MAX_AGE,
@@ -266,7 +267,7 @@ export function createDialectProxy(options = {}) {
     if (stripDefault) {
       const url = request.nextUrl.clone()
       let response
-      if (isPrefetch(request)) {
+      if (isFetchOrPrefetch(request)) {
         url.pathname = '/' + [prefixed, ...segments.slice(1)].join('/')
         response = segments[0] === prefixed ? NextResponse.next() : NextResponse.rewrite(url)
       } else {

@@ -167,7 +167,7 @@ for (const [localePrefix, url, status, location] of REDIRECTS) {
 
 test('switching back to the default locale always reaches the proxy to reset the cookie', () => {
   const proxy = proxyWith({ localePrefix: 'as-needed' })
-  const response = proxy(request('/en/news', { cookie: 'DIALECT_LOCALE=nl' }))
+  const response = proxy(request('/en/news', { cookie: 'DIALECT_LOCALE=nl', 'sec-fetch-dest': 'document' }))
   assert.equal(response.status, 308)
   assert.equal(new URL(response.headers.get('location')).pathname, '/news')
   assert.equal(response.cookies.get('DIALECT_LOCALE').value, 'en')
@@ -251,7 +251,7 @@ test('default locale links retain a page segment that would become a locale pref
 
 test('prefetching the explicit default stays on that page without changing the cookie', () => {
   const proxy = proxyWith({ localePrefix: 'as-needed' })
-  for (const hint of [{ 'next-router-prefetch': '1' }, { purpose: 'prefetch' }, { 'sec-purpose': 'prefetch' }]) {
+  for (const hint of [{ 'sec-fetch-dest': 'empty' }, { 'next-router-prefetch': '1' }, { purpose: 'prefetch' }, { 'sec-purpose': 'prefetch' }]) {
     const headers = { cookie: 'DIALECT_LOCALE=nl', rsc: '1', ...hint }
     const response = proxy(request('/en/news?_rsc=a&x=1', headers))
     assert.equal(response.headers.get('set-cookie'), null)
@@ -364,6 +364,7 @@ for (const localePrefix of ['always', 'as-needed']) {
 
   test(`${localePrefix} prefetches do not change the current page language`, () => {
     for (const headers of [
+      { 'sec-fetch-dest': 'empty' },
       { 'next-router-segment-prefetch': '/news', rsc: '1' },
       { purpose: 'prefetch' },
       { 'next-router-prefetch': '1' },
