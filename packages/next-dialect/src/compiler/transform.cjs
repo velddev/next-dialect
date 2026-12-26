@@ -17,9 +17,8 @@
 // bound before render; t stays a runtime lookup there, so server-rendered
 // HTML always contains real strings (required for streaming, ISR and
 // force-dynamic).
-const fs = require('node:fs')
 const path = require('node:path')
-const { assertNoSentinel, loadLocale, localeFile } = require('./catalog.cjs')
+const { assertNoSentinel, loadLocale, localeFile, catalogVersion } = require('./catalog.cjs')
 const { analyze } = require('./icu.cjs')
 const { TOK, TOKEN_CHAR, LOCALE_KEY, LOCALE_TOK } = require('./tokens.cjs')
 const createTranslatorRefs = require('./translator-refs.cjs')
@@ -41,10 +40,6 @@ const catalogLocales = ({ defaultLocale, locales }) => [...new Set([defaultLocal
 
 function catalogFiles(settings = settingsFromEnv()) {
   return catalogLocales(settings).map((locale) => localeFile(settings.messages, locale, settings.messagesPattern))
-}
-
-function catalogVersion(files) {
-  return files.map((f) => f + '@' + fs.statSync(f, { throwIfNoEntry: false })?.mtimeMs).join('|')
 }
 
 const catalogCaches = new Map()
