@@ -37,15 +37,18 @@ function catalogVersion(files) {
   }).join('|')
 }
 
-function readMessageTree(messagesDir, locale, pattern) {
-  const file = localeFile(messagesDir, locale, pattern)
-  const source = fs.readFileSync(file, 'utf8')
+function parseMessages(source, file) {
   try {
     return JSON.parse(source)
   } catch (error) {
     if (process.env.NODE_ENV === 'development') error.message = `[next-dialect] Invalid JSON in ${file}: ${error.message}`
     throw error
   }
+}
+
+function readMessageTree(messagesDir, locale, pattern) {
+  const file = localeFile(messagesDir, locale, pattern)
+  return parseMessages(fs.readFileSync(file, 'utf8'), file)
 }
 
 function loadLocale(messagesDir, locale, pattern) {
@@ -118,6 +121,7 @@ module.exports = {
   messagesPattern,
   localeFile,
   catalogVersion,
+  parseMessages,
   readMessageTree,
   findMessage,
   loadLocale,

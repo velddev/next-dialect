@@ -246,17 +246,16 @@ test('dev mode recovers when the catalog starts out invalid', (t) => {
   fs.writeFileSync(file, '{ "a": ')
   const output = path.join(SCRATCH, 'recovering.d.ts')
   const watcher = catalogWatcher(t, file)
-  const warn = console.warn
-  console.warn = () => {}
-  try {
-    assert.equal(typegen.setupTypes({ messages, defaultLocale: 'en', types: { output } }, { watch: true }), null)
-    assert.ok(!fs.existsSync(output))
-    watcher.regenerateAfter(() => fs.writeFileSync(file, JSON.stringify({ a: 'Hi {who}' })))
-    assert.ok(fs.existsSync(output), 'declarations were not generated after the catalog was fixed')
-    assert.ok(fs.readFileSync(output, 'utf8').includes('"a": { params: { "who": string | number }'))
-  } finally {
-    console.warn = warn
-  }
+  const previous = process.env
+  t.after(() => (process.env = previous))
+  process.env = { ...previous, NODE_ENV: 'development' }
+  const warn = t.mock.method(console, 'warn', () => {})
+  assert.equal(typegen.setupTypes({ messages, defaultLocale: 'en', types: { output } }, { watch: true }), null)
+  assert.ok(warn.mock.calls.some((call) => call.arguments[0].includes(file)), 'warning should name the invalid catalog')
+  assert.ok(!fs.existsSync(output))
+  watcher.regenerateAfter(() => fs.writeFileSync(file, JSON.stringify({ a: 'Hi {who}' })))
+  assert.ok(fs.existsSync(output), 'declarations were not generated after the catalog was fixed')
+  assert.ok(fs.readFileSync(output, 'utf8').includes('"a": { params: { "who": string | number }'))
 })
 
 function openSharedWatcher(dir) {

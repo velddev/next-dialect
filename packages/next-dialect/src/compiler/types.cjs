@@ -1,7 +1,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { analyze } = require('./icu.cjs')
-const { assertNoSentinel, flatten, localeFile } = require('./catalog.cjs')
+const { assertNoSentinel, flatten, localeFile, parseMessages } = require('./catalog.cjs')
 
 const DEFAULT_OUTPUT = 'dialect-messages.d.ts'
 const NODE = { literal: 0, argument: 1, number: 2, date: 3, time: 4, select: 5, plural: 6, pound: 7, tag: 8 }
@@ -148,7 +148,7 @@ function generateTypes({ messagesDir, defaultLocale, messagesPattern, output }) 
   const file = localeFile(messagesDir, defaultLocale, messagesPattern)
   const source = fs.readFileSync(file, 'utf8')
   if (lastGeneration?.source !== source) {
-    const catalog = assertNoSentinel(flatten(JSON.parse(source), ''), defaultLocale)
+    const catalog = assertNoSentinel(flatten(parseMessages(source, file), ''), defaultLocale)
     lastGeneration = { source, declarations: renderDeclarations(catalog), keys: Object.keys(catalog).length }
   }
   const changed = writeIfChanged(output, lastGeneration.declarations)
