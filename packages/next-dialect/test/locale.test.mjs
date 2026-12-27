@@ -79,3 +79,21 @@ test('client render and browser read the same bound locale without messages', (t
   __setClientState('en')
   assert.equal(example(), en)
 })
+
+test('URL links follow the rendering tree and fall back to the committed locale after interruption', (t) => {
+  configure('always', 'url')
+  let rendering
+  globalThis.window = globalThis.self = { __DIALECT__: { L: () => rendering || 'en' } }
+  t.after(() => {
+    delete globalThis.window
+    delete globalThis.self
+  })
+  __setClientState('nl')
+  rendering = 'nl'
+  assert.equal(localeHref('/shop'), '/nl/shop')
+  rendering = 'en'
+  assert.equal(localeHref('/shop'), '/en/shop')
+  rendering = undefined
+  assert.equal(localeHref('/shop'), '/en/shop')
+  assert.equal(localeHref('/shop', 'nl'), '/nl/shop')
+})

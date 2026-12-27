@@ -41,7 +41,15 @@ export function createUrlLocaleProxy(options = {}) {
     const response = isResponse(upstream) ? upstream : NextResponse.next()
     if (response.headers.has('location') || response.headers.has('content-language')) return response
     const locale = localeOf(request, response)
-    if (locale) response.headers.set('content-language', locale)
+    if (!locale) return response
+    try {
+      response.headers.set('content-language', locale)
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error
+      const copy = new Response(response.body, response)
+      copy.headers.set('content-language', locale)
+      return copy
+    }
     return response
   }
 

@@ -15,9 +15,10 @@ function holdChunksUntilTablesSettle({ announcedSettled }) {
   if (holdsChunks) return
   holdsChunks = true
   if (process.env.TURBOPACK) {
-    const chunks = globalThis[process.env.DIALECT_TURBOPACK_CHUNKS]
-    if (chunks) holdTurbopackChunks(chunks, announcedSettled)
-  } else if (__webpack_require__.f) holdWebpackChunks(__webpack_require__.f, announcedSettled)
+    holdTurbopackChunks(Object.getPrototypeOf(__turbopack_context__), announcedSettled)
+  } else if (__webpack_require__.f) {
+    holdWebpackChunks(__webpack_require__.f, announcedSettled, __webpack_require__.u)
+  }
 }
 
 export function useUrlTables(locale, base) {

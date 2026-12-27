@@ -9,8 +9,8 @@ export function installUrlTables(locale, base, currentTree = () => {}) {
   const runWithinMs = 1000
   const tables = {}
   const paths = {}
+  const announced = {}
   const entries = {}
-  const announced = []
   const presentAtInstall = new Set(document.scripts)
   const settledScripts = new WeakSet()
   const onSettled = (target, listener) =>
@@ -66,7 +66,7 @@ export function installUrlTables(locale, base, currentTree = () => {}) {
       entry.then = arrival.then.bind(arrival)
     }
     entry.settled = new Promise((settle) => (entry.settle = settle))
-    suspendWith(entry, id, ' still loading: call t() while rendering, not in effects or handlers')
+    suspendWith(entry, id, ' still loading: call t() while rendering')
     entry.timer = setTimeout(() => fail(entry, id, 'timed out'), waitMs)
 
     const listed = document.querySelector(`script[src*="/dialect/${l}."][src*="${id}"]`)
@@ -93,9 +93,16 @@ export function installUrlTables(locale, base, currentTree = () => {}) {
     return entry
   }
 
-  const announce = (id) =>
-    [D.committed, D.rendering].forEach((tree) => announced.push(need(tree, id)?.settled))
-  D.announcedSettled = () => Promise.all(announced.splice(0))
+  const chunkPath = (src) => decodeURI(src?.match(/static\/chunks\/[^?#]+/)?.[0] || '')
+  const announce = (id) => {
+    const path = chunkPath(document.currentScript?.src)
+    if (path) announced[path] = id
+    need(D.committed, id)
+  }
+  D.announcedSettled = (src) => {
+    const id = announced[chunkPath(src)]
+    return id && need(D.committed, id)?.settled
+  }
 
   const tree = () => (D.rendering.locale != D.committed.locale && currentTree()) || D.committed
   const isString = (item) => typeof item == 'string'
@@ -109,6 +116,5 @@ export function installUrlTables(locale, base, currentTree = () => {}) {
     throw need(current, id).error
   }
   D.push(...queued)
-  announced.length = 0
   return D
 }

@@ -338,30 +338,59 @@ for (const path of ['/en', '/en/notices', '/en/dynamic']) {
   })
 }
 
+async function holdTables(page) {
+  let release
+  const released = new Promise((resolve) => (release = resolve))
+  const held = []
+  await page.route(isTable, async (route) => {
+    held.push(route.request().url())
+    await released
+    await route.continue()
+  })
+  return { held, release }
+}
+
 for (const [locale, text] of [['en', 'Back home'], ['nl', 'Terug naar home']]) {
   test(`${locale}: t works on the first click in a lazily imported module that is not a component`, async ({ page }) => {
     const errors = trackConsole(page)
-    let arrive
-    const arrived = new Promise((resolve) => (arrive = resolve))
     const network = trackNetwork(page)
     await page.goto(`${base}/${locale}/notices`)
     const button = await hydrated(page.getByTestId('notify'))
     await network.untilQuietAfterLoad()
-    const held = []
-    await page.route(isTable, async (route) => {
-      held.push(route.request().url())
-      await arrived
-      await route.continue()
-    })
+    const { held, release } = await holdTables(page)
     await button.click()
     await expect.poll(() => held.length).toBe(1)
     await button.click()
     await expect(page.getByTestId('notice')).toHaveText('')
-    arrive()
+    release()
     await expect(page.getByTestId('notice')).toHaveText(text)
     expect(errors).toEqual([])
   })
 }
+
+test('a repeated lazy import waits for the new locale on the first click after switching', async ({ page }) => {
+  const errors = trackConsole(page)
+  await page.goto(base + '/en/notices')
+  const button = await hydrated(page.getByTestId('notify'))
+  await button.click()
+  const notice = page.getByTestId('notice')
+  await expect(notice).toHaveText('Back home')
+  await page.evaluate(() => (window.__softNav = true))
+  await page.getByTestId('soft-switch').click()
+  await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
+  expect(await page.evaluate(() => window.__softNav)).toBe(true)
+  const { held, release } = await holdTables(page)
+  try {
+    await button.click()
+    await expect.poll(() => held.length).toBe(1)
+    expect(errors).toEqual([])
+    await expect(notice).toHaveText('')
+  } finally {
+    release()
+  }
+  await expect(notice).toHaveText('Terug naar home')
+  expect(errors).toEqual([])
+})
 
 test('nl: a lazily imported module whose table never loads rejects with the reason, and the page stays usable', async ({ page }) => {
   await page.goto(base + '/nl/notices')
@@ -400,6 +429,7 @@ for (const [target, link] of [['a page', 'shop-link'], ['another locale', 'soft-
     for (const name of ['Grace', 'Edsger']) {
       await page.getByLabel('name').fill(name)
       await expect(page.getByTestId('greeting')).toHaveText(`Hello, ${name}!`)
+      await expect(page.getByTestId('shop')).toHaveAttribute('href', '/en/shop')
     }
     await expect(page.getByTestId('notices-title')).toHaveText('Page not found')
     await expect(page).toHaveURL(/\/en\/notices$/)
@@ -446,19 +476,14 @@ test('en: while a locale switch waits for its table the page keeps its locale, t
   await page.goto(base + '/en/notices')
   await hydrated(page.getByLabel('name'))
   await page.evaluate(() => (window.__softNav = true))
-  let arrive
-  const arrived = new Promise((resolve) => (arrive = resolve))
-  const held = []
-  await page.route(isTable, async (route) => {
-    held.push(route.request().url())
-    await arrived
-    await route.continue()
-  })
+  const { held, release } = await holdTables(page)
   await page.getByTestId('soft-switch').click()
   await expect.poll(() => held.length).toBeGreaterThan(0)
   await page.getByLabel('name').fill('Grace')
   await expect(page.getByTestId('greeting')).toHaveText('Hello, Grace!')
-  arrive()
+  await expect(page.getByTestId('shop')).toHaveAttribute('href', '/en/shop')
+  release()
+  await expect(page.getByTestId('shop')).toHaveAttribute('href', '/nl/shop')
   await expect(page.getByTestId('greeting')).toHaveText('Hallo, Ada!')
   await page.getByLabel('name').fill('Grace')
   await expect(page.getByTestId('greeting')).toHaveText('Hallo, Grace!')

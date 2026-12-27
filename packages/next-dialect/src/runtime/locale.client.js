@@ -17,6 +17,9 @@ export function localeState() {
 }
 
 export function currentLocale() {
+  if (process.env.DIALECT_URL_TABLES && typeof window !== 'undefined' && self.__DIALECT__?.L) {
+    return self.__DIALECT__.L()
+  }
   return localeState().locale
 }
 
