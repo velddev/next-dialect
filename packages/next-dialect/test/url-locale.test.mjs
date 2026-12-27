@@ -564,7 +564,7 @@ function announceChunk(ctx, chunk, ids) {
 }
 
 const LAZY_IMPORTS = {
-  webpack: ({ ctx }, tables) => {
+  webpack: ({ ctx }, tables, filename) => {
     const registered = {}
     const handlers = {
       jsonp: (chunk, loads) => {
@@ -572,7 +572,7 @@ const LAZY_IMPORTS = {
         loads.push((registered[chunk] ||= deferred()).promise)
       },
     }
-    holdWebpackChunks(handlers, tables.announcedSettled, chunkFile)
+    holdWebpackChunks(handlers, tables.announcedSettled, filename)
     return {
       load: (chunk) => {
         const loads = []
@@ -586,15 +586,15 @@ const LAZY_IMPORTS = {
       },
     }
   },
-  Turbopack: ({ ctx }, tables) => {
+  Turbopack: ({ ctx }, tables, filename) => {
     const registered = {}
     const loaded = (chunk) => (registered[chunk] ||= deferred())
     const loader = { l: (path) => loaded(path).promise }
     holdTurbopackChunks(loader, tables.announcedSettled)
     return {
-      load: (chunk) => loader.l(chunkFile(chunk)),
+      load: (chunk) => loader.l(filename(chunk)),
       execute: (chunk, ids) => {
-        loaded(chunkFile(chunk)).resolve()
+        loaded(filename(chunk)).resolve()
         announceChunk(ctx, chunk, ids)
       },
     }
@@ -602,10 +602,26 @@ const LAZY_IMPORTS = {
 }
 
 for (const [bundler, createLoader] of Object.entries(LAZY_IMPORTS)) {
-  const open = () => {
+  const open = (filename = chunkFile) => {
     const page = browser('nl', { readyState: 'complete' })
-    return { page, loader: createLoader(page, page.install('nl', NL)) }
+    return { page, loader: createLoader(page, page.install('nl', NL), filename) }
   }
+
+  test(`${bundler}: encoded chunk paths with a deployment query wait on first and repeated imports`, async () => {
+    const { page, loader } = open((chunk) => '/_next/' + encodeURI(chunkFile(chunk)) + '?dpl=build')
+    const chunk = 'app/[locale]/lazy'
+    const first = loader.load(chunk)
+    loader.execute(chunk, ['abc'])
+    assert.equal(await settlement(first), false)
+    page.serve(page.appended[0], table(NL, 'abc', ['Hallo']))
+    await first
+    page.switchLocale('en', EN)
+    const again = loader.load(chunk)
+    assert.equal(await settlement(again), false)
+    page.serve(page.appended[1], table(EN, 'abc', ['Hello']))
+    await again
+    assert.equal(read(page.ctx), 'Hello')
+  })
 
   test(`${bundler}: a dynamic import resolves once the table of its chunk arrived, also when requested twice`, async () => {
     const { page, loader } = open()
