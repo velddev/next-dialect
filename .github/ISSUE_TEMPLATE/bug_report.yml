@@ -64,6 +64,6 @@ body:
     attributes:
       label: Versions
       description: next-dialect, next, react, node — `npx envinfo --system --npmPackages next,next-dialect,react` covers it.
-      placeholder: next-dialect 0.2.0, next 16.4.6, react 19.0.0, node 22.11.0
+      placeholder: next-dialect 0.3.0, next 16.4.6, react 19.0.0, node 22.11.0
     validations:
       required: true
