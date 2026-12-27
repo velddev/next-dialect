@@ -11,7 +11,7 @@ Measured against a no-i18n build of the same app, the total i18n cost is
 npm install next-dialect
 ```
 
-Requires Next 16 or newer on the App Router, and React 19.
+Requires Next 16.1 or a later 16.x release on the App Router, and React 19.
 
 ## The entire API
 
