@@ -18,7 +18,6 @@ export const TRAILING_SLASH_SITE = {
   name: 'trailingSlash',
   folder: 'trailing-slash/out',
   mount: '',
-  portVariable: 'E2E_TRAILING_SLASH_PORT',
   notFoundLookup: 'nearest-404',
 }
 

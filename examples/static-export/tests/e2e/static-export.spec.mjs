@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { hydrated } from '../../../shared/hydrated.mjs'
-import { ROOT_404_SITES, SITES, TRAILING_SLASH_SITE } from '../sites.mjs'
+import { ROOT_404_SITES, serveSite, SITES, TRAILING_SLASH_SITE } from '../sites.mjs'
 import { localeNavigationTests } from '../../../next16-url/tests/locale-navigation.mjs'
 
 const TABLE = /\/_next\/static\/dialect\/(en|nl)\.[0-9a-f]+(?:\/[0-9a-f]+)?\.js$/
@@ -56,7 +56,10 @@ const siteUrl = ({ mount, portVariable }) => `http://localhost:${process.env[por
 
 async function leavesNotFoundPageInItsLanguage(page, { url, landsOn = url, locale, shopUrl, navigatesInPlace = false }) {
   const { problems, tableLocales, tablesHolding } = track(page, url)
-  const response = await page.goto(url, { waitUntil: 'commit' })
+  const [response] = await Promise.all([
+    page.waitForResponse((candidate) => candidate.url() === url),
+    page.goto(url, { waitUntil: 'commit' }),
+  ])
   expect(response.status()).toBe(404)
   await expect(page).toHaveURL(landsOn)
   await expect(page.locator('html')).toHaveAttribute('lang', locale)
@@ -108,8 +111,14 @@ for (const site of ROOT_404_SITES) {
 }
 
 test.describe(TRAILING_SLASH_SITE.name, () => {
+  let server
+  test.beforeAll(async () => {
+    server = await serveSite(TRAILING_SLASH_SITE)
+  })
+  test.afterAll(() => server?.stop())
+
   test('a missing nl address opens the nl not-found page and leads on in nl', async ({ page }) => {
-    const nl = siteUrl(TRAILING_SLASH_SITE) + '/nl'
+    const nl = server.url + '/nl'
     await leavesNotFoundPageInItsLanguage(page, {
       url: nl + '/missing/',
       landsOn: new RegExp(`^${nl}/404/?$`),
@@ -120,7 +129,7 @@ test.describe(TRAILING_SLASH_SITE.name, () => {
   })
 
   test('a missing address outside every locale shows the default language and leads on in it', async ({ page }) => {
-    const url = siteUrl(TRAILING_SLASH_SITE)
+    const { url } = server
     await leavesNotFoundPageInItsLanguage(page, { url: url + '/missing/', locale: 'en', shopUrl: url + '/en/shop/' })
   })
 })
