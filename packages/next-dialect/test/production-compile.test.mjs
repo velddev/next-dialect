@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -7,7 +8,8 @@ import { withDialect } from '../src/config.mjs'
 import catalogs from '../src/compiler/catalog.cjs'
 import icu from '../src/compiler/icu.cjs'
 import literals from '../src/compiler/token-literals.cjs'
-import { hasTokens } from '../src/compiler/tokens.cjs'
+import { chunkForLocale } from '../src/chunk-name.mjs'
+import { hasTokens, replaceTokens } from '../src/compiler/tokens.cjs'
 import { scratchParent } from './scratch.mjs'
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures')
@@ -356,7 +358,7 @@ test('the time zone check parses only messages that can hold a date or time', as
 test('the time zone check visits a translated date even when the default has no dates', async (t) => {
   const lines = warnings(t)
   const messages = savedMessages(t, 'translated-date-', {
-    en: { opened: 'Open' },
+    en: { plain: 'Text', opened: 'Open' },
     nl: { opened: 'Open sinds {at, date}' },
   })
   const analyze = t.mock.method(icu, 'analyze')
@@ -392,10 +394,75 @@ test('the checks after compiling load each catalog once and share it', async (t)
   const messages = path.join(compiledDist(t), 'messages')
   fs.mkdirSync(messages)
   const locales = ['en', 'nl', 'de', 'fr']
-  for (const locale of locales) fs.writeFileSync(path.join(messages, locale + '.json'), '{"hi":"Hi"}')
+  for (const locale of locales) fs.writeFileSync(path.join(messages, locale + '.json'), '{"plain":"Hi"}')
   const load = t.mock.method(catalogs, 'loadLocale')
   const loadResolved = t.mock.method(catalogs, 'loadResolved')
   await runHook(t, withDialect({}, { ...dialect('cookie'), locales, messages, timeZone: 'UTC' }), compiledDist(t))
   assert.deepEqual(load.mock.calls.map((call) => call.arguments[1]), locales)
   assert.equal(loadResolved.mock.callCount(), 0)
+})
+
+for (const mode of ['cookie', 'url']) {
+  test(`${mode} rejects a custom name before rewriting unrelated code`, async (t) => {
+    const distDir = compiledDist(t)
+    fs.writeFileSync(path.join(distDir, 'static/chunks/dashboard.js'), TOKENIZED)
+    fs.writeFileSync(path.join(distDir, 'static/chunks/shared.js'), 'const dashboard = 1')
+    const before = snapshot(distDir)
+    await assert.rejects(runHook(t, withDialect({ distDir }, dialect(mode)), distDir), /dashboard\.js: .*include a content hash/)
+    assert.deepEqual(snapshot(distDir), before)
+  })
+
+  test(`${mode} keeps its catalog pattern and time zone after another configuration`, async (t) => {
+    const distDir = tracedDist(t, [PAGE_TRACE])
+    const messages = savedMessages(t, 'custom-', { 'app-en': { plain: '{at, date}' }, 'app-nl': {} })
+    const integrity = 'server/subresource-integrity-manifest.json'
+    fs.writeFileSync(path.join(distDir, integrity), JSON.stringify({ [CHUNK]: 'sha256-old' }))
+    const config = withDialect({ distDir }, {
+      ...dialect(mode), messages, messagesPattern: 'app-{locale}.json', timeZone: 'UTC',
+    })
+    withDialect({}, { ...dialect(mode), timeZone: 'Europe/Amsterdam' })
+    await runHook(t, config, distDir)
+    assert.deepEqual(tracedFiles(distDir, PAGE_TRACE).slice(0, 2), ['app-en', 'app-nl'].map((name) => path.join(messages, name + '.json')))
+    const files = snapshot(distDir)
+    if (mode === 'url') {
+      const tables = Object.entries(files).filter(([file]) => file.startsWith('static/') && file.endsWith('.js'))
+      assert.ok(tables.some(([, content]) => content.includes('UTC')))
+      assert.ok(tables.every(([, content]) => !content.includes('Europe/Amsterdam')))
+    } else {
+      const digest = JSON.parse(files[integrity])[CHUNK.replace('.js', '~nl.js')]
+      const { out } = replaceTokens(TOKENIZED, { catalog: { plain: '{at, date}' }, locale: 'nl', timeZone: 'UTC' })
+      assert.match(out, /UTC/)
+      assert.equal(digest, 'sha256-' + createHash('sha256').update(out).digest('base64'))
+    }
+  })
+}
+
+test('cookie rejects unknown tokens before marking any chunk', async (t) => {
+  const distDir = compiledDist(t)
+  fs.writeFileSync(path.join(distDir, 'static/chunks/73f4ece36f61b1be.js'), TOKENIZED.replace('plain', 'missing.key'))
+  const before = snapshot(distDir)
+  await assert.rejects(runHook(t, withDialect({}, dialect('cookie')), distDir), /en chunks\/73f4ece36f61b1be.js: unknown message key "missing.key"/)
+  assert.deepEqual(snapshot(distDir), before)
+})
+
+test('cookie preserves tildes in webpack names when marking and switching locales', async (t) => {
+  const distDir = compiledDist(t)
+  const name = 'vendors~common-1234567890abcdef'
+  fs.writeFileSync(path.join(distDir, `static/chunks/${name}.js`), TOKENIZED.replace('plain', 'onlyInEn'))
+  await runHook(t, withDialect({}, dialect('cookie')), distDir)
+  assert.equal(snapshot(distDir)[`static/chunks/${name}~locale.js`], TOKENIZED.replace('plain', 'onlyInEn'))
+  assert.equal(chunkForLocale(name + '.js', 'nl'), name + '.js')
+  assert.equal(chunkForLocale(name + '~fr.js', 'nl'), name + '~fr.js')
+  assert.equal(chunkForLocale(name + '~en.js?v=1', 'nl'), name + '~nl.js?v=1')
+})
+
+test('URL tables leave dates without a time zone when only the next config sets one', async (t) => {
+  const distDir = compiledDist(t)
+  const messages = savedMessages(t, 'date-', { en: { plain: '{at, date}' }, nl: {} })
+  const config = withDialect({ distDir }, { ...dialect('url'), messages })
+  withDialect({}, { ...dialect('url'), timeZone: 'Europe/Amsterdam' })
+  const lines = warnings(t)
+  await runHook(t, config, distDir)
+  assert.equal(lines().length, 1)
+  assert.doesNotMatch(Object.values(snapshot(distDir)).join('\n'), /Europe\/Amsterdam/)
 })

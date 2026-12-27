@@ -4,8 +4,10 @@ import { chunkForLocale } from '../chunk-name.mjs'
 const RELOAD_WAIT_MS = 5000
 let documentLocale
 
+const chunkLocales = (process.env.DIALECT_CHUNK_LOCALES || '').split(',')
+
 const inDocumentLocale = (chunk) =>
-  typeof chunk === 'string' ? chunkForLocale(chunk, documentLocale) : { ...chunk, path: chunkForLocale(chunk.path, documentLocale) }
+  typeof chunk === 'string' ? chunkForLocale(chunk, documentLocale, chunkLocales) : { ...chunk, path: chunkForLocale(chunk.path, documentLocale, chunkLocales) }
 
 function mapFirstArgument(loader, method) {
   const load = loader[method]

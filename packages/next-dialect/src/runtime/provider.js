@@ -12,7 +12,7 @@ export default function DialectProvider({ locale, messages, base, notFoundDigest
     throw Object.assign(new Error(notFoundDigest), { digest: notFoundDigest })
   }
   if (typeof window !== 'undefined') {
-    __setClientState(locale, messages)
+    if (!process.env.DIALECT_URL_TABLES || !base) __setClientState(locale, messages)
     if (process.env.DIALECT_URL_TABLES) useUrlTables(locale, base)
     else if (process.env.NODE_ENV === 'production') useDocumentLocale(locale)
   }

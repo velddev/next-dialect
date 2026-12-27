@@ -31,6 +31,7 @@ for (const { name, base } of TARGETS) {
     test('nl: hydrates, cycles status, compile-time fallback appears', { tag: '@cross-browser' }, async ({ page }) => {
       const errors = trackConsole(page)
       await page.goto(base + '/nl/')
+      await expectDutchHome(page)
       await expect(page.getByTestId('status-template')).toHaveText('Actief')
       await expect(page.getByTestId('status-dynamic')).toHaveText('Actief')
       await page.getByRole('button', { name: 'Wissel status' }).click()

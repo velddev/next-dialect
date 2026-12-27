@@ -178,6 +178,11 @@ await test('bundler split: browser chunks carry tokens, server chunks carry text
   const client = scriptsIn('.next/static/chunks')
   const tokenized = client.filter((f) => COMPILED_TOKEN.test(read(f)))
   assert.ok(tokenized.length > 0, 'no browser chunk carries a compile-time token')
+  if (client.some((file) => path.basename(file).startsWith('webpack-'))) {
+    const lazy = tokenized.find((file) => read(file).includes('lazy.title'))
+    assert.ok(lazy, 'no webpack chunk carries the lazy title')
+    assert.match(path.basename(lazy), /^vendors~common[.-][0-9a-f]{16}~locale\.js$/)
+  }
   for (const f of client) {
     assert.ok(!read(f).includes('Cycle status'), `message text in browser chunk ${f}`)
   }
@@ -236,6 +241,7 @@ console.log('\nstatic server (plain files from out/)')
 await test('pages render locale strings', async () => {
   const en = await get(STATIC + '/en')
   const nl = await get(STATIC + '/nl')
+  assert.match(nl.body, /data-testid="greeting">Hallo, Ada!<\/p>/)
   assert.ok(en.body.includes('Ship every locale'))
   assert.ok(nl.body.includes('Lever elke taal'))
   assert.ok(!TOKEN_LEAK.test(en.body) && !TOKEN_LEAK.test(nl.body))

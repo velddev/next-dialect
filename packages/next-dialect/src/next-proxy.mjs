@@ -225,7 +225,7 @@ export function createDialectProxy(options = {}) {
     if (asset !== null) {
       const requested = decodePath(asset)
       if (requested === null) return new Response(null, { status: 400 })
-      const named = localeOfChunk(requested)
+      const named = localeOfChunk(requested, locales)
       const inUrl = locales.includes(named) ? named : null
       const rel = inUrl ? chunkForAnyLocale(requested) : requested
       // A chunk with no messages in it is the same file for every locale;

@@ -28,8 +28,8 @@ function addToTrace(traceFile, files) {
   fs.writeFileSync(traceFile, JSON.stringify({ ...trace, files: [...trace.files, ...missing] }))
 }
 
-export function traceRuntimeFiles({ distDir, messages, locales, defaultLocale, withStaticFiles }) {
-  const read = [...new Set([defaultLocale, ...locales])].map((locale) => catalogs.localeFile(messages, locale))
+export function traceRuntimeFiles({ distDir, messages, messagesPattern, locales, defaultLocale, withStaticFiles }) {
+  const read = [...new Set([defaultLocale, ...locales])].map((locale) => catalogs.localeFile(messages, locale, messagesPattern))
   if (fs.existsSync(manifestPath(distDir))) read.push(manifestPath(distDir))
   const traces = serverTraces(distDir)
   for (const trace of traces) addToTrace(trace, read)
