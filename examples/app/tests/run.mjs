@@ -236,6 +236,7 @@ console.log('\nstatic server (plain files from out/)')
 await test('pages render locale strings', async () => {
   const en = await get(STATIC + '/en')
   const nl = await get(STATIC + '/nl')
+  assert.match(nl.body, /data-testid="greeting">Hallo, Ada!<\/p>/)
   assert.ok(en.body.includes('Ship every locale'))
   assert.ok(nl.body.includes('Lever elke taal'))
   assert.ok(!TOKEN_LEAK.test(en.body) && !TOKEN_LEAK.test(nl.body))

@@ -72,12 +72,22 @@ test('plain messages still evaluate params once, after the key', () => {
   assert.deepEqual(run(IMPORT + source, 'en'), ['Active', 2])
 })
 
-test('a runtime prefix runs after the key and params', () => {
-  const source = "let i = 0; export const out = t.dynamic((++i, 'home.greeting'), { name: ++i }, (++i, 'home.'))"
-  const translate = createTranslator(JSON.stringify(SETTINGS))
-  let i = 0
-  const expected = translate.dynamic((++i, 'home.greeting'), { name: ++i }, (++i, 'home.'))
-  assert.equal(run(IMPORT + source, 'en'), expected)
+test('production client builds reject runtime prefixes instead of inlining the catalog', () => {
+  for (const [setup, prefix] of [
+    ['', "(++i, 'home.')"],
+    ['', 'undefined'],
+    ['', '`${area}.status.`'],
+    ["let area = 'home.'", 'area'],
+    ["import area from './area'", 'area'],
+    ["const area = getArea()", 'area'],
+    ["const { area } = 'home.'", 'area'],
+    ["const area = 'home.'; function render(area) { return t.dynamic(key, {}, area) }", "'home.'"],
+  ]) {
+    const source = IMPORT + setup + '\nexport const out = t.dynamic(key, {}, ' + prefix + ')'
+    assert.throws(() => compile(source), /t.dynamic needs a string literal.*Omit the prefix to inline the whole catalog/)
+    assert.doesNotThrow(() => compile(source, { isProduction: false }))
+    assert.doesNotThrow(() => compile(source, { isServer: true }))
+  }
 })
 
 test('a local binding cannot intercept an imported formatter', () => {
@@ -380,14 +390,15 @@ test('t.dynamic outside its prefix renders the key, as the compiled browser code
   assert.equal(translate.dynamic('other.key', undefined, 'home.'), 'other.key')
 })
 
-test('t.dynamic keeps to its prefix in compiled code, also when the prefix is only known at runtime', () => {
-  const dynamic = (key, prefix) =>
-    run(`${IMPORT}const area = 'home'\nconst key = ${JSON.stringify(key)}\nexport const out = t.dynamic(key, undefined, ${prefix})`)
-  for (const prefix of ["'home.status.'", '`${area}.status.`']) {
-    assert.equal(dynamic('home.status.closed', prefix), 'Closed', prefix)
-    assert.equal(dynamic('home.title', prefix), 'home.title', prefix)
+test('t.dynamic only emits keys under a readable prefix', () => {
+  for (const prefix of ["'home.status.'", '`home.status.`', 'area', 'status', "'home.status.' as const"]) {
+    const source = IMPORT + "const area = 'home.status.' as const\nconst status = `home.status.` as const\n" +
+      'export const out = ["home.status.closed", "home.title"].map(key => t.dynamic(key, undefined, ' + prefix + '))'
+    const code = compile(source)
+    assert.doesNotMatch(code, /home\.greeting/)
+    assert.deepEqual(run(source), ['Closed', 'home.title'], prefix)
   }
-  assert.equal(dynamic('home.title', 'undefined'), 'Welkom')
+  assert.equal(run(IMPORT + "export const out = t.dynamic('home.title', {})"), 'Welkom')
 })
 
 test('compiled t.dynamic and mixed template keys show text that reads as a JSON array as written', (t) => {
@@ -484,4 +495,58 @@ test('unknown literal keys use the same diagnostic for built-in names', () => {
   for (const key of ['constructor', 'toString', '__proto__']) {
     assert.throws(() => compile(IMPORT + `t('${key}')`), /Unknown message key/)
   }
+})
+
+for (const [form, source, reference] of [
+  ['default from another module', "export { default, generateStaticParams, generateMetadata } from './shared'", /default as (_default\w*)/],
+  ['named from another module', "export { Layout as default, generateStaticParams, generateMetadata } from './shared'", /Layout as (_default\w*)/],
+  ['local', "export { Layout as default }\nconst Layout = () => null\nexport { generateStaticParams, generateMetadata } from './shared'", /const (Layout) =/],
+]) {
+  for (const [entry, bind] of [['layout', 'bind'], ['page', 'bindPage'], ['template', 'boundLocale']]) {
+    test(`server ${entry} binds a default exported by specifier: ${form}`, () => {
+      const options = { isServer: true, filename: `/repo/app/[locale]/${entry}.tsx` }
+      const code = compile(source, options)
+      assert.match(code, /export default async function DialectLocaleEntry/)
+      assert.ok(code.includes('.' + bind + '('))
+      assert.match(code, reference)
+      assert.ok(code.includes('.el(' + code.match(reference)[1] + ','))
+      assert.equal(code.includes('next-dialect/provider'), entry === 'layout')
+      assert.match(code, /\.staticParams\(/)
+      assert.match(code, entry === 'page' ? /\.bindPageMetadata\(/ : /\.bindMetadata\(/)
+    })
+  }
+}
+
+test('type-only default and static params specifiers are preserved', () => {
+  const options = { isServer: true, filename: '/repo/app/[locale]/layout.tsx' }
+  for (const source of ["export type { Layout as default } from './shared'", "export { type Layout as default } from './shared'"]) {
+    const code = compile(source, options)
+    assert.match(code, /Layout as default/)
+    assert.doesNotMatch(code, /DialectLocaleEntry|next-dialect\/provider/)
+  }
+  const type = compile('export default interface Layout {}', options)
+  assert.match(type, /export default interface Layout/)
+  assert.doesNotMatch(type, /DialectLocaleEntry|next-dialect\/provider/)
+  const code = compile("export { default, type generateStaticParams, type metadata } from './shared'", options)
+  assert.match(code, /DialectLocaleEntry/)
+  assert.match(code, /type generateStaticParams, type metadata/)
+  assert.doesNotMatch(code, /\.staticParams\(/)
+})
+
+test('a client page with a re-export gets the same page binding as a declared default', () => {
+  const options = { isServer: true, filename: '/repo/app/[locale]/page.tsx' }
+  for (const source of ["export default function Page() { return null }", "export { default } from './page-content'"]) {
+    const code = compile("'use client'\n" + source, options)
+    assert.match(code, /^'use client'/)
+    assert.match(code, /\.bindPage\(/)
+    assert.doesNotMatch(code, /next-dialect\/provider|generateMetadata/)
+  }
+})
+
+test('a local default remains visible inside the wrapper even when named props', () => {
+  const code = compile('const props = () => null; export { props as default }', {
+    isServer: true,
+    filename: '/repo/app/[locale]/page.tsx',
+  })
+  assert.match(code, /\.el\(props, _props\)/)
 })

@@ -130,35 +130,36 @@ function mayNeedTransform(source, filename, settings) {
 
 const isClientModule = (programPath) => programPath.node.directives.some((d) => d.value.value === 'use client')
 
-function takeMetadataExports(t, programPath, taking) {
+function takeExports(t, programPath, taking) {
   const taken = []
   for (const statement of programPath.get('body')) {
     if (!statement.isExportNamedDeclaration() || statement.node.exportKind === 'type') continue
     const { declaration, specifiers, source } = statement.node
     if (t.isFunctionDeclaration(declaration) || t.isVariableDeclaration(declaration)) {
       const names = Object.keys(t.getBindingIdentifiers(declaration, false, true))
-      const metadata = names.filter((name) => taking.includes(name))
-      if (!metadata.length) continue
-      const others = names.filter((name) => !metadata.includes(name))
+      const selected = names.filter((name) => taking.includes(name))
+      if (!selected.length) continue
+      const others = names.filter((name) => !selected.includes(name))
       const exportOf = (name) => t.exportSpecifier(t.identifier(name), t.identifier(name))
-      taken.push(...metadata.map((name) => ({ exported: name, local: t.identifier(name) })))
+      taken.push(...selected.map((name) => ({ exported: name, local: t.identifier(name) })))
       statement.replaceWithMultiple([
         declaration,
         ...(others.length ? [t.exportNamedDeclaration(null, others.map(exportOf))] : []),
       ])
       continue
     }
-    const isMetadata = (s) =>
-      t.isExportSpecifier(s) && s.exportKind !== 'type' && taking.includes(s.exported.name)
-    const metadata = specifiers.filter(isMetadata)
-    if (!metadata.length) continue
+    const matches = (s) =>
+      t.isExportSpecifier(s) && s.exportKind !== 'type' && taking.includes(s.exported.name ?? s.exported.value)
+    const selected = specifiers.filter(matches)
+    if (!selected.length) continue
     const imported = []
-    for (const { local, exported } of metadata) {
-      const id = source ? programPath.scope.generateUidIdentifier(exported.name) : local
+    for (const { local, exported } of selected) {
+      const name = exported.name ?? exported.value
+      const id = source ? programPath.scope.generateUidIdentifier(name) : local
       if (source) imported.push(t.importSpecifier(id, local))
-      taken.push({ exported: exported.name, local: id })
+      taken.push({ exported: name, local: id })
     }
-    const kept = specifiers.filter((s) => !isMetadata(s))
+    const kept = specifiers.filter((s) => !matches(s))
     statement.replaceWithMultiple([
       ...(imported.length ? [t.importDeclaration(imported, t.cloneNode(source))] : []),
       ...(kept.length ? [t.exportNamedDeclaration(null, kept, source)] : []),
@@ -227,8 +228,8 @@ function createDialectTransform(api, options = {}) {
                 t.importDeclaration([t.importNamespaceSpecifier(t.cloneNode(ns))], t.stringLiteral(PKG + '/internal'))
               )
 
-            const mayReexportMetadata = programPath.get('body').some((p) => p.isExportAllDeclaration() && !p.node.exported)
-            const taken = takeMetadataExports(t, programPath, isLayout || isPage ? REPLACEABLE_METADATA_EXPORTS : METADATA_EXPORTS)
+            const mayReexportMetadata = programPath.get('body').some((p) => p.isExportAllDeclaration() && p.node.exportKind !== 'type' && !p.node.exported)
+            const taken = takeExports(t, programPath, isLayout || isPage ? REPLACEABLE_METADATA_EXPORTS : METADATA_EXPORTS)
             const metadataExports = taken.map(({ exported, local }) =>
               exported === 'metadata'
                 ? { exported: 'generateMetadata', local: t.arrowFunctionExpression([], local) }
@@ -252,29 +253,34 @@ function createDialectTransform(api, options = {}) {
               ])
             }
 
-            const exportPath =
-              SEGMENT_ENTRIES.split('|').includes(m[1]) &&
-              programPath.get('body').find((p) => p.isExportDefaultDeclaration())
-            if (!exportPath) {
+            const segment = SEGMENT_ENTRIES.split('|').includes(m[1])
+            const exportPath = segment && programPath.get('body').find(
+              (p) => p.isExportDefaultDeclaration() && !t.isTSInterfaceDeclaration(p.node.declaration)
+            )
+            let orig
+            if (exportPath) {
+              const decl = exportPath.node.declaration
+              const expr = t.isFunctionDeclaration(decl) || t.isClassDeclaration(decl) ? t.toExpression(decl) : decl
+              orig = programPath.scope.generateUidIdentifier('DialectOrigEntry')
+              exportPath.replaceWith(t.variableDeclaration('const', [t.variableDeclarator(orig, expr)]))
+            } else if (segment) {
+              orig = takeExports(t, programPath, ['default'])[0]?.local
+            }
+            if (!orig) {
               if (metadataExports.length) importInternal()
               return
             }
 
-            const decl = exportPath.node.declaration
-            const origExpr =
-              t.isFunctionDeclaration(decl) || t.isClassDeclaration(decl)
-                ? t.toExpression(decl)
-                : decl
-
-            const orig = programPath.scope.generateUidIdentifier('DialectOrigEntry')
-            const props = t.identifier('props')
-            const p = t.identifier('__dialect_params')
-            const loc = t.identifier('__dialect_locale')
+            const entryIdentifier = (name) =>
+              programPath.scope.hasBinding(name) ? programPath.scope.generateUidIdentifier(name) : t.identifier(name)
+            const props = entryIdentifier('props')
+            const p = entryIdentifier('__dialect_params')
+            const loc = entryIdentifier('__dialect_locale')
             const localeParam = () => t.memberExpression(t.cloneNode(p), t.stringLiteral(param), true)
 
             const wrapper = t.exportDefaultDeclaration(
               t.functionDeclaration(
-                t.identifier('DialectLocaleEntry'),
+                entryIdentifier('DialectLocaleEntry'),
                 [props],
                 t.blockStatement([
                   ...(m[1] === 'template'
@@ -350,11 +356,11 @@ function createDialectTransform(api, options = {}) {
               )
             )
 
-            exportPath.replaceWithMultiple([
-              t.variableDeclaration('const', [t.variableDeclarator(orig, origExpr)]),
-              wrapper,
-            ])
-            if (isLocaleSegmentRoot(file, param)) checkStaticParams(t, programPath, ns, param)
+            programPath.pushContainer('body', wrapper)
+            if (isLocaleSegmentRoot(file, param)) {
+              const [generate] = takeExports(t, programPath, ['generateStaticParams'])
+              if (generate) checkStaticParams(t, programPath, ns, param, generate.local)
+            }
             if (isLayout) importProvider()
             importInternal()
           },
@@ -424,16 +430,29 @@ function createDialectTransform(api, options = {}) {
     return t.callExpression(icu, [lookup, params, t.stringLiteral(LOCALE_TOK)])
   }
 
-  function formatWithinPrefix(callPath, state, table, icu) {
-    const key = t.identifier('key')
-    const prefix = t.identifier('prefix')
-    const params = t.identifier('params')
-    const startsWith = t.memberExpression(t.callExpression(t.identifier('String'), [key]), t.identifier('startsWith'))
-    const bounded = t.conditionalExpression(t.callExpression(startsWith, [prefix]), table, tokenObject(callPath, [], 0, 0))
-    const parameters = [key, params, t.assignmentPattern(prefix, t.stringLiteral(''))]
-    const lookup = lookupOrKey(callPath, state, bounded, key)
-    const format = formatDynamic(icu, lookup, params)
-    return t.callExpression(t.arrowFunctionExpression(parameters, format), callPath.node.arguments)
+  function literalString(node) {
+    if (t.isStringLiteral(node)) return node.value
+    if (t.isTemplateLiteral(node) && !node.expressions.length) return node.quasis[0].value.cooked
+  }
+
+  function dynamicPrefix(argument) {
+    let value = translatorRefs.uncast(argument)
+    if (value.isIdentifier()) {
+      const binding = value.scope.getBinding(value.node.name)
+      if (
+        binding?.kind === 'const' && binding.constant &&
+        binding.path.isVariableDeclarator() && t.isIdentifier(binding.path.node.id)
+      ) {
+        value = translatorRefs.uncast(binding.path.get('init'))
+      }
+    }
+    const prefix = literalString(value.node)
+    if (prefix === undefined) {
+      throw argument.buildCodeFrameError(
+        '[next-dialect] t.dynamic needs a string literal, a template without expressions, or a same-file const holding one of those as its prefix. Omit the prefix to inline the whole catalog on purpose.'
+      )
+    }
+    return prefix
   }
 
   function replaceExpression(path, replacement) {
@@ -463,8 +482,8 @@ function createDialectTransform(api, options = {}) {
       )
     }
 
-    if (t.isStringLiteral(keyArg) || (t.isTemplateLiteral(keyArg) && !keyArg.expressions.length)) {
-      const key = t.isStringLiteral(keyArg) ? keyArg.value : keyArg.quasis[0].value.cooked
+    const key = literalString(keyArg)
+    if (key !== undefined) {
       assertKnown(callPath, key)
       return { expr: messageToken(callPath, key), kinds: [kindInAnyLocale(key, catalog, settings)] }
     }
@@ -599,8 +618,7 @@ function createDialectTransform(api, options = {}) {
         // t.dynamic: the documented escape hatch. Bounded by an optional
         // static prefix, otherwise the whole catalog lands in this chunk.
         if (mode === 'dynamic') {
-          const prefixArg = node.arguments[2]
-          const prefix = t.isStringLiteral(prefixArg) ? prefixArg.value : ''
+          const prefix = node.arguments.length === 3 ? dynamicPrefix(callPath.get('arguments.2')) : ''
           const entries = Object.keys(catalog).filter((k) => k.startsWith(prefix))
           if (entries.length === 0) {
             throw callPath.buildCodeFrameError(
@@ -619,14 +637,8 @@ function createDialectTransform(api, options = {}) {
           }
           // Keys stay full so callers pass the same key they would to t().
           const table = tokenObject(callPath, entries, 0, 0)
-          const prefixAtRuntime = prefixArg && !t.isStringLiteral(prefixArg)
           const icu = ensureImport(callPath, state, '__icu', '__dialect_icu', PKG + '/format')
-          replaceExpression(
-            callPath,
-            prefixAtRuntime
-              ? formatWithinPrefix(callPath, state, table, icu)
-              : formatDynamic(icu, lookupOrKey(callPath, state, table, keyPath.node), params)
-          )
+          replaceExpression(callPath, formatDynamic(icu, lookupOrKey(callPath, state, table, keyPath.node), params))
           return
         }
 
