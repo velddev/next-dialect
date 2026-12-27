@@ -92,6 +92,12 @@ async function checkSite(site) {
     }
   })
 
+  await test(label('only the root 404 page carries the script that opens the page of another language'), () => {
+    const carriers = files.filter((rel) => read(rel).includes('openNotFoundPageOfAddress'))
+    assert.ok(carriers.includes('404.html'))
+    for (const rel of carriers) assert.match(rel, /^(404|_not-found)\.(html|txt)$|^_not-found\//)
+  })
+
   await test(label('a page loads rich-text and ICU code only when one of its messages needs it'), () => {
     const runtimeOf = (page) => runtimePartsIn(chunkPathsIn(read(page)).map((chunk) => read('_next/' + chunk)).join('\n'))
     assert.deepEqual(runtimeOf('en/plain.html'), ['urlTables'])
@@ -202,7 +208,7 @@ async function checkSite(site) {
 async function checkRoot404Site(site) {
   const server = await serveSite(site)
   try {
-    await test(`${site.name}: every missing address gets the whole page in the default language`, async () => {
+    await test(`${site.name}: without scripts every missing address gets the whole page in the default language`, async () => {
       for (const url of ['/missing', '/en/missing', '/nl/missing']) await assertMissing(server, site.mount + url, DEFAULT_LOCALE)
     })
   } finally {

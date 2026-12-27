@@ -5,8 +5,9 @@
   "scripts": {
     "build": "next build",
     "build:prefixed": "cross-env EXPORT_BASE_PATH=/docs EXPORT_DIST_DIR=dist next build",
-    "test": "node ../shared/steps.mjs build build:prefixed test:http test:e2e test:missing-locale",
-    "test:webpack": "node ../shared/steps.mjs \"build -- --webpack\" \"build:prefixed -- --webpack\" test:http test:e2e \"test:missing-locale -- --webpack\"",
+    "build:trailing-slash": "cross-env EXPORT_TRAILING_SLASH=1 EXPORT_DIST_DIR=trailing-slash/out next build",
+    "test": "node ../shared/steps.mjs build build:prefixed build:trailing-slash test:http test:e2e test:missing-locale",
+    "test:webpack": "node ../shared/steps.mjs \"build -- --webpack\" \"build:prefixed -- --webpack\" \"build:trailing-slash -- --webpack\" test:http test:e2e \"test:missing-locale -- --webpack\"",
     "test:http": "node tests/http.mjs",
     "test:e2e": "playwright test",
     "test:missing-locale": "node tests/missing-locale.mjs"
