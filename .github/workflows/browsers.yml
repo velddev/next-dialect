@@ -48,6 +48,7 @@ jobs:
           npm run build:ssr --if-present
           npm run build:standalone --if-present
           npm run build:prefixed --if-present
+          npm run build:trailing-slash --if-present
       - run: npm run test:e2e -- --browser=all --grep @cross-browser
         if: matrix.suite == 'navigation'
         working-directory: examples/${{ matrix.example }}
