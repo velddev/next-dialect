@@ -125,8 +125,7 @@ function compileMessage(msg, locale, timeZone = process.env.DIALECT_TIME_ZONE) {
 
 // kind: 'static' (pure text) | 'params' (only simple {arg}) | 'icu'
 // (plural/select/number/date/time/tag — needs the AST evaluator)
-function analyze(msg, locale) {
-  const timeZone = process.env.DIALECT_TIME_ZONE
+function analyze(msg, locale, timeZone = process.env.DIALECT_TIME_ZONE) {
   const id = [locale, timeZone, msg].join('\0')
   if (!cache.has(id)) cache.set(id, compileMessage(msg, locale, timeZone))
   return cache.get(id)

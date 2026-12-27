@@ -1,17 +1,30 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { ANY_LOCALE, chunkForLocale, localeOfChunk } from './chunk-name.mjs'
+import { ANY_LOCALE, chunkForLocale } from './chunk-name.mjs'
 import catalogs from './compiler/catalog.cjs'
 import tokens from './compiler/tokens.cjs'
-import { renameFiles, replaceReferences, versionedName } from './url-locale-build.mjs'
+import { missingHash, renameFiles, replaceReferences, versionedName } from './url-locale-build.mjs'
 import { tokenizedChunks } from './url-locale.mjs'
 
-export function markLocalizedChunks(distDir) {
-  const unmarked = tokenizedChunks(distDir).filter(({ rel }) => rel.endsWith('.js') && !localeOfChunk(rel))
-  const names = unmarked.map(({ rel, content }) => versionedName(rel, content)?.token).filter(Boolean)
-  if (!names.length) return
-  const marked = new Map(names.map((name) => [name, name + ANY_LOCALE]))
+export function markLocalizedChunks(distDir, checked, { locales, defaultLocale }) {
+  const marked = new Map()
+  const errors = []
+  const base = checked.get(defaultLocale)
+  for (const { rel, content } of tokenizedChunks(distDir)) {
+    for (const key of tokens.tokenKeys(content)) {
+      if (key === tokens.LOCALE_KEY || Object.hasOwn(base, key)) continue
+      for (const locale of locales) {
+        if (!Object.hasOwn(checked.get(locale), key)) errors.push(`${locale} ${rel}: unknown message key "${key}"`)
+      }
+    }
+    if (!rel.endsWith('.js') || rel.endsWith(ANY_LOCALE + '.js')) continue
+    const name = versionedName(rel, content)
+    if (!name) errors.push(missingHash(rel))
+    else marked.set(name.token, name.token + ANY_LOCALE)
+  }
+  if (errors.length) throw new Error('[next-dialect] cookie locale build failed:\n  ' + errors.join('\n  '))
+  if (!marked.size) return
   renameFiles(distDir, marked)
   replaceReferences(distDir, marked)
 }
@@ -32,11 +45,11 @@ export function refreshChunkIntegrity(distDir, cookieSettings) {
     const source = cookieSettings && bytes.toString()
     const entries = {}
     if (source && tokens.hasTokens(source)) {
-      const { locales, messages, defaultLocale } = cookieSettings
-      resolved ??= locales.map((locale) => ({ locale, catalog: catalogs.loadResolved(messages, locale, defaultLocale) }))
+      const { locales, messages, messagesPattern, timeZone, defaultLocale } = cookieSettings
+      resolved ??= locales.map((locale) => ({ locale, catalog: catalogs.loadResolved(messages, locale, defaultLocale, messagesPattern) }))
       const variants = resolved.map(({ locale, catalog }) => {
-        const hash = digest(tokens.replaceTokens(source, { locale, catalog }).out)
-        if (file.endsWith(ANY_LOCALE + '.js')) entries[chunkForLocale(file, locale)] = hash
+        const hash = digest(tokens.replaceTokens(source, { locale, catalog, timeZone }).out)
+        if (file.endsWith(ANY_LOCALE + '.js')) entries[chunkForLocale(file, locale, locales)] = hash
         return hash
       })
       entries[file] = [...new Set(variants)].join(' ')

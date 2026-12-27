@@ -11,10 +11,10 @@ function listKeys(keys) {
   return keys.slice(0, REPORTED_KEYS).join(', ') + (keys.length > REPORTED_KEYS ? ', …' : '')
 }
 
-function loadCheckedCatalogs({ messages, locales, defaultLocale }) {
+function loadCheckedCatalogs({ messages, messagesPattern, locales, defaultLocale }) {
   const checked = new Map()
   for (const locale of new Set([defaultLocale, ...locales])) {
-    checked.set(locale, catalogs.assertNoSentinel(catalogs.loadLocale(messages, locale), locale))
+    checked.set(locale, catalogs.assertNoSentinel(catalogs.loadLocale(messages, locale, messagesPattern), locale))
   }
   return checked
 }
@@ -33,7 +33,7 @@ function warnAboutMachineTimeZone(checked, { locales, defaultLocale, timeZone })
     if (!checkFallbacks && (own === base || !mayFormatDates(own))) continue
     const resolved = own === base ? base : { ...base, ...own }
     for (const [key, message] of Object.entries(resolved)) {
-      if (MAY_FORMAT_DATE.test(message) && icu.analyze(message, locale).formatsDates) dated.add(key)
+      if (MAY_FORMAT_DATE.test(message) && icu.analyze(message, locale, timeZone).formatsDates) dated.add(key)
     }
   }
   if (!dated.size) return
@@ -88,7 +88,7 @@ export function productionCompileHook({ localeSource, standalone, runtimeDistDir
       assertRuntimeReadsDistDir(runtimeDistDir, metadata.distDir)
       await emitUrlLocale({ ...settings, distDir: metadata.distDir })
     } else {
-      markLocalizedChunks(metadata.distDir)
+      markLocalizedChunks(metadata.distDir, checked, settings)
     }
     refreshChunkIntegrity(metadata.distDir, localeSource === 'url' ? null : settings)
     if (!settings.staticExport) traceRuntimeFiles({ ...settings, distDir: metadata.distDir, withStaticFiles: standalone })

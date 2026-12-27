@@ -1284,3 +1284,22 @@ test('configured locales survive table serialization as own properties', (t) => 
     assert.deepEqual(Object.keys(JSON.parse(JSON.stringify(table))), locales)
   }
 })
+
+test('versionedName accepts both Turbopack hash formats and preserves webpack names with tildes', () => {
+  for (const [prefix, hash] of [
+    ['', '73f4ece36f61b1be'],
+    ['', '2whg2n5r_t_s1'],
+    ['', '3qfy96eoyh-ek'],
+    ['turbopack-', '2u1d16houkiyo'],
+    ['vendors~common-', '1234567890abcdef'],
+    ['196.', '697c73d66107be7a'],
+  ]) {
+    const { token, next, rel } = versionedName(`chunks/${prefix}${hash}.js`, 'one')
+    assert.equal(token, hash)
+    assert.equal(rel, `chunks/${prefix}${next}.js`)
+    assert.equal(next.length, hash.length)
+  }
+  for (const stem of ['dashboard', 'dashboardview', 'vendors~common', 'dashboard-12345678']) {
+    assert.equal(versionedName(`chunks/${stem}.js`, 'one'), null)
+  }
+})
