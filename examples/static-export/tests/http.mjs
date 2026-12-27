@@ -3,14 +3,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { chunkPathsIn, runtimePartsIn } from '../../shared/client-runtime.mjs'
-import { root, serveSite, SITES } from './sites.mjs'
+import { root, ROOT_404_SITES, serveSite, SITES } from './sites.mjs'
 
 const { hasTokens } = createRequire(import.meta.url)('../../../packages/next-dialect/src/compiler/tokens.cjs')
 const LOCALES = ['en', 'nl']
+const DEFAULT_LOCALE = 'en'
 const PAGES = ['', '/shop']
 const TEXT = {
-  en: { home: 'Hello, {name}!', lazy: 'Lazily loaded', shop: 'Shop counter', title: 'Ship every locale' },
-  nl: { home: 'Hallo, {name}!', lazy: 'Lazy geladen', shop: 'Winkeltoonbank', title: 'Lever elke taal' },
+  en: { home: 'Hello, {name}!', lazy: 'Lazily loaded', shop: 'Shop counter', title: 'Ship every locale', notFound: 'Page not found' },
+  nl: { home: 'Hallo, {name}!', lazy: 'Lazy geladen', shop: 'Winkeltoonbank', title: 'Lever elke taal', notFound: 'Pagina niet gevonden' },
 }
 const ASSET_URL = /[^"'\\\s(]*\/_next\/static\/[^"'\\?\s)]+\.(?:js|css)/g
 const CHUNK_PATH = /static\/chunks\/[^"'\\?\s)]+\.(?:js|css)/g
@@ -20,6 +21,19 @@ function walk(dir) {
     .readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => path.join(entry.parentPath, entry.name))
+}
+
+function assertNotFoundPage(html, locale) {
+  assert.deepEqual(html.match(/<html[^>]*>/g), [`<html lang="${locale}">`])
+  assert.deepEqual([...html.matchAll(/<title>([^<]*)<\/title>/g)].map(([, title]) => title), [TEXT[locale].notFound])
+  assert.ok(html.includes(`<h1 data-testid="not-found-title">${TEXT[locale].notFound}</h1>`))
+  assert.match(html, /<meta name="robots" content="noindex"/)
+}
+
+async function assertMissing(server, url, locale) {
+  const response = await fetch(server.url + url)
+  assert.equal(response.status, 404, url)
+  assertNotFoundPage(await response.text(), locale)
 }
 
 const results = []
@@ -47,7 +61,7 @@ async function checkSite(site) {
   const chunks = scripts.filter((rel) => !tables.includes(rel))
   const tablesOf = (locale) => tables.filter((rel) => rel.startsWith(`_next/static/dialect/${locale}.`))
   const assetUrls = (rel) => [...new Set([...read(rel).matchAll(ASSET_URL)].map(([url]) => url))]
-  const localeOfPage = (rel) => LOCALES.find((locale) => rel.split(/[/.]/)[0] === locale)
+  const localeOfPage = (rel) => LOCALES.find((locale) => rel.split(/[/.]/)[0] === locale) ?? DEFAULT_LOCALE
   const tableUrls = (rel) => assetUrls(rel).filter((url) => url.includes('/_next/static/dialect/'))
   const label = (name) => `${site.name}: ${name}`
 
@@ -66,6 +80,22 @@ async function checkSite(site) {
     assert.ok(pages.includes('404.html'))
     assert.ok(!pages.includes('index.html'))
     for (const locale of LOCALES) assert.ok(tablesOf(locale).length > 1, locale)
+  })
+
+  await test(label("every 404.html is the app's own page, in the language of its folder"), () => {
+    assertNotFoundPage(read('404.html'), DEFAULT_LOCALE)
+    for (const locale of LOCALES) assertNotFoundPage(read(locale + '/404.html'), locale)
+    for (const rel of files.filter((rel) => /(^|\/)404\.html$/.test(rel))) {
+      const html = read(rel)
+      assert.ok(html.includes(` href="${mount}/${localeOfPage(rel)}/shop"`), rel)
+      assert.ok(tableUrls(rel).length > 0, rel)
+    }
+  })
+
+  await test(label('only the root 404 page carries the script that opens the page of another language'), () => {
+    const carriers = files.filter((rel) => read(rel).includes('openNotFoundPageOfAddress'))
+    assert.ok(carriers.includes('404.html'))
+    for (const rel of carriers) assert.match(rel, /^(404|_not-found)\.(html|txt)$|^_not-found\//)
   })
 
   await test(label('a page loads rich-text and ICU code only when one of its messages needs it'), () => {
@@ -162,12 +192,32 @@ async function checkSite(site) {
     await test(label('/ and unknown paths stay with the host'), async () => {
       for (const url of ['/', '/de']) assert.equal((await fetch(server.url + mount + url)).status, 404, url)
     })
+    await test(label('a missing address is answered in the language of its folder, or the default one'), async () => {
+      for (const locale of LOCALES) {
+        for (const rest of ['/missing', '/missing/deeper', '/shop/missing', '/missing.html', '/missing?from=mail']) {
+          await assertMissing(server, `${mount}/${locale}${rest}`, locale)
+        }
+      }
+      for (const url of ['/missing', '/de/missing', '/nlx/missing']) await assertMissing(server, mount + url, DEFAULT_LOCALE)
+    })
+  } finally {
+    await server.stop()
+  }
+}
+
+async function checkRoot404Site(site) {
+  const server = await serveSite(site)
+  try {
+    await test(`${site.name}: without scripts every missing address gets the whole page in the default language`, async () => {
+      for (const url of ['/missing', '/en/missing', '/nl/missing']) await assertMissing(server, site.mount + url, DEFAULT_LOCALE)
+    })
   } finally {
     await server.stop()
   }
 }
 
 for (const site of SITES) await checkSite(site)
+for (const site of ROOT_404_SITES) await checkRoot404Site(site)
 
 const failed = results.filter(([, e]) => e)
 console.log(`\n${results.length - failed.length}/${results.length} passed`)

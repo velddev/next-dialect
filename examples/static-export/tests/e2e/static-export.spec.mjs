@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { hydrated } from '../../../shared/hydrated.mjs'
-import { SITES } from '../sites.mjs'
+import { ROOT_404_SITES, serveSite, SITES, TRAILING_SLASH_SITE } from '../sites.mjs'
 import { localeNavigationTests } from '../../../next16-url/tests/locale-navigation.mjs'
 
 const TABLE = /\/_next\/static\/dialect\/(en|nl)\.[0-9a-f]+(?:\/[0-9a-f]+)?\.js$/
@@ -12,6 +12,7 @@ const TEXT = {
     lazy: 'Lazily loaded',
     shop: 'Shop counter',
     items: '3 products',
+    notFound: 'Page not found',
   },
   nl: {
     greeting: 'Hallo, Grace!',
@@ -19,18 +20,21 @@ const TEXT = {
     lazy: 'Lazy geladen',
     shop: 'Winkeltoonbank',
     items: '3 producten',
+    notFound: 'Pagina niet gevonden',
   },
 }
 const OTHER = { en: 'nl', nl: 'en' }
 
-function track(page) {
+function track(page, missingUrl) {
   const problems = []
   const tables = []
-  page.on('console', (message) => message.type() === 'error' && problems.push(message.text()))
+  page.on('console', (message) => {
+    if (message.type() === 'error' && message.location().url !== missingUrl) problems.push(message.text())
+  })
   page.on('pageerror', (error) => problems.push(String(error)))
   page.on('response', async (response) => {
     const { pathname } = new URL(response.url())
-    if (response.status() >= 400) problems.push(`${response.status()} ${pathname}`)
+    if (response.status() >= 400 && response.url() !== missingUrl) problems.push(`${response.status()} ${pathname}`)
     const match = TABLE.exec(pathname)
     if (match) tables.push({ locale: match[1], pathname, body: response.text().catch(() => '') })
   })
@@ -48,14 +52,110 @@ async function greets(page, locale) {
   await expect(page.getByTestId('greeting')).toHaveText(TEXT[locale].greeting)
 }
 
-for (const { name, mount, portVariable } of SITES) {
-  const home = (locale) => `http://localhost:${process.env[portVariable]}${mount}/${locale}`
+const siteUrl = ({ mount, portVariable }) => `http://localhost:${process.env[portVariable]}${mount}`
+
+async function leavesNotFoundPageInItsLanguage(page, { url, landsOn = url, locale, shopUrl, navigatesInPlace = false }) {
+  const { problems, tableLocales, tablesHolding } = track(page, url)
+  const [response] = await Promise.all([
+    page.waitForResponse((candidate) => candidate.url() === url),
+    page.goto(url, { waitUntil: 'commit' }),
+  ])
+  expect(response.status()).toBe(404)
+  await expect(page).toHaveURL(landsOn)
+  await expect(page.locator('html')).toHaveAttribute('lang', locale)
+  await expect(page).toHaveTitle(TEXT[locale].notFound)
+  await expect(page.getByTestId('not-found-title')).toHaveText(TEXT[locale].notFound)
+  const toggle = await hydrated(page.getByTestId('plain-toggle'))
+  const closed = await toggle.textContent()
+  await toggle.click()
+  await expect(toggle).not.toHaveText(closed)
+  await expect(page).toHaveURL(landsOn)
+  await page.evaluate(() => (window.__sameDocument = true))
+  await (await hydrated(page.getByTestId('shop-link'))).click()
+  await expect(page).toHaveURL(shopUrl)
+  await expect(page.locator('html')).toHaveAttribute('lang', locale)
+  await expect(page.getByTestId('shop-heading')).toHaveText(TEXT[locale].shop)
+  await expect(page.getByTestId('shop-items')).toHaveText(TEXT[locale].items)
+  if (navigatesInPlace) expect(await page.evaluate(() => window.__sameDocument)).toBe(true)
+  expect([...new Set(await tablesHolding(TEXT[locale].shop))]).toEqual([locale])
+  if (landsOn === url) expect(tableLocales()).toEqual([locale])
+  expect(problems).toEqual([])
+}
+
+for (const site of ROOT_404_SITES) {
+  test(`${site.name}: a missing nl address opens the nl not-found page and leads on in nl`, async ({ page }) => {
+    const nl = siteUrl(site) + '/nl'
+    await leavesNotFoundPageInItsLanguage(page, {
+      url: nl + '/missing',
+      landsOn: nl + '/404',
+      locale: 'nl',
+      shopUrl: nl + '/shop',
+      navigatesInPlace: true,
+    })
+  })
+
+  test(`${site.name}: a site without an nl not-found page stays on the default one`, async ({ page }) => {
+    const nl = siteUrl(site) + '/nl'
+    const rootPage = await (await page.request.get(siteUrl(site) + '/missing')).text()
+    let visits = 0
+    await page.route(nl + '/404', (route) => {
+      visits += 1
+      return route.fulfill({ status: 404, contentType: 'text/html', body: rootPage })
+    })
+    await page.goto(nl + '/missing', { waitUntil: 'commit' })
+    await expect(page).toHaveURL(nl + '/404')
+    await (await hydrated(page.getByTestId('plain-toggle'))).click()
+    await expect(page.getByTestId('not-found-title')).toHaveText(TEXT.en.notFound)
+    expect(visits).toBe(1)
+  })
+}
+
+test.describe(TRAILING_SLASH_SITE.name, () => {
+  let server
+  test.beforeAll(async () => {
+    server = await serveSite(TRAILING_SLASH_SITE)
+  })
+  test.afterAll(() => server?.stop())
+
+  test('a missing nl address opens the nl not-found page and leads on in nl', async ({ page }) => {
+    const nl = server.url + '/nl'
+    await leavesNotFoundPageInItsLanguage(page, {
+      url: nl + '/missing/',
+      landsOn: new RegExp(`^${nl}/404/?$`),
+      locale: 'nl',
+      shopUrl: nl + '/shop/',
+      navigatesInPlace: true,
+    })
+  })
+
+  test('a missing address outside every locale shows the default language and leads on in it', async ({ page }) => {
+    const { url } = server
+    await leavesNotFoundPageInItsLanguage(page, { url: url + '/missing/', locale: 'en', shopUrl: url + '/en/shop/' })
+  })
+})
+
+for (const site of SITES) {
+  const { name } = site
+  const home = (locale) => `${siteUrl(site)}/${locale}`
 
   test.describe(name, { tag: '@cross-browser' }, () => {
     localeNavigationTests(home, (response) => TABLE.exec(new URL(response.url()).pathname)?.[1] === 'nl')
 
+    test('a missing address outside every locale shows the default language and leads on in it', async ({ page }) => {
+      await leavesNotFoundPageInItsLanguage(page, { url: siteUrl(site) + '/missing', locale: 'en', shopUrl: home('en') + '/shop' })
+    })
+
     for (const locale of ['en', 'nl']) {
       const text = TEXT[locale]
+
+      test(`${locale}: a missing address shows the not-found page and leads on in the same language`, async ({ page }) => {
+        await leavesNotFoundPageInItsLanguage(page, {
+          url: home(locale) + '/missing',
+          locale,
+          shopUrl: home(locale) + '/shop',
+          navigatesInPlace: true,
+        })
+      })
 
       test(`${locale}: hydrates from its own table`, async ({ page }) => {
         const { problems, tableLocales, tablesHolding } = track(page)
