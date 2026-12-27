@@ -22,6 +22,7 @@ test('the build marks message chunks in their names and in every reference to th
   const parent = scratchParent()
   fs.mkdirSync(parent, { recursive: true })
   const distDir = fs.mkdtempSync(path.join(parent, 'marked-'))
+  const checked = new Map([['en', { 'a.b': 'Hi' }]])
   const read = () =>
     Object.fromEntries(
       fs
@@ -42,7 +43,7 @@ test('the build marks message chunks in their names and in every reference to th
       fs.mkdirSync(path.dirname(path.join(distDir, name)), { recursive: true })
       fs.writeFileSync(path.join(distDir, name), content)
     }
-    markLocalizedChunks(distDir)
+    markLocalizedChunks(distDir, checked, { locales: ['en'], defaultLocale: 'en' })
     const marked = read()
     assert.deepEqual(marked, {
       'static/chunks/0v9_2wy0teiwn~locale.js': files['static/chunks/0v9_2wy0teiwn.js'],
@@ -51,7 +52,7 @@ test('the build marks message chunks in their names and in every reference to th
       'diagnostics/route-bundle-stats.json': files['diagnostics/route-bundle-stats.json'],
       'server/manifest.json': '["/_next/static/chunks/0v9_2wy0teiwn~locale.js","/_next/static/chunks/1shared4rpq9.js"]',
     })
-    markLocalizedChunks(distDir)
+    markLocalizedChunks(distDir, checked, { locales: ['en'], defaultLocale: 'en' })
     assert.deepEqual(read(), marked)
   } finally {
     fs.rmSync(distDir, { recursive: true, force: true })
@@ -79,7 +80,7 @@ for (const [version, register, manifestOf] of [
   const clientReferenceManifest = Object.freeze({
     moduleLoading: { prefix: '' },
     clientModules: Object.freeze({ Shop: Object.freeze(reference), Shared: shared }),
-    entryJSFiles: Object.freeze({ page: ['static/chunks/a~locale.js'], layout: ['static/chunks/b.js'] }),
+    entryJSFiles: Object.freeze({ page: ['static/chunks/a~locale.js'], layout: ['static/chunks/b~en.js', 'static/chunks/vendors~common-1234567890abcdef.js'] }),
   })
   routes.set('/[locale]/shop', register(clientReferenceManifest))
   const read = () => manifestOf(routes.get('/[locale]/shop'))
@@ -88,7 +89,7 @@ for (const [version, register, manifestOf] of [
       assert.deepEqual(read().clientModules.Shop, { ...reference, chunks: [`/_next/static/chunks/a~${locale}.js`, 7, '/_next/static/chunks/b.js'] })
       assert.equal(read().clientModules.Shared, shared)
       assert.deepEqual(read().entryJSFiles.page, [`static/chunks/a~${locale}.js`])
-      assert.deepEqual(read().entryJSFiles.layout, ['static/chunks/b.js'])
+      assert.deepEqual(read().entryJSFiles.layout, [`static/chunks/b~${locale}.js`, 'static/chunks/vendors~common-1234567890abcdef.js'])
       assert.deepEqual(read().moduleLoading, { prefix: '' })
     })
   }

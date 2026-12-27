@@ -38,7 +38,10 @@ function describeError(rel, { key, reason }, locateKey) {
 }
 
 const WEBPACK_HASH = /^(.*[-.])([0-9a-f]{16,})$/
-const MIN_TOKEN = 8
+const TURBOPACK_HASH = /^(?:turbopack-)?([0-9a-f]{16}|[0-9][a-z0-9_-]{12})$/
+
+export const missingHash = (rel) => `${rel}: chunk name has no generated hash, include a content hash in the chunk name.`
+
 const REFERENCING_FILES = /\.(js|cjs|mjs|json|html|rsc|txt|meta|body|map)$/
 
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -50,12 +53,12 @@ export function versionedName(rel, content) {
   const stem = path.posix.basename(rel, '.js')
   const digest = crypto.createHash('sha256').update(REWRITE_VERSION).update('\0').update(content).digest()
   const webpack = stem.match(WEBPACK_HASH)
-  const token = webpack ? webpack[2] : stem
-  if (token.length < MIN_TOKEN) return null
-  const next = webpack
+  const token = webpack?.[2] ?? stem.match(TURBOPACK_HASH)?.[1]
+  if (!token) return null
+  const next = token.length >= 16
     ? digest.toString('hex').slice(0, token.length)
     : BigInt('0x' + digest.toString('hex')).toString(36).padStart(token.length, '0').slice(0, token.length)
-  const file = (webpack ? webpack[1] : '') + next + '.js'
+  const file = stem.slice(0, -token.length) + next + '.js'
   return { token, next, rel: dir === '.' ? file : `${dir}/${file}` }
 }
 
@@ -171,7 +174,7 @@ function originalNames(servedAs) {
   return (rel) => original[rel] || rel
 }
 
-export function emitUrlLocaleAssets({ distDir, messages, locales, defaultLocale = locales[0], assetPrefix = '' }) {
+export function emitUrlLocaleAssets({ distDir, messages, messagesPattern, timeZone, locales, defaultLocale = locales[0], assetPrefix = '' }) {
   const manifestFile = manifestPath(distDir)
   const previous = fs.existsSync(manifestFile) ? JSON.parse(fs.readFileSync(manifestFile, 'utf8')) : null
   const chunkKeys = { ...(previous ? previous.chunks : {}) }
@@ -185,7 +188,7 @@ export function emitUrlLocaleAssets({ distDir, messages, locales, defaultLocale 
   }
   const rewritten = chunks.map(({ rel, neutral }) => {
     const source = neutralChunkSource(rel, neutral)
-    if (!versionedName(rel, source)) errors.push(`${rel}: chunk name has no content hash to version`)
+    if (!versionedName(rel, source)) errors.push(missingHash(rel))
     return { rel, source }
   })
   const original = originalNames(servedAs)
@@ -197,7 +200,7 @@ export function emitUrlLocaleAssets({ distDir, messages, locales, defaultLocale 
   )
   const groups = segmentGroups(segments, chunkKeys)
   const late = segmentLateChunks(segments, imports, groups, chunkKeys)
-  const built = buildLocaleTables({ chunkKeys, groups, late, messages, locales, defaultLocale, assetPrefix })
+  const built = buildLocaleTables({ chunkKeys, groups, late, messages, messagesPattern, timeZone, locales, defaultLocale, assetPrefix })
   errors.push(...built.errors)
   if (errors.length) {
     throw new Error('[next-dialect] url locale build failed:\n  ' + errors.join('\n  '))

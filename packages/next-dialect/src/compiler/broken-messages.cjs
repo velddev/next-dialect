@@ -8,13 +8,13 @@ const EXCERPT_LENGTH = 80
 const excerpt = (message) =>
   JSON.stringify(message.length > EXCERPT_LENGTH ? message.slice(0, EXCERPT_LENGTH - 1) + '…' : message)
 
-function findBrokenMessages({ messages, messagesPattern, locales }) {
+function findBrokenMessages({ messages, messagesPattern, locales, timeZone }) {
   const keysWithTags = new Set()
   const unparsed = []
   for (const locale of new Set(locales)) {
     for (const [key, message] of Object.entries(loadLocale(messages, locale, messagesPattern))) {
       if (!MAY_BREAK.test(message)) continue
-      const { hasTags, problem, isPlainText } = analyze(message, locale)
+      const { hasTags, problem, isPlainText } = analyze(message, locale, timeZone)
       if (hasTags) keysWithTags.add(key)
       if (problem) unparsed.push({ locale, key, message, problem, isPlainText })
     }

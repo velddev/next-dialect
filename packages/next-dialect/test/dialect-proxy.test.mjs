@@ -196,7 +196,13 @@ test('detection.acceptLanguage in withDialect reaches the proxy, and its own opt
   assert.equal(landsOn(proxyWith({ acceptLanguage: false })), '/en')
 })
 
-test('a chunk URL that names a locale is served in it whatever the cookie says; an unknown name is left to Next', async () => {
+test('a chunk URL uses the proxy locales even when the cookie and environment disagree', async (t) => {
+  const previous = process.env.DIALECT_LOCALES
+  t.after(() => {
+    if (previous === undefined) delete process.env.DIALECT_LOCALES
+    else process.env.DIALECT_LOCALES = previous
+  })
+  process.env.DIALECT_LOCALES = 'en,xx'
   const ask = (url, headers) => proxyWith()(request(url, { cookie: 'DIALECT_LOCALE=en', ...headers }))
   const named = ask(NAMED)
   assert.equal(await named.text(), 'const s = "Hallo wereld"')

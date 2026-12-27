@@ -46,19 +46,19 @@ function hasTokens(content) {
 // Replaces every token with `catalog`'s content for `locale`. ICU messages
 // are emitted as precompiled AST JSON (consumed by __icu/__icuRich);
 // everything else is emitted as the message text.
-function resolveToken(key, { catalog, locale }) {
+function resolveToken(key, { catalog, locale, timeZone }) {
   if (key === LOCALE_KEY) return { value: locale }
   const msg = Object.hasOwn(catalog, key) ? catalog[key] : undefined
   if (msg === undefined) return { error: `unknown message key "${key}"` }
-  const { kind, ast, text } = analyze(msg, locale)
+  const { kind, ast, text } = analyze(msg, locale, timeZone)
   return { value: kind === 'icu' ? JSON.stringify(ast) : text }
 }
 
-function replaceTokens(content, { catalog, locale, escape = jsEscape }) {
+function replaceTokens(content, { catalog, locale, timeZone, escape = jsEscape }) {
   const errors = []
   let count = 0
   const out = content.replace(TOKEN_RE, (match, key, offset) => {
-    const { value, error } = resolveToken(decodeKey(key), { catalog, locale })
+    const { value, error } = resolveToken(decodeKey(key), { catalog, locale, timeZone })
     if (error) {
       errors.push(error)
       return match

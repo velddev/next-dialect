@@ -5,8 +5,6 @@ import { chunkForLocale, localeOfChunk } from '../chunk-name.mjs'
 const MANIFESTS = Symbol.for('next.server.manifests')
 const ROUTE_TAG = '_N_T_/'
 
-const isLocalized = (file) => typeof file === 'string' && localeOfChunk(file) !== null
-
 export function localeOfRequest({ param, locales }) {
   const work = workUnitAsyncStorage.getStore()
   const known = (value) => (locales.includes(value) ? value : null)
@@ -17,12 +15,12 @@ export function localeOfRequest({ param, locales }) {
   return position >= 0 && address?.startsWith(ROUTE_TAG) ? known(address.slice(ROUTE_TAG.length).split('/')[position]) : null
 }
 
-function filesFollowing(files, currentLocale) {
+function filesFollowing(files, currentLocale, locales) {
   const byLocale = new Map()
   return () => {
     const locale = currentLocale()
     if (!locale) return files
-    if (!byLocale.has(locale)) byLocale.set(locale, files.map((file) => (isLocalized(file) ? chunkForLocale(file, locale) : file)))
+    if (!byLocale.has(locale)) byLocale.set(locale, files.map((file) => (typeof file === 'string' ? chunkForLocale(file, locale, locales) : file)))
     return byLocale.get(locale)
   }
 }
@@ -31,7 +29,8 @@ function overriding(original, overrides) {
   return Object.create(original, Object.fromEntries(overrides.map(([key, get]) => [key, { enumerable: true, get }])))
 }
 
-function manifestFollowing({ clientModules, entryJSFiles = {}, ...manifest }, currentLocale) {
+function manifestFollowing({ clientModules, entryJSFiles = {}, ...manifest }, currentLocale, locales) {
+  const isLocalized = (file) => typeof file === 'string' && localeOfChunk(file, locales) !== null
   const modules = Object.entries(clientModules).filter(([, { chunks }]) => chunks.some(isLocalized))
   const entries = Object.entries(entryJSFiles).filter(([, files]) => files.some(isLocalized))
   return {
@@ -39,13 +38,13 @@ function manifestFollowing({ clientModules, entryJSFiles = {}, ...manifest }, cu
     clientModules: overriding(
       clientModules,
       modules.map(([id, reference]) => {
-        const chunks = filesFollowing(reference.chunks, currentLocale)
+        const chunks = filesFollowing(reference.chunks, currentLocale, locales)
         return [id, () => ({ ...reference, chunks: chunks() })]
       })
     ),
     entryJSFiles: overriding(
       entryJSFiles,
-      entries.map(([segment, files]) => [segment, filesFollowing(files, currentLocale)])
+      entries.map(([segment, files]) => [segment, filesFollowing(files, currentLocale, locales)])
     ),
   }
 }
@@ -60,7 +59,7 @@ export function serveChunksOfLocale(settings) {
     if (!registered) return registered
     const isWrappedSince16_3 = Boolean(registered.clientReferenceManifest)
     const built = isWrappedSince16_3 ? registered.clientReferenceManifest : registered
-    if (!following.has(built)) following.set(built, manifestFollowing(built, currentLocale))
+    if (!following.has(built)) following.set(built, manifestFollowing(built, currentLocale, settings.locales))
     return isWrappedSince16_3 ? { ...registered, clientReferenceManifest: following.get(built) } : following.get(built)
   }
 }

@@ -134,18 +134,18 @@ export function tokenizedChunks(distDir) {
   return chunks
 }
 
-function icuInAnyLocale(keys, localeCatalogs) {
+function icuInAnyLocale(keys, localeCatalogs, timeZone) {
   const catalogs = Object.entries(localeCatalogs)
   return new Set(
     [...new Set(keys)].filter((key) =>
-      catalogs.some(([locale, catalog]) => catalog[key] !== undefined && icu.analyze(catalog[key], locale).kind === 'icu')
+      catalogs.some(([locale, catalog]) => catalog[key] !== undefined && icu.analyze(catalog[key], locale, timeZone).kind === 'icu')
     )
   )
 }
 
-function tableValue(key, value, catalog, icuKeys, locale) {
+function tableValue(key, value, catalog, icuKeys, locale, timeZone) {
   if (value === undefined || !icuKeys.has(key)) return value
-  return icu.analyze(catalog[key], locale).ast || value
+  return icu.analyze(catalog[key], locale, timeZone).ast || value
 }
 
 export function buildLocaleTables({
@@ -153,6 +153,8 @@ export function buildLocaleTables({
   groups = {},
   late = {},
   messages,
+  messagesPattern,
+  timeZone,
   locales,
   defaultLocale = locales[0],
   assetPrefix = '',
@@ -169,20 +171,21 @@ export function buildLocaleTables({
   const chunkTables = localeMap()
   const files = new Map()
   const localeCatalogs = Object.fromEntries(
-    locales.map((locale) => [locale, catalogs.loadResolved(messages, locale, defaultLocale)])
+    locales.map((locale) => [locale, catalogs.loadResolved(messages, locale, defaultLocale, messagesPattern)])
   )
   const icuKeys = icuInAnyLocale(
     rels.flatMap((rel) => tableKeys(chunkKeys[rel])),
-    localeCatalogs
+    localeCatalogs,
+    timeZone
   )
   for (const locale of locales) {
     const catalog = localeCatalogs[locale]
     const own = {}
     for (const rel of rels) {
       const values = tableKeys(chunkKeys[rel]).map((key) => {
-        const { value, error } = tokens.resolveToken(key, { catalog, locale })
+        const { value, error } = tokens.resolveToken(key, { catalog, locale, timeZone })
         if (error) errors.push(`${locale} ${rel}: ${error}`)
-        return tableValue(key, value, catalog, icuKeys, locale)
+        return tableValue(key, value, catalog, icuKeys, locale, timeZone)
       })
       own[rel] = tableEntry(rel, values)
     }

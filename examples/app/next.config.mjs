@@ -30,6 +30,17 @@ export default withDialect(
     output: standalone ? 'standalone' : ssr ? undefined : 'export',
     ...(standalone && { distDir: '.next-standalone', env: { DIALECT_SSR: '1' } }),
     pageExtensions: ssr ? ['ssr.jsx', 'jsx', 'js'] : ['jsx', 'js'],
+    webpack(config, { dev, isServer }) {
+      if (ssr && !dev && !isServer) {
+        config.optimization.splitChunks.cacheGroups.lazyPanel = {
+          test: /[\\/]LazyPanel\.jsx$/,
+          name: 'vendors~common',
+          chunks: 'async',
+          enforce: true,
+        }
+      }
+      return config
+    },
   },
   {
     locales,
