@@ -1,14 +1,12 @@
-export function holdWebpackChunks(chunkHandlers, announcedSettled) {
-  const held = {}
+export function holdWebpackChunks(chunkHandlers, announcedSettled, filename) {
   chunkHandlers.dialect = (chunk, loads) => {
-    if (loads.length) {
-      held[chunk] ||= Promise.all(loads.map((load) => load.then(announcedSettled))).catch(() => delete held[chunk])
-    }
-    if (held[chunk]) loads.push(held[chunk])
+    loads.push(Promise.all(loads).then(() => announcedSettled(filename(chunk))))
   }
 }
 
-export function holdTurbopackChunks(chunks, announcedSettled) {
-  const register = chunks.push
-  chunks.push = (chunk) => Promise.resolve().then(announcedSettled).then(() => register(chunk))
+export function holdTurbopackChunks(loader, announcedSettled) {
+  const load = loader.l
+  loader.l = function (chunk) {
+    return load.call(this, chunk).then(() => announcedSettled(chunk.path || chunk))
+  }
 }

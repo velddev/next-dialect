@@ -9,8 +9,8 @@ export function installUrlTables(locale, base, currentTree = () => {}) {
   const runWithinMs = 1000
   const tables = {}
   const paths = {}
+  const announced = {}
   const entries = {}
-  const announced = []
   const presentAtInstall = new Set(document.scripts)
   const settledScripts = new WeakSet()
   const onSettled = (target, listener) =>
@@ -93,9 +93,12 @@ export function installUrlTables(locale, base, currentTree = () => {}) {
     return entry
   }
 
-  const announce = (id) =>
-    [D.committed, D.rendering].forEach((tree) => announced.push(need(tree, id)?.settled))
-  D.announcedSettled = () => Promise.all(announced.splice(0))
+  const announce = (id) => {
+    const path = document.currentScript?.src.match(/static\/chunks\/[^?#]+/)
+    if (path) announced[decodeURI(path[0])] = id
+    need(D.committed, id)
+  }
+  D.announcedSettled = (src) => announced[src] && need(D.committed, announced[src])?.settled
 
   const tree = () => (D.rendering.locale != D.committed.locale && currentTree()) || D.committed
   const isString = (item) => typeof item == 'string'
@@ -109,6 +112,5 @@ export function installUrlTables(locale, base, currentTree = () => {}) {
     throw need(current, id).error
   }
   D.push(...queued)
-  announced.length = 0
   return D
 }

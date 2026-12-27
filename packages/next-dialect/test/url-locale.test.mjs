@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -555,6 +556,13 @@ const deferred = () => {
   const promise = new Promise((done) => (resolve = done))
   return { promise, resolve }
 }
+const chunkFile = (chunk) => 'static/chunks/' + chunk + '.js'
+function announceChunk(ctx, chunk, ids) {
+  ctx.document.currentScript = { src: 'https://localhost/_next/' + chunkFile(chunk) + '?v=1' }
+  announce(ctx, ...ids)
+  ctx.document.currentScript = null
+}
+
 const LAZY_IMPORTS = {
   webpack: ({ ctx }, tables) => {
     const registered = {}
@@ -564,7 +572,7 @@ const LAZY_IMPORTS = {
         loads.push((registered[chunk] ||= deferred()).promise)
       },
     }
-    holdWebpackChunks(handlers, tables.announcedSettled)
+    holdWebpackChunks(handlers, tables.announcedSettled, chunkFile)
     return {
       load: (chunk) => {
         const loads = []
@@ -574,20 +582,20 @@ const LAZY_IMPORTS = {
       execute: (chunk, ids) => {
         registered[chunk].resolve()
         registered[chunk] = true
-        if (ids.length) announce(ctx, ...ids)
+        announceChunk(ctx, chunk, ids)
       },
     }
   },
   Turbopack: ({ ctx }, tables) => {
     const registered = {}
     const loaded = (chunk) => (registered[chunk] ||= deferred())
-    const chunks = { push: (chunk) => loaded(chunk).resolve() }
-    holdTurbopackChunks(chunks, tables.announcedSettled)
+    const loader = { l: (path) => loaded(path).promise }
+    holdTurbopackChunks(loader, tables.announcedSettled)
     return {
-      load: (chunk) => loaded(chunk).promise,
+      load: (chunk) => loader.l(chunkFile(chunk)),
       execute: (chunk, ids) => {
-        chunks.push(chunk)
-        if (ids.length) announce(ctx, ...ids)
+        loaded(chunkFile(chunk)).resolve()
+        announceChunk(ctx, chunk, ids)
       },
     }
   },
@@ -610,6 +618,24 @@ for (const [bundler, createLoader] of Object.entries(LAZY_IMPORTS)) {
     page.serve(page.appended[0], table(NL, 'abc', ['Hallo']))
     await Promise.all([first, second])
     assert.equal(read(page.ctx), 'Hallo')
+  })
+
+  test(`${bundler}: a repeated import waits only for its own new language table`, async () => {
+    const { page, loader } = open()
+    for (const id of ['def', 'abc']) {
+      const loaded = loader.load(id)
+      loader.execute(id, [id])
+      page.serve(page.appended.at(-1), table(NL, id, ['Hallo']))
+      await loaded
+    }
+    page.switchLocale('en', EN)
+    assert.equal(page.appended.length, 2)
+    const again = loader.load('abc')
+    assert.equal(await settlement(again), false)
+    assert.deepEqual(srcs(page.appended.slice(2)), [EN + 'abc.js'])
+    page.serve(page.appended[2], table(EN, 'abc', ['Hello']))
+    await again
+    assert.equal(read(page.ctx), 'Hello')
   })
 
   test(`${bundler}: a dynamic import does not wait for the slow table of another chunk`, async () => {
@@ -638,7 +664,7 @@ for (const [bundler, createLoader] of Object.entries(LAZY_IMPORTS)) {
 test('webpack: a chunk that fails to load can be imported again', async () => {
   const handlers = {}
   let load = Promise.reject(new Error('offline'))
-  holdWebpackChunks(handlers, async () => {})
+  holdWebpackChunks(handlers, async () => {}, chunkFile)
   const attempt = () => {
     const loads = [load]
     handlers.dialect('lazy', loads)
@@ -1230,6 +1256,35 @@ test('proxy: never redirects or negotiates on its own', () => {
   assert.equal(root.headers.get('location'), null)
   assert.equal(root.headers.get('content-language'), null)
   assert.equal(root.headers.get('set-cookie'), null)
+})
+
+test('proxy: copies immutable fetch headers and keeps the response stream and middleware metadata', async () => {
+  const dialect = createUrlLocaleProxy({ locales: LOCALES })
+  const cookies = ['a=1; Path=/', 'b=2; HttpOnly']
+  const server = createServer((request, response) => {
+    response.writeHead(202, 'Queued', {
+      'set-cookie': cookies,
+      'x-middleware-rewrite': 'http://localhost/nl/about',
+      'x-middleware-next': '1',
+    })
+    response.end('body')
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const upstream = await fetch('http://127.0.0.1:' + server.address().port)
+    const out = dialect(req('/about'), upstream)
+    assert.equal(upstream.headers.get('content-language'), null)
+    assert.equal(out.headers.get('content-language'), 'nl')
+    assert.deepEqual(out.headers.getSetCookie(), cookies)
+    assert.equal(out.headers.get('x-middleware-rewrite'), 'http://localhost/nl/about')
+    assert.equal(out.headers.get('x-middleware-next'), '1')
+    assert.equal(out.status, 202)
+    assert.equal(out.statusText, 'Queued')
+    assert.equal(out.body, upstream.body)
+    assert.equal(await out.text(), 'body')
+  } finally {
+    server.close()
+  }
 })
 
 test('proxy: composes with an upstream middleware, keeping its response', async () => {
